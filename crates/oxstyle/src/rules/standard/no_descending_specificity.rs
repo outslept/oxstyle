@@ -201,7 +201,7 @@ impl NoDescendingSpecificity {
     fn check_rule<'a>(
         &self,
         rule: &QualifiedRule<'_>,
-        resolved_selectors: &[String],
+        resolved_selectors: Option<&[String]>,
         seen: &mut Seen,
         ctx: &mut LintContext<'a>,
     ) {
@@ -217,7 +217,9 @@ impl NoDescendingSpecificity {
             if options_matches(&self.ignore, raw) {
                 continue;
             }
-            let resolved = resolved_selectors.get(i).map_or(raw, |s| s.as_str().trim());
+            let resolved = resolved_selectors
+                .and_then(|selectors| selectors.get(i))
+                .map_or(raw, |s| s.as_str().trim());
             let mut compare = |selector: &ComplexSelector<'_>, sel_source: &str| {
                 let Some(key) = comparison_key(selector, sel_source) else {
                     return;
@@ -276,15 +278,29 @@ impl NoDescendingSpecificity {
                     if !is_standard_syntax_rule(ctx.source, rule) {
                         continue;
                     }
-                    let resolved =
-                        resolve_nested_rule_selectors(rule, parent_selectors, ctx.source);
-                    self.check_rule(rule, &resolved, seen, ctx);
-                    if !rule.block.statements.is_empty() {
-                        self.check_statements(rule.block.statements, seen, Some(&resolved), ctx);
+                    let has_nested = rule.block.statements.iter().any(|statement| {
+                        matches!(
+                            statement,
+                            Statement::QualifiedRule(_) | Statement::AtRule(_)
+                        )
+                    });
+                    let resolved = (parent_selectors.is_some() || has_nested)
+                        .then(|| resolve_nested_rule_selectors(rule, parent_selectors, ctx.source));
+                    self.check_rule(rule, resolved.as_deref(), seen, ctx);
+                    if has_nested {
+                        let resolved = resolved.as_deref().unwrap_or_default();
+                        self.check_statements(rule.block.statements, seen, Some(resolved), ctx);
                     }
                 }
                 Statement::AtRule(rule) => {
-                    if let Some(block) = &rule.block {
+                    if let Some(block) = &rule.block
+                        && block.statements.iter().any(|statement| {
+                            matches!(
+                                statement,
+                                Statement::QualifiedRule(_) | Statement::AtRule(_)
+                            )
+                        })
+                    {
                         self.check_statements(
                             block.statements,
                             &mut Seen::default(),

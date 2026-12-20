@@ -79,17 +79,12 @@ pub fn for_each_non_interpolated_selector<'a>(
     mut f: impl FnMut(Span, &'a str),
 ) {
     let prelude_raw = &source[rule.selector.span.start as usize..rule.selector.span.end as usize];
-    if prelude_raw.trim_end().ends_with(':')
-        || crate::utils::syntax::has_interpolation(prelude_raw)
-        || !crate::utils::syntax::is_standard_syntax_selector(prelude_raw)
-    {
+    if !crate::utils::syntax::is_standard_syntax_selector(prelude_raw) {
         return;
     }
     for sel in rule.selector.selectors {
         let (stripped_span, selector_str) = strip_selector_span(source, sel.span);
-        if !crate::utils::syntax::has_interpolation(selector_str) {
-            f(stripped_span, selector_str);
-        }
+        f(stripped_span, selector_str);
     }
 }
 

@@ -108,6 +108,13 @@ impl SelectorMaxId {
 
     /// Counts ID selectors in `selector_str` after stripping comments and strings.
     fn count_ids_in_selector(&self, selector_str: &str) -> usize {
+        let bytes = selector_str.as_bytes();
+        if !bytes
+            .iter()
+            .any(|&byte| matches!(byte, b'/' | b'"' | b'\''))
+        {
+            return self.count_ids_recursive(selector_str);
+        }
         let stripped = strip_selector_comments_and_strings(selector_str);
         self.count_ids_recursive(&stripped)
     }

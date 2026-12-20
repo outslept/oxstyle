@@ -127,6 +127,13 @@ impl R {
 
 /// Counts pseudo-classes in `selector_str` after stripping comments and string literals.
 fn count_pseudo_classes(selector_str: &str) -> usize {
+    let bytes = selector_str.as_bytes();
+    if !bytes
+        .iter()
+        .any(|&byte| matches!(byte, b'/' | b'"' | b'\''))
+    {
+        return count_pseudo_classes_recursive(selector_str);
+    }
     let stripped = strip_selector_comments_and_strings(selector_str);
     count_pseudo_classes_recursive(&stripped)
 }
