@@ -386,6 +386,13 @@ impl LineIndex {
         self.line_starts.len()
     }
 
+    /// Whether the indexed source consists only of ASCII bytes.
+    #[inline]
+    #[must_use]
+    pub const fn is_ascii(&self) -> bool {
+        self.is_ascii
+    }
+
     /// 1-based line of `byte_offset`; offsets past the end map to the last line.
     ///
     /// Cheaper than [`LineIndex::line_col`]: no column, no character counting.

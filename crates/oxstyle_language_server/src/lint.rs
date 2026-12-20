@@ -77,7 +77,9 @@ impl Notice {
 #[derive(Clone)]
 pub(crate) struct WarningEntry {
     pub fix: Option<WarningFix>,
-    pub diagnostic: Diagnostic,
+    pub rule: &'static str,
+    pub range: Range,
+    pub message: Message,
 }
 
 #[derive(Clone)]
@@ -468,20 +470,23 @@ pub(crate) fn lint_text(
             computed
         };
         let code_description = uri.map(CodeDescription::new);
+        let message = Message::String(warning.text);
         let diagnostic = Diagnostic {
             range,
             severity: Some(severity),
             code: Some(Code::String(rule.to_owned())),
             code_description,
             source: Some("oxstyle".to_owned()),
-            message: Message::String(warning.text),
+            message: message.clone(),
             tags: None,
             related_information: None,
             data: None,
         };
         output.entries.push(WarningEntry {
             fix,
-            diagnostic: diagnostic.clone(),
+            rule,
+            range,
+            message,
         });
         output.diagnostics.push(diagnostic);
     }

@@ -764,9 +764,7 @@ fn message_as_str(message: &Message) -> &str {
     }
 }
 
-fn get_disable_diagnostic_rule(diagnostic: &Diagnostic) -> Option<&str> {
-    let code = code_as_str(diagnostic.code.as_ref())?;
-    let message = message_as_str(&diagnostic.message);
+fn disable_report_rule_from_parts<'a>(code: &str, message: &'a str) -> Option<&'a str> {
     let between = |prefix: &str, suffix: &str| {
         message
             .strip_prefix(prefix)
@@ -1137,33 +1135,28 @@ impl LanguageServer for Backend {
         let needless: Vec<(&str, Range)> = document
             .entries
             .iter()
-            .filter(|entry| {
-                code_as_str(entry.diagnostic.code.as_ref()) == Some("--report-needless-disables")
-            })
+            .filter(|entry| entry.rule == "--report-needless-disables")
             .filter_map(|entry| {
-                get_disable_diagnostic_rule(&entry.diagnostic)
-                    .map(|rule| (rule, entry.diagnostic.range))
+                disable_report_rule_from_parts(entry.rule, message_as_str(&entry.message))
+                    .map(|rule| (rule, entry.range))
             })
             .collect();
         let mut this_line = BTreeSet::new();
         let mut next_line = BTreeSet::new();
         for entry in document.entries.iter() {
-            let diagnostic = &entry.diagnostic;
-            let Some(code) = code_as_str(diagnostic.code.as_ref()) else {
-                continue;
-            };
+            let code = entry.rule;
             if code == "CssSyntaxError" || is_disable_report_rule(code) {
                 continue;
             }
             if needless
                 .iter()
-                .any(|(rule, range)| *rule == code && *range == diagnostic.range)
+                .any(|(rule, range)| *rule == code && *range == entry.range)
             {
                 continue;
             }
-            if diagnostic.range.start.line == position.line {
+            if entry.range.start.line == position.line {
                 this_line.insert(code);
-            } else if diagnostic.range.start.line == position.line.saturating_add(1) {
+            } else if entry.range.start.line == position.line.saturating_add(1) {
                 next_line.insert(code);
             }
         }
@@ -1306,9 +1299,9 @@ impl LanguageServer for Backend {
                     continue;
                 };
                 let Some(entry) = doc.entries.iter().find(|entry| {
-                    entry.diagnostic.range == diagnostic.range
-                        && entry.diagnostic.code == diagnostic.code
-                        && entry.diagnostic.message == diagnostic.message
+                    entry.range == diagnostic.range
+                        && entry.rule == code
+                        && entry.message == diagnostic.message
                 }) else {
                     continue;
                 };
@@ -1639,7 +1632,7 @@ fn add_fix_all_for_rule_actions(
             edit_info.range[1],
             units,
         );
-        let rule = code_as_str(entry.diagnostic.code.as_ref()).unwrap_or_default();
+        let rule = entry.rule;
         let edit = (
             edit_info.range[0],
             edit_info.range[1],
@@ -2381,16 +2374,15 @@ mod tests {
         let publish = client.recv_method("textDocument/publishDiagnostics").await;
         assert_eq!(publish["params"]["diagnostics"], json!([]));
     }
-    fn fix_all_entry(rule: &str, start: u32, end: u32) -> lint::WarningEntry {
+    fn fix_all_entry(rule: &'static str, start: u32, end: u32) -> lint::WarningEntry {
         lint::WarningEntry {
             fix: Some(oxstyle_report::WarningFix {
                 range: [start, end],
                 text: "x".to_owned(),
             }),
-            diagnostic: Diagnostic {
-                code: Some(Code::String(rule.to_owned())),
-                ..Diagnostic::default()
-            },
+            rule,
+            range: Range::default(),
+            message: Message::String(String::new()),
         }
     }
 

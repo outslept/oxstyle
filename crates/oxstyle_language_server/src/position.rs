@@ -63,7 +63,9 @@ pub(crate) fn position_from_line_col(
     end = end.max(start);
     let text = &source[start..end];
     let scalar_offset = column.saturating_sub(1);
-    let character = if text.is_ascii() {
+    let character = if index.is_ascii() {
+        scalar_offset.min(text.len())
+    } else if text.is_ascii() {
         scalar_offset.min(text.len())
     } else {
         let byte = text
@@ -83,7 +85,7 @@ pub(crate) fn position_of_byte(source: &str, index: &LineIndex, mut offset: usiz
     }
     let line = index.line_of(offset as u32);
     let start = line_start(index, source, (line - 1) as u32);
-    let character = if source.is_ascii() {
+    let character = if index.is_ascii() {
         offset - start
     } else {
         source[start..offset].encode_utf16().count()
