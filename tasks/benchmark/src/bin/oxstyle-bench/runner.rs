@@ -102,7 +102,7 @@ struct ChildRun {
 
 fn read_pipe(mut pipe: impl std::io::Read + Send + 'static) -> std::thread::JoinHandle<Vec<u8>> {
     std::thread::spawn(move || {
-        let mut bytes = Vec::new();
+        let mut bytes = Vec::with_capacity(8 * 1024);
         let _ = pipe.read_to_end(&mut bytes);
         bytes
     })
@@ -192,11 +192,10 @@ fn run_api_child(workspace: &Workspace) -> Result<(WorkerOutput, u64), String> {
     let exe =
         std::env::current_exe().map_err(|error| format!("cannot locate current exe: {error}"))?;
     let mut command = Command::new(exe);
-    command.args([
-        "api-worker",
-        &workspace.path.to_string_lossy(),
-        &workspace.config_path.to_string_lossy(),
-    ]);
+    command
+        .arg("api-worker")
+        .arg(&workspace.path)
+        .arg(&workspace.config_path);
     let run = run_child(command, "API runner")?;
     if !run.success && run.stdout.trim().is_empty() {
         return Err(format!(
@@ -217,14 +216,11 @@ fn run_api_child(workspace: &Workspace) -> Result<(WorkerOutput, u64), String> {
 fn run_cli_child(workspace: &Workspace) -> Result<RawResult, String> {
     let binary = oxstyle_binary()?;
     let mut command = Command::new(&binary);
-    command.args([
-        &workspace_pattern(&workspace.path),
-        "--config",
-        &workspace.config_path.to_string_lossy(),
-        "--no-cache",
-        "--formatter",
-        "json",
-    ]);
+    command
+        .arg(workspace_pattern(&workspace.path))
+        .arg("--config")
+        .arg(&workspace.config_path)
+        .args(["--no-cache", "--formatter", "json"]);
     let run = run_child(command, "CLI")?;
     let text = if run.stderr.trim().is_empty() {
         run.stdout.trim()
@@ -290,12 +286,15 @@ fn calculate_stats(
 ) -> BenchmarkResult {
     let mut durations: Vec<f64> = results.iter().map(|result| result.duration).collect();
     let mean = average(&durations);
-    let variance = average(
-        &durations
+    let variance = if durations.is_empty() {
+        0.0
+    } else {
+        durations
             .iter()
             .map(|duration| (duration - mean).powi(2))
-            .collect::<Vec<_>>(),
-    );
+            .sum::<f64>()
+            / durations.len() as f64
+    };
     let std_dev = variance.sqrt();
     durations.sort_by(f64::total_cmp);
     let median = durations[durations.len() / 2];
@@ -329,12 +328,15 @@ fn calculate_stats(
         },
         p95,
     };
-    let avg_used = average(
-        &results
+    let avg_used = if results.is_empty() {
+        0.0
+    } else {
+        results
             .iter()
             .map(|result| result.memory_used as f64)
-            .collect::<Vec<_>>(),
-    ) as u64;
+            .sum::<f64>()
+            / results.len() as f64
+    } as u64;
     let peak_heap = results
         .iter()
         .map(|result| result.peak_memory)

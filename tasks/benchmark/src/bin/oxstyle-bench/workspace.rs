@@ -70,8 +70,8 @@ impl SeededRandom {
     pub fn next(&mut self) -> f64 {
         self.state = self.state.wrapping_add(0x6d2b_79f5);
         let mut t = self.state ^ (self.state >> 15);
-        t = t.wrapping_mul(1 | t);
-        t ^= t.wrapping_add((t ^ (t >> 7)).wrapping_mul(61 | t));
+        t = t.wrapping_mul(0x1 | t);
+        t ^= t.wrapping_add((t ^ (t >> 7)).wrapping_mul(0x3d | t));
         f64::from(t ^ (t >> 14)) / 4_294_967_296.0
     }
 
@@ -85,31 +85,33 @@ fn generate_directory_tree(
     depth: usize,
     max_depth: usize,
     dirs_per_level: usize,
-) -> Result<Vec<PathBuf>, String> {
-    let mut dirs = vec![base.to_path_buf()];
+    dirs: &mut Vec<PathBuf>,
+) -> Result<(), String> {
     if depth >= max_depth {
-        return Ok(dirs);
+        return Ok(());
     }
     for name in DIR_NAMES.iter().take(dirs_per_level.min(DIR_NAMES.len())) {
         let path = base.join(name);
         fs::create_dir_all(&path)
             .map_err(|error| format!("failed to create {}: {error}", path.display()))?;
-        dirs.extend(generate_directory_tree(
+        dirs.push(path.clone());
+        generate_directory_tree(
             &path,
             depth + 1,
             max_depth,
             dirs_per_level.saturating_sub(1),
-        )?);
+            dirs,
+        )?;
     }
-    Ok(dirs)
+    Ok(())
 }
 
-fn extensions_for(syntaxes: usize) -> Vec<&'static str> {
+fn extensions_for(syntaxes: usize) -> &'static [&'static str] {
     match syntaxes {
-        0 => vec![".css"],
-        1 => vec![".css", ".scss"],
-        2 => vec![".css", ".scss", ".less"],
-        _ => vec![".css", ".scss", ".less", ".pcss"],
+        0 => &[".css"],
+        1 => &[".css", ".scss"],
+        2 => &[".css", ".scss", ".less"],
+        _ => &[".css", ".scss", ".less", ".pcss"],
     }
 }
 
@@ -150,42 +152,14 @@ fn preset_names(count: usize) -> Vec<Value> {
         .collect()
 }
 
-fn generate_config(
-    workspace: &Path,
-    config: &WorkspaceSizeConfig,
-    files: &[PathBuf],
-    extensions: &[&str],
-) -> Result<Value, String> {
-    let selected: Vec<&str> = AVAILABLE_RULES.iter().take(config.rules).copied().collect();
+fn generate_config(config: &WorkspaceSizeConfig, files: &[PathBuf], extensions: &[&str]) -> Value {
+    let selected = &AVAILABLE_RULES[..config.rules.min(AVAILABLE_RULES.len())];
     let mut rules = Map::new();
-    for rule in &selected {
-        rules.insert((*rule).to_owned(), rule_setting(rule));
+    for &rule in selected {
+        rules.insert(rule.to_owned(), rule_setting(rule));
     }
 
-    let mut root = Map::new();
-    if config.extends > 0 {
-        root.insert(
-            "extends".to_owned(),
-            Value::Array(preset_names(config.extends)),
-        );
-    }
-    root.insert("rules".to_owned(), Value::Object(rules.clone()));
-
-    if config.reference_files > 0 {
-        let mut unique_extensions: Vec<&str> = Vec::new();
-        for extension in extensions {
-            if !unique_extensions.contains(extension) {
-                unique_extensions.push(extension);
-            }
-        }
-        let patterns: Vec<Value> = unique_extensions
-            .iter()
-            .map(|extension| Value::String(format!("src/tokens/*{extension}")))
-            .collect();
-        root.insert("referenceFiles".to_owned(), Value::Array(patterns));
-    }
-
-    if config.overrides > 0 && !files.is_empty() && !selected.is_empty() {
+    let overrides = if config.overrides > 0 && !files.is_empty() && !selected.is_empty() {
         let directories: Vec<&str> = DIR_NAMES
             .iter()
             .take(config.dirs_per_level.min(DIR_NAMES.len()))
@@ -193,7 +167,7 @@ fn generate_config(
             .collect();
         let mut patterns = vec!["**/*.css".to_owned()];
         for directory in &directories {
-            for extension in extensions {
+            for &extension in extensions {
                 patterns.push(format!("**/{directory}/**/*{extension}"));
             }
         }
@@ -230,11 +204,39 @@ fn generate_config(
                 })
             })
             .collect();
-        root.insert("overrides".to_owned(), Value::Array(overrides));
+        Some(Value::Array(overrides))
+    } else {
+        None
+    };
+
+    let mut root = Map::new();
+    if config.extends > 0 {
+        root.insert(
+            "extends".to_owned(),
+            Value::Array(preset_names(config.extends)),
+        );
+    }
+    root.insert("rules".to_owned(), Value::Object(rules));
+
+    if config.reference_files > 0 {
+        let mut unique_extensions: Vec<&str> = Vec::new();
+        for &extension in extensions {
+            if !unique_extensions.contains(&extension) {
+                unique_extensions.push(extension);
+            }
+        }
+        let patterns: Vec<Value> = unique_extensions
+            .iter()
+            .map(|extension| Value::String(format!("src/tokens/*{extension}")))
+            .collect();
+        root.insert("referenceFiles".to_owned(), Value::Array(patterns));
     }
 
-    let _ = workspace;
-    Ok(Value::Object(root))
+    if let Some(overrides) = overrides {
+        root.insert("overrides".to_owned(), overrides);
+    }
+
+    Value::Object(root)
 }
 
 pub fn generate_workspace(
@@ -263,12 +265,18 @@ pub fn generate_workspace(
     let src_dir = workspace_path.join("src");
     fs::create_dir_all(&src_dir)
         .map_err(|error| format!("failed to create {}: {error}", src_dir.display()))?;
-    let directories =
-        generate_directory_tree(&src_dir, 0, config.max_depth, config.dirs_per_level)?;
+    let mut directories = vec![src_dir.clone()];
+    generate_directory_tree(
+        &src_dir,
+        0,
+        config.max_depth,
+        config.dirs_per_level,
+        &mut directories,
+    )?;
     let extensions = extensions_for(config.syntaxes);
 
     let mut random = SeededRandom::new(DEFAULT_SEED);
-    let mut files = Vec::new();
+    let mut files = Vec::with_capacity(config.files.max(config.reference_files));
     if config.reference_files > 0 {
         let tokens_dir = src_dir.join("tokens");
         fs::create_dir_all(&tokens_dir)
@@ -307,11 +315,12 @@ pub fn generate_workspace(
         }
     }
 
-    let root_config = generate_config(workspace_path, &config, &files, &extensions)?;
+    let root_config = generate_config(&config, &files, extensions);
     let config_path = workspace_path.join("stylelint.config.json");
-    let config_text = serde_json::to_string_pretty(&root_config)
+    let mut config_text = serde_json::to_string_pretty(&root_config)
         .map_err(|error| format!("failed to serialize config: {error}"))?;
-    fs::write(&config_path, format!("{config_text}\n"))
+    config_text.push('\n');
+    fs::write(&config_path, config_text)
         .map_err(|error| format!("failed to write {}: {error}", config_path.display()))?;
 
     logger(&format!(

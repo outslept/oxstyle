@@ -1,4 +1,8 @@
-#![allow(clippy::print_stdout, clippy::print_stderr)]
+#![expect(
+    clippy::print_stdout,
+    clippy::print_stderr,
+    reason = "the benchmark CLI writes its report to stdout and errors to stderr"
+)]
 
 //! System and single-rule benchmarks for oxstyle.
 //!
@@ -106,7 +110,7 @@ struct RuleArgs {
     config: Option<String>,
 }
 
-fn split_list(value: &Option<String>, default: &[&str]) -> Vec<String> {
+fn split_list(value: Option<&str>, default: &[&str]) -> Vec<String> {
     match value {
         Some(value) => value
             .split(',')
@@ -150,7 +154,7 @@ fn run_system(args: SystemArgs) -> Result<(), String> {
         return Ok(());
     }
 
-    let sizes = split_list(&args.sizes, &SIZE_NAMES);
+    let sizes = split_list(args.sizes.as_deref(), &SIZE_NAMES);
     for size in &sizes {
         if size_config(size).is_none() {
             return Err(format!(
@@ -159,7 +163,7 @@ fn run_system(args: SystemArgs) -> Result<(), String> {
             ));
         }
     }
-    let modes_raw = split_list(&args.modes, &DEFAULT_MODES);
+    let modes_raw = split_list(args.modes.as_deref(), &DEFAULT_MODES);
     let mut modes = Vec::new();
     for mode in modes_raw {
         let parsed = match mode.as_str() {

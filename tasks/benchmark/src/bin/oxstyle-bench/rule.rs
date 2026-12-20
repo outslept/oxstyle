@@ -159,7 +159,7 @@ pub fn run_rule(args: &RuleArgs) -> Result<(), String> {
         contents.push(read_source(source)?);
     }
     let joined = contents.join("\n\n");
-    let mut css = String::new();
+    let mut css = String::with_capacity((joined.len() + 2) * DUPLICATE_SOURCE_N_TIMES);
     for _ in 0..DUPLICATE_SOURCE_N_TIMES {
         css.push_str(&joined);
         css.push_str("\n\n");

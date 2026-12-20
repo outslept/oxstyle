@@ -164,7 +164,7 @@ pub fn generate_report(results: &ResultsByMode) -> String {
                 "  {:<10}{:<8}{:<12}{:<7}{:<10}{:<12}{:<7}{:<10}",
                 config.name,
                 files,
-                api.map_or("N/A".to_owned(), |_| format_time(api_time)),
+                api.map_or_else(|| "N/A".to_owned(), |_| format_time(api_time)),
                 if api.is_some() {
                     format!("{api_cv:.1}%")
                 } else {
@@ -175,7 +175,7 @@ pub fn generate_report(results: &ResultsByMode) -> String {
                 } else {
                     String::new()
                 },
-                cli.map_or("N/A".to_owned(), |_| format_time(cli_time)),
+                cli.map_or_else(|| "N/A".to_owned(), |_| format_time(cli_time)),
                 if cli.is_some() {
                     format!("{cli_cv:.1}%")
                 } else {

@@ -12,9 +12,13 @@ use std::{
 pub use criterion::{BenchmarkId, Criterion, black_box, criterion_group, criterion_main};
 use oxstyle::{LintPatch, LoadedConfig, Syntax};
 
+#[derive(Debug)]
 pub struct BenchmarkFile {
+    /// Display name of the cached input.
     pub name: String,
+    /// Stylesheet source text.
     pub source: String,
+    /// Syntax matching the source file extension.
     pub syntax: Syntax,
 }
 
@@ -62,6 +66,11 @@ const INPUTS: &[(&str, &str, Syntax)] = &[
 ];
 
 /// The standard preset matching a file's syntax, including plugin rules.
+///
+/// # Panics
+///
+/// Panics if the built-in standard preset fails to load.
+#[must_use]
 pub fn config_for(syntax: Syntax) -> LoadedConfig {
     let preset = match syntax {
         Syntax::Css => "stylelint-config-standard",
@@ -107,6 +116,7 @@ fn load(name: &str, url: &str) -> String {
     source
 }
 
+#[must_use]
 pub fn inputs() -> Vec<BenchmarkFile> {
     INPUTS
         .iter()

@@ -7,7 +7,10 @@
 use std::process::Child;
 
 #[cfg(windows)]
-#[allow(unsafe_code)]
+#[expect(
+    unsafe_code,
+    reason = "declares the Win32 GetProcessMemoryInfo binding without a Windows bindings dependency"
+)]
 fn peak_working_set(child: &Child) -> u64 {
     use std::{ffi::c_void, os::windows::io::AsRawHandle};
 
@@ -36,8 +39,9 @@ fn peak_working_set(child: &Child) -> u64 {
         ) -> i32;
     }
 
+    let counter_size = u32::try_from(size_of::<ProcessMemoryCounters>()).unwrap_or(u32::MAX);
     let mut counters = ProcessMemoryCounters {
-        cb: size_of::<ProcessMemoryCounters>() as u32,
+        cb: counter_size,
         page_fault_count: 0,
         peak_working_set_size: 0,
         working_set_size: 0,
@@ -50,20 +54,12 @@ fn peak_working_set(child: &Child) -> u64 {
     };
     // SAFETY: `child` owns a live process handle, and `counters` is a valid,
     // correctly sized PROCESS_MEMORY_COUNTERS for the duration of the call.
-    let ok = unsafe {
-        GetProcessMemoryInfo(
-            child.as_raw_handle(),
-            &raw mut counters,
-            size_of::<ProcessMemoryCounters>() as u32,
-        )
-    };
+    let ok =
+        unsafe { GetProcessMemoryInfo(child.as_raw_handle(), &raw mut counters, counter_size) };
     if ok == 0 {
         return 0;
     }
-    #[allow(clippy::cast_possible_truncation)]
-    {
-        counters.peak_working_set_size as u64
-    }
+    u64::try_from(counters.peak_working_set_size).unwrap_or(u64::MAX)
 }
 
 #[cfg(not(windows))]
