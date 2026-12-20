@@ -11,9 +11,16 @@ pub(super) struct SassOperator {
     pub end: usize,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ModeKind {
+    Normal,
+    String,
+    Interpolation,
+}
+
 #[derive(Clone, Copy)]
 struct Mode {
-    kind: &'static str,
+    kind: ModeKind,
     calculation: bool,
     character: Option<char>,
 }
@@ -26,27 +33,25 @@ struct OpInfo {
 
 pub(super) fn find_operators(string: &str, is_after_colon: bool) -> Vec<SassOperator> {
     let bytes = string.as_bytes();
-    let mut modes: Vec<Mode> = Vec::new();
+    let mut modes: Vec<Mode> = vec![Mode {
+        kind: ModeKind::Normal,
+        calculation: true,
+        character: None,
+    }];
     let mut result = Vec::new();
     for (i, character) in string.char_indices() {
-        let last_mode = modes.last().copied().unwrap_or(Mode {
-            kind: "normal",
-            calculation: true,
-            character: None,
-        });
+        let last_mode = *modes.last().expect("base mode");
         let after_char = i + character.len_utf8();
         let next_byte = bytes.get(after_char).copied();
-        let next_is_brace = next_byte == Some(b'{');
-        let has_brace_after = bytes.len() > after_char + 1;
 
         if character == '"' || character == '\'' {
             if last_mode.calculation {
                 modes.push(Mode {
-                    kind: "string",
+                    kind: ModeKind::String,
                     calculation: false,
                     character: Some(character),
                 });
-            } else if last_mode.kind == "string"
+            } else if last_mode.kind == ModeKind::String
                 && last_mode.character == Some(character)
                 && i.checked_sub(1).and_then(|prev| bytes.get(prev)) != Some(&b'\\')
             {
@@ -54,22 +59,22 @@ pub(super) fn find_operators(string: &str, is_after_colon: bool) -> Vec<SassOper
             }
         }
 
-        if character == '#' && next_is_brace && has_brace_after {
+        if character == '#' && next_byte == Some(b'{') && bytes.len() > after_char + 1 {
             modes.push(Mode {
-                kind: "interpolation",
+                kind: ModeKind::Interpolation,
                 calculation: true,
                 character: None,
             });
-        } else if character == '}' && !modes.is_empty() {
+        } else if character == '}' && modes.len() > 1 {
             modes.pop();
         }
 
-        if !modes.last().is_none_or(|mode| mode.calculation) {
+        if !modes.last().expect("base mode").calculation {
             continue;
         }
 
         let is_math = matches!(character, '+' | '/' | '-' | '*' | '%')
-            && math_operator_char_type(string, i, is_after_colon) == "op";
+            && math_operator_char_type_for(string, i, character, is_after_colon) == "op";
         let is_angle = matches!(character, '<' | '>')
             && next_byte != Some(b'=')
             && !is_inside_type_function_call(string, i);
@@ -97,10 +102,19 @@ fn math_operator_char_type(string: &str, index: usize, is_after_colon: bool) -> 
     let Some(character) = string[index..].chars().next() else {
         return "char";
     };
+    math_operator_char_type_for(string, index, character, is_after_colon)
+}
+
+fn math_operator_char_type_for(
+    string: &str,
+    index: usize,
+    character: char,
+    is_after_colon: bool,
+) -> &'static str {
     if !matches!(character, '+' | '/' | '-' | '*' | '%') {
         return "char";
     }
-    if string[..index].ends_with('\\') {
+    if index > 0 && string.as_bytes()[index - 1] == b'\\' {
         return "char";
     }
     match character {
@@ -212,18 +226,7 @@ fn check_minus(string: &str, index: usize) -> &'static str {
     let before = &string[..index];
     let after = &string[index + 1..];
     let at_start = is_at_start(string, index);
-    let at_end = is_at_end(string, index);
     let ws_before = before.chars().last().is_some_and(char::is_whitespace);
-    let ws_after = after.chars().next().is_some_and(char::is_whitespace);
-    let value_unit_after = is_value_with_unit_after(after);
-    let value_unit_before = is_value_with_unit_before(before);
-    let number_after = is_number_after(after);
-    let number_before = is_number_before(before);
-    let interpolation_after = is_interpolation_after(after);
-    let parens_after = is_parens_after(after);
-    let parens_before = is_parens_before(before);
-    let preceding_op = is_preceding_operator(string, index);
-    let inside_fn = is_inside_function_call(string, index);
 
     if is_comparison_operator_before(before) {
         return "sign";
@@ -231,25 +234,31 @@ fn check_minus(string: &str, index: usize) -> &'static str {
     if at_start {
         return "sign";
     }
+    let at_end = is_at_end(string, index);
+    let ws_after = after.chars().next().is_some_and(char::is_whitespace);
     if !at_end && ws_before && ws_after {
         return "op";
     }
     if !at_end && ws_before && !ws_after {
+        let parens_after = is_parens_after(after);
         if parens_after.is && !parens_after.ops_between {
             return "op";
         }
+        let number_after = is_number_after(after);
         if is_inside_interpolation(string, index) {
+            let inside_fn = is_inside_function_call(string, index);
             if inside_fn.is && inside_fn.fn_name == Some("url") {
                 return "op";
             }
             if inside_fn.is {
                 return "sign";
             }
-            if ws_before && number_after.is && preceding_op {
+            if number_after.is && is_preceding_operator(string, index) {
                 return "sign";
             }
             return "op";
         }
+        let value_unit_after = is_value_with_unit_after(after);
         if (value_unit_after.is && !value_unit_after.ops_between)
             || (number_after.is && !number_after.ops_between)
         {
@@ -260,17 +269,17 @@ fn check_minus(string: &str, index: usize) -> &'static str {
         {
             return "op";
         }
-        if is_string_after(after) || (interpolation_after.is && !interpolation_after.ops_between) {
+        if is_string_after(after) || {
+            let interpolation_after = is_interpolation_after(after);
+            interpolation_after.is && !interpolation_after.ops_between
+        } {
             return "char";
         }
         if is_hex_color_after(after) && is_hex_color_before(before.trim()) {
             return "op";
         }
         if after.starts_with('$') {
-            if preceding_op {
-                return "sign";
-            }
-            if at_start {
+            if is_preceding_operator(string, index) {
                 return "sign";
             }
             return "op";
@@ -278,7 +287,7 @@ fn check_minus(string: &str, index: usize) -> &'static str {
         return "sign";
     }
     if !at_end && !ws_before && ws_after {
-        if parens_before {
+        if is_parens_before(before) {
             return "op";
         }
         if is_inside_interpolation(string, index) {
@@ -290,20 +299,22 @@ fn check_minus(string: &str, index: usize) -> &'static str {
         return "char";
     }
     if !at_end && !ws_before && !ws_after {
-        if ((value_unit_after.is && !value_unit_after.ops_between)
-            || (number_after.is && !number_after.ops_between))
-            && (value_unit_before || number_before)
-        {
-            return "op";
-        }
-        if number_before && after.starts_with('$') {
-            return "op";
-        }
-        if is_function_before(before)
-            && ((number_after.is && !number_after.ops_between)
-                || (value_unit_after.is && !value_unit_after.ops_between))
-        {
-            return "op";
+        let value_unit_after = is_value_with_unit_after(after);
+        let number_after = is_number_after(after);
+        let after_numeric = (value_unit_after.is && !value_unit_after.ops_between)
+            || (number_after.is && !number_after.ops_between);
+        let dollar_after = after.starts_with('$');
+        if after_numeric || dollar_after {
+            let number_before = is_number_before(before);
+            if after_numeric && (is_value_with_unit_before(before) || number_before) {
+                return "op";
+            }
+            if number_before && dollar_after {
+                return "op";
+            }
+            if after_numeric && is_function_before(before) {
+                return "op";
+            }
         }
     }
     "char"
@@ -413,12 +424,12 @@ fn check_percent(string: &str, index: usize) -> &'static str {
 
 fn is_at_start(string: &str, index: usize) -> bool {
     let before = string[..index].trim();
-    before.is_empty() || before.ends_with(['(', '{', ','])
+    before.is_empty() || matches!(before.as_bytes().last(), Some(b'(' | b'{' | b','))
 }
 
 fn is_at_end(string: &str, index: usize) -> bool {
     let after = string[index + 1..].trim();
-    after.is_empty() || after.starts_with([',', ')', '}'])
+    after.is_empty() || matches!(after.as_bytes().first(), Some(b',' | b')' | b'}'))
 }
 
 fn is_inside_parens(string: &str, index: usize) -> bool {
@@ -432,8 +443,11 @@ fn is_inside_parens(string: &str, index: usize) -> bool {
 }
 
 fn is_inside_interpolation(string: &str, index: usize) -> bool {
-    static RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"#\{[^}]*$").expect("regex"));
-    RE.is_match(string[..index].trim())
+    let trimmed = string[..index].trim();
+    let Some(hash) = trimmed.rfind("#{") else {
+        return false;
+    };
+    !trimmed[hash + 2..].contains('}')
 }
 
 struct FunctionCallInfo<'a> {
@@ -522,9 +536,22 @@ fn function_name_in_ascii_before(before: &str) -> Option<&str> {
 }
 
 fn is_inside_type_function_call(string: &str, index: usize) -> bool {
-    static RE: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"(?i)(?:^|[^A-Za-z0-9_-])type\([^()]*$").expect("regex"));
-    RE.is_match(&string[..index])
+    let before = &string[..index];
+    let Some(open) = before.rfind('(') else {
+        return false;
+    };
+    if open < 4 || !before[open - 4..open].eq_ignore_ascii_case("type") {
+        return false;
+    }
+    if before[open + 1..].as_bytes().contains(&b')') {
+        return false;
+    }
+    let bytes = before.as_bytes();
+    open == 4
+        || !matches!(
+            bytes[open - 5],
+            b if b.is_ascii_alphanumeric() || b == b'_' || b == b'-'
+        )
 }
 
 fn is_string_before(before: &str) -> OpInfo {
@@ -541,12 +568,39 @@ fn is_string_before(before: &str) -> OpInfo {
 }
 
 fn is_string_after(after: &str) -> bool {
-    static RE: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?i)^([a-z_][A-Za-z0-9_-]*|-+[a-z_][A-Za-z0-9_-]*)(?:$|[)}, ])")
-            .expect("regex")
-    });
     let trimmed = after.trim();
-    trimmed.starts_with('"') || trimmed.starts_with('\'') || RE.is_match(trimmed)
+    if trimmed.starts_with('"') || trimmed.starts_with('\'') {
+        return true;
+    }
+    let bytes = trimmed.as_bytes();
+    let mut i = 0;
+    while bytes.get(i) == Some(&b'-') {
+        i += 1;
+    }
+    if i == 0 {
+        if !bytes
+            .first()
+            .is_some_and(|b| b.is_ascii_alphabetic() || *b == b'_')
+        {
+            return false;
+        }
+        i = 1;
+    } else {
+        if !bytes
+            .get(i)
+            .is_some_and(|b| b.is_ascii_alphabetic() || *b == b'_')
+        {
+            return false;
+        }
+        i += 1;
+    }
+    while bytes
+        .get(i)
+        .is_some_and(|b| b.is_ascii_alphanumeric() || matches!(*b, b'_' | b'-'))
+    {
+        i += 1;
+    }
+    matches!(bytes.get(i), None | Some(b')' | b'}' | b',' | b' '))
 }
 
 fn scan_leading_operators(after: &str) -> (&str, bool) {
@@ -565,7 +619,7 @@ fn scan_leading_operators(after: &str) -> (&str, bool) {
 fn is_interpolation_after(after: &str) -> OpInfo {
     let (rest, ops_between) = scan_leading_operators(after);
     OpInfo {
-        is: rest.starts_with("#{"),
+        is: rest.as_bytes().starts_with(b"#{"),
         ops_between,
     }
 }
@@ -573,14 +627,13 @@ fn is_interpolation_after(after: &str) -> OpInfo {
 fn is_parens_after(after: &str) -> OpInfo {
     let (rest, ops_between) = scan_leading_operators(after);
     OpInfo {
-        is: rest.starts_with('('),
+        is: rest.as_bytes().first() == Some(&b'('),
         ops_between,
     }
 }
 
 fn is_parens_before(before: &str) -> bool {
-    static RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\)\s*$").expect("regex"));
-    RE.is_match(before)
+    before.trim_end().as_bytes().last() == Some(&b')')
 }
 
 fn is_interpolation_before(before: &str) -> OpInfo {
@@ -594,9 +647,21 @@ fn is_interpolation_before(before: &str) -> OpInfo {
 }
 
 fn is_value_with_unit_before(before: &str) -> bool {
-    static RE: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"(^|[/(, .])\d[A-Za-z0-9_-]+$").expect("regex"));
-    RE.is_match(before.trim())
+    let trimmed = before.trim();
+    let bytes = trimmed.as_bytes();
+    let mut start = bytes.len();
+    while start > 0
+        && matches!(
+            bytes[start - 1],
+            b if b.is_ascii_alphanumeric() || b == b'_' || b == b'-'
+        )
+    {
+        start -= 1;
+    }
+    if bytes.len() - start < 2 || !bytes[start].is_ascii_digit() {
+        return false;
+    }
+    start == 0 || matches!(bytes[start - 1], b'/' | b'(' | b',' | b' ' | b'.')
 }
 
 fn number_prefix(after: &str) -> Option<(usize, bool)> {
@@ -645,12 +710,8 @@ fn is_value_with_unit_after(after: &str) -> OpInfo {
     if unit_len == 0 {
         return OpInfo::default();
     }
-    let boundary = &tail[unit_len..];
-    let ok = boundary.is_empty()
-        || boundary.starts_with(',')
-        || boundary.starts_with('}')
-        || boundary.starts_with(')')
-        || boundary.starts_with(' ');
+    let boundary = tail[unit_len..].as_bytes();
+    let ok = matches!(boundary.first(), None | Some(b',' | b'}' | b')' | b' '));
     OpInfo {
         is: ok,
         ops_between,
@@ -662,12 +723,8 @@ fn is_number_after(after: &str) -> OpInfo {
     let Some((num_end, _)) = number_prefix(rest) else {
         return OpInfo::default();
     };
-    let boundary = &rest[num_end..];
-    let ok = boundary.is_empty()
-        || boundary.starts_with(',')
-        || boundary.starts_with('}')
-        || boundary.starts_with(')')
-        || boundary.starts_with(' ');
+    let boundary = rest[num_end..].as_bytes();
+    let ok = matches!(boundary.first(), None | Some(b',' | b'}' | b')' | b' '));
     OpInfo {
         is: ok,
         ops_between,
@@ -675,20 +732,59 @@ fn is_number_after(after: &str) -> OpInfo {
 }
 
 fn is_number_before(before: &str) -> bool {
-    static RE: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"(?i)(?:^|[/(){},\s])(\d+(\.\d+)?|\.\d+)$").expect("regex"));
-    RE.is_match(before.trim())
+    let trimmed = before.trim();
+    let bytes = trimmed.as_bytes();
+    if bytes.is_empty() {
+        return false;
+    }
+    let mut end = bytes.len();
+    while end > 0 && bytes[end - 1].is_ascii_digit() {
+        end -= 1;
+    }
+    if end == bytes.len() {
+        return false;
+    }
+    let mut start = end;
+    if start > 0 && bytes[start - 1] == b'.' {
+        let dot = start - 1;
+        let mut int_start = dot;
+        while int_start > 0 && bytes[int_start - 1].is_ascii_digit() {
+            int_start -= 1;
+        }
+        start = if int_start == dot { dot } else { int_start };
+    }
+    if start == 0 {
+        return true;
+    }
+    let previous = bytes[start - 1];
+    matches!(previous, b'/' | b'(' | b')' | b'{' | b'}' | b',')
+        || previous.is_ascii_whitespace()
+        || (!previous.is_ascii()
+            && trimmed[..start]
+                .chars()
+                .next_back()
+                .is_some_and(char::is_whitespace))
 }
 
 fn is_variable_before(before: &str) -> bool {
-    static RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\$[A-Za-z0-9_-]+$").expect("regex"));
-    RE.is_match(before.trim())
+    let trimmed = before.trim();
+    let bytes = trimmed.as_bytes();
+    let mut start = bytes.len();
+    while start > 0
+        && matches!(
+            bytes[start - 1],
+            b if b.is_ascii_alphanumeric() || b == b'_' || b == b'-'
+        )
+    {
+        start -= 1;
+    }
+    start < bytes.len() && start > 0 && bytes[start - 1] == b'$'
 }
 
 fn is_variable_after(after: &str) -> OpInfo {
     let (rest, ops_between) = scan_leading_operators(after);
     OpInfo {
-        is: rest.starts_with('$'),
+        is: rest.as_bytes().first() == Some(&b'$'),
         ops_between,
     }
 }
@@ -719,32 +815,57 @@ fn is_function_after(after: &str) -> OpInfo {
 }
 
 fn is_comparison_operator_before(before: &str) -> bool {
-    static RE: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"([><=!]=|[<>])\s+$").expect("regex"));
-    RE.is_match(before)
+    let trimmed = before.trim_end();
+    if trimmed.len() == before.len() {
+        return false;
+    }
+    let bytes = trimmed.as_bytes();
+    bytes.ends_with(b">=")
+        || bytes.ends_with(b"<=")
+        || bytes.ends_with(b"!=")
+        || bytes.ends_with(b"==")
+        || matches!(bytes.last(), Some(b'<' | b'>'))
 }
 
-fn is_hex_color(value: &str) -> bool {
-    static RE: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"(?i)^#(?:[0-9a-f]{3}|[0-9a-f]{6})$").expect("regex"));
-    RE.is_match(value.trim())
+fn is_hex_color_token(bytes: &[u8]) -> bool {
+    let Some(hex) = bytes.strip_prefix(b"#") else {
+        return false;
+    };
+    (hex.len() == 3 || hex.len() == 6) && hex.iter().all(u8::is_ascii_hexdigit)
 }
 
 fn is_hex_color_after(after: &str) -> bool {
-    let token: String = after
-        .chars()
-        .take_while(|ch| {
-            !matches!(ch, ')' | '}' | ',' | '+' | '/' | '*' | '%' | '-') && !ch.is_whitespace()
-        })
-        .collect();
-    is_hex_color(&token)
+    let mut end = 0usize;
+    for (offset, ch) in after.char_indices() {
+        if matches!(ch, ')' | '}' | ',' | '+' | '/' | '*' | '%' | '-') || ch.is_whitespace() {
+            break;
+        }
+        end = offset + ch.len_utf8();
+    }
+    is_hex_color_token(&after.as_bytes()[..end])
 }
 
 fn is_hex_color_before(before: &str) -> bool {
-    static RE: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?i)(?:[/(){},+*%\-s]|^)#(?:[0-9a-f]{3}|[0-9a-f]{6})$").expect("regex")
-    });
-    RE.is_match(before)
+    let bytes = before.as_bytes();
+    let hex_len = if bytes.len() >= 7 && bytes[bytes.len() - 6..].iter().all(u8::is_ascii_hexdigit)
+    {
+        6
+    } else if bytes.len() >= 4 && bytes[bytes.len() - 3..].iter().all(u8::is_ascii_hexdigit) {
+        3
+    } else {
+        return false;
+    };
+    let hash_index = bytes.len() - hex_len - 1;
+    if bytes[hash_index] != b'#' {
+        return false;
+    }
+    if hash_index == 0 {
+        return true;
+    }
+    matches!(
+        bytes[hash_index - 1],
+        b'/' | b'(' | b')' | b'{' | b'}' | b',' | b'+' | b'*' | b'%' | b'-' | b's' | b'S'
+    )
 }
 
 fn is_no_operand_before(string: &str, index: usize) -> bool {
