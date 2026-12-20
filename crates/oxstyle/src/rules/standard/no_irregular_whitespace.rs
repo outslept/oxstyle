@@ -165,7 +165,9 @@ crate::impl_rule_runner!(NoIrregularWhitespace, run_once);
 impl NoIrregularWhitespace {
     fn check_stylesheet<'a>(&self, _ast: &'a Stylesheet<'a>, ctx: &mut LintContext<'a>) {
         let src = ctx.source;
-        if !src.chars().any(is_irregular_whitespace) {
+        if src.is_ascii() && memchr::memchr2(0x0B, 0x0C, src.as_bytes()).is_none()
+            || !src.chars().any(is_irregular_whitespace)
+        {
             return;
         }
 

@@ -225,6 +225,19 @@ fn is_in_untracked_block(
     node: &crate::lint::semantic::AstNode<'_>,
     decl_start: u32,
 ) -> bool {
+    // A declaration that is a direct child of a container's block cannot sit inside
+    // an untracked sub-block; skip the raw brace scan for the common case.
+    if matches!(
+        ctx.nodes().parent_kind(node.id()),
+        Some(AstKind::SimpleBlock(_))
+    ) && let Some(parent_id) = node.parent()
+        && matches!(
+            ctx.nodes().parent_kind(parent_id),
+            Some(AstKind::QualifiedRule(_) | AstKind::KeyframeBlock(_) | AstKind::AtRule(_))
+        )
+    {
+        return false;
+    }
     let source = ctx.source;
     let scan_start = match nearest_container_ancestor(ctx, node) {
         Some(AstKind::QualifiedRule(rule)) => (rule.block.span.start as usize).saturating_add(1),

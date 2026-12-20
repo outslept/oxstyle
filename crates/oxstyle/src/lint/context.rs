@@ -241,9 +241,22 @@ impl<'a> LintContext<'a> {
     }
 
     /// Comments that lie entirely inside `[start, end]`, in source order.
+    #[inline]
     pub fn comments_in_range(&self, start: u32, end: u32) -> &'a [Comment<'a>] {
-        let start_idx = self.comments.partition_point(|c| c.span.start < start);
-        let end_idx = self.comments.partition_point(|c| c.span.end <= end);
+        if self.comments.is_empty() || start > end {
+            return &[];
+        }
+        let count = self.comments.len();
+        let start_idx = if self.comments[0].span.start >= start {
+            0
+        } else {
+            self.comments.partition_point(|c| c.span.start < start)
+        };
+        let end_idx = if self.comments[count - 1].span.end <= end {
+            count
+        } else {
+            self.comments.partition_point(|c| c.span.end <= end)
+        };
         if start_idx < end_idx {
             &self.comments[start_idx..end_idx]
         } else {

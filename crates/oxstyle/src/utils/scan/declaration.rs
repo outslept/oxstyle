@@ -167,6 +167,25 @@ pub enum CustomPropertyStmt<'a> {
     },
 }
 
+const fn statement_head_special() -> [bool; 256] {
+    let mut table = [false; 256];
+    table[b'\\' as usize] = true;
+    table[b'/' as usize] = true;
+    table[b'\'' as usize] = true;
+    table[b'"' as usize] = true;
+    table[b'#' as usize] = true;
+    table[b'@' as usize] = true;
+    table[b'$' as usize] = true;
+    table[b'(' as usize] = true;
+    table[b':' as usize] = true;
+    table[b'{' as usize] = true;
+    table[b';' as usize] = true;
+    table[b'}' as usize] = true;
+    table
+}
+
+static STATEMENT_HEAD_SPECIAL: [bool; 256] = statement_head_special();
+
 /// Scans from `start` up to the first top-level `{`, `;`, or `}`, returning
 /// `(stop_index, first_top_level_colon_index)`.
 #[must_use]
@@ -176,33 +195,29 @@ pub fn scan_statement_head(source: &str, start: usize) -> (usize, Option<usize>)
     let mut j = start;
     let mut first_colon = None;
     while j < len {
-        if bytes[j] == b'\\' {
-            j = skip_escape(source, j);
-            continue;
+        while j < len && !STATEMENT_HEAD_SPECIAL[bytes[j] as usize] {
+            j += 1;
         }
-        if j + 1 < len && bytes[j] == b'/' && bytes[j + 1] == b'*' {
-            j = skip_comment(bytes, j);
-            continue;
-        }
-        if bytes[j] == b'\'' || bytes[j] == b'"' {
-            j = skip_quoted(bytes, j);
-            continue;
-        }
-        if j + 1 < len && matches!(bytes[j], b'#' | b'@' | b'$') && bytes[j + 1] == b'{' {
-            j = skip_braces(source, j + 1);
-            continue;
-        }
-        if bytes[j] == b'(' {
-            j = skip_parens(source, j);
-            continue;
-        }
-        if bytes[j] == b':' && first_colon.is_none() {
-            first_colon = Some(j);
-        }
-        if matches!(bytes[j], b'{' | b';' | b'}') {
+        if j >= len {
             break;
         }
-        j += 1;
+        match bytes[j] {
+            b'\\' => j = skip_escape(source, j),
+            b'/' if j + 1 < len && bytes[j + 1] == b'*' => j = skip_comment(bytes, j),
+            b'\'' | b'"' => j = skip_quoted(bytes, j),
+            b'#' | b'@' | b'$' if j + 1 < len && bytes[j + 1] == b'{' => {
+                j = skip_braces(source, j + 1);
+            }
+            b'(' => j = skip_parens(source, j),
+            b':' => {
+                if first_colon.is_none() {
+                    first_colon = Some(j);
+                }
+                j += 1;
+            }
+            b'{' | b';' | b'}' => break,
+            _ => j += 1,
+        }
     }
     (j, first_colon)
 }

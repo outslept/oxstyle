@@ -229,8 +229,15 @@ impl ValueNoVendorPrefix {
         else {
             return;
         };
+        let value = ctx.slice(val_span);
+        if !value.as_bytes().contains(&b'-') {
+            return;
+        }
         let mut fixed_in_decl = false;
         for tok in crate::utils::value_tokens(ctx.source, val_span) {
+            if !tok.raw.starts_with('-') || tok.raw.starts_with("--") {
+                continue;
+            }
             if tok.span.start > val_span.start {
                 let prev = ctx.source.as_bytes()[tok.span.start as usize - 1];
                 if matches!(prev, b'$' | b'@') {
