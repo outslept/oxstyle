@@ -101,8 +101,7 @@ impl CssRule for ScssDeclarationNestedProperties {
                 match tree.nodes[child_id].kind {
                     NodeKind::Declaration { prop, .. } => {
                         if tree.nodes[child_id].open_brace.is_some() {
-                            let namespace = prop.to_string();
-                            push_candidate(&mut candidates, namespace.clone(), child_id, true);
+                            push_candidate(&mut candidates, prop.to_string(), child_id, true);
                         } else if super::common::is_standard_syntax_property_scss(prop)
                             && let Some(caps) = namespace_re.captures(prop)
                             && let Some(namespace) = caps.get(1)

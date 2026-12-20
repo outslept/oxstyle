@@ -274,7 +274,7 @@ impl<'a> Tester<'a> {
             (warnings, parse_error, outcome.fixed)
         };
         let parse_check =
-            |errors: &mut Vec<String>, what: &str, code: &str, err: &Option<StylelintWarning>| {
+            |errors: &mut Vec<String>, what: &str, code: &str, err: Option<&StylelintWarning>| {
                 let known = KNOWN_PARSE_FAILURES.contains(&(Syntax::Css, code));
                 match (err, known) {
                     (Some(err), false) => errors.push(format!(
@@ -290,7 +290,7 @@ impl<'a> Tester<'a> {
         for (idx, &code) in self.pass.iter().enumerate() {
             let what = format!("pass case #{idx}");
             let (warnings, parse_error, _) = run(code, false);
-            parse_check(&mut errors, &what, code, &parse_error);
+            parse_check(&mut errors, &what, code, parse_error.as_ref());
             if !warnings.is_empty() {
                 errors.push(format!(
                     "{what} failed!\nCode:\n{code}\nUnexpected warnings:\n{warnings:#?}"
@@ -310,7 +310,7 @@ impl<'a> Tester<'a> {
             let code = case.code;
             let what = format!("fail case #{idx}");
             let (warnings, parse_error, _) = run(code, false);
-            parse_check(&mut errors, &what, code, &parse_error);
+            parse_check(&mut errors, &what, code, parse_error.as_ref());
             let parsed = parse_error.is_none();
             if warnings.len() != case.warnings.len() {
                 errors.push(format!(
@@ -422,7 +422,7 @@ impl<'a> Tester<'a> {
         let name = self.rule_name;
         let mut errors: Vec<String> = Vec::new();
 
-        let parse_check = |errors: &mut Vec<String>, what: &str, code: &str, err: &Option<_>| {
+        let parse_check = |errors: &mut Vec<String>, what: &str, code: &str, err: Option<&_>| {
             let known = KNOWN_PARSE_FAILURES.contains(&(syntax, code));
             match (err, known) {
                 (Some(err), false) => errors.push(format!(
@@ -438,7 +438,7 @@ impl<'a> Tester<'a> {
         for (idx, &code) in self.pass.iter().enumerate() {
             let what = format!("pass case #{idx}");
             let pass = lint_once_with(code, syntax, &active_rules, false, &lint_options, &scope);
-            parse_check(&mut errors, &what, code, &pass.parse_error);
+            parse_check(&mut errors, &what, code, pass.parse_error.as_ref());
             if !pass.warnings.is_empty() {
                 errors.push(format!(
                     "{what} failed!\nCode:\n{code}\nUnexpected warnings:\n{:#?}",
@@ -460,7 +460,7 @@ impl<'a> Tester<'a> {
             let code = case.code;
             let what = format!("fail case #{idx}");
             let pass = lint_once_with(code, syntax, &active_rules, false, &lint_options, &scope);
-            parse_check(&mut errors, &what, code, &pass.parse_error);
+            parse_check(&mut errors, &what, code, pass.parse_error.as_ref());
             let parsed = pass.parse_error.is_none();
             let warnings = pass.warnings;
             if warnings.len() != case.warnings.len() {

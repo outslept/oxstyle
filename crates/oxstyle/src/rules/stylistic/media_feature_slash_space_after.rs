@@ -105,7 +105,8 @@ fn is_standard_media_value(value: &str) -> bool {
 fn is_math_function(name: &str) -> bool {
     let lower = name.cow_to_ascii_lowercase();
     let stripped = if let Some(rest) = lower.strip_prefix('-') {
-        rest.find('-').map_or(lower.as_ref(), |p| &lower[p + 2..])
+        rest.find('-')
+            .map_or_else(|| lower.as_ref(), |p| &lower[p + 2..])
     } else {
         lower.as_ref()
     };

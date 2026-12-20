@@ -307,7 +307,7 @@ fn split_space_nodes(nodes: &mut [VpNode]) {
                 && let Some(last) = before_pieces.pop()
             {
                 if let VpKind::Space { value } = &last.kind {
-                    func.after = value.clone();
+                    func.after.clone_from(value);
                 } else {
                     before_pieces.push(last);
                 }

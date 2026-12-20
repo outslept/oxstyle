@@ -76,6 +76,7 @@ pub fn rejected_message(selector: &str) -> String {
 }
 
 /// What the name alone says about a pseudo-class in a style rule.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ByName {
     Known,
     Unknown,

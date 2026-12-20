@@ -807,7 +807,7 @@ impl CssRule for SelectorNoUnmatchable {
                         }
                         parent = resolve_nested(&parent, &rule.selector, source).join(",");
                     }
-                    Enclosing::Scope => parent = ":where(:scope)".to_owned(),
+                    Enclosing::Scope => ":where(:scope)".clone_into(&mut parent),
                 }
             }
             Some(resolve_nested(&parent, list, source))

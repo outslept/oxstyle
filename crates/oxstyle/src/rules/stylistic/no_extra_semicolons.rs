@@ -25,10 +25,7 @@ crate::define_oxstyle_rule! {
 
 impl CssRule for StylisticNoExtraSemicolons {
     fn from_configuration(primary: Option<&Value>, _secondary: Option<&Value>) -> Option<Self> {
-        match primary?.as_bool()? {
-            true => Some(Self {}),
-            false => None,
-        }
+        primary?.as_bool()?.then_some(Self {})
     }
 
     fn run_once<'a>(&self, ctx: &mut LintContext<'a>) {

@@ -54,8 +54,7 @@ pub(super) fn find_operators(string: &str, is_after_colon: bool) -> Vec<SassOper
     ];
     let mut modes: Vec<Mode> = vec![modes[0]];
     let mut result = Vec::new();
-    let iter = string.char_indices().peekable();
-    for (i, character) in iter {
+    for (i, character) in string.char_indices() {
         let last_index = modes.len() - 1;
         let last_mode = modes[last_index];
         let next_is_brace = string[i + character.len_utf8()..].starts_with('{');

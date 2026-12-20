@@ -154,10 +154,10 @@ impl CssRule for ScssNoUnusedPrivateMembers {
             .chain(functions)
             .chain(mixins)
         {
-            let label = if tree.nodes[id].is_declaration() {
-                tree.nodes[id]
-                    .decl()
-                    .map_or(member.clone(), |d| d.prop.to_string())
+            let label = if tree.nodes[id].is_declaration()
+                && let Some(decl) = tree.nodes[id].decl()
+            {
+                decl.prop.to_string()
             } else {
                 member
             };

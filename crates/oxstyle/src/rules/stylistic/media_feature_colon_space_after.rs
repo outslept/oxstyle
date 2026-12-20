@@ -1198,10 +1198,9 @@ pub(super) fn parse_value(input: &str) -> Vec<VpNode> {
     let mut before = String::new();
     let mut after = String::new();
 
-    let parent_is_calc = |stack: &Vec<Frame>| -> bool {
-        stack.last().is_some_and(|f| !f.is_root && f.name == "calc")
-    };
-    let balanced = |stack: &Vec<Frame>| -> usize { stack.len() - 1 };
+    let parent_is_calc =
+        |stack: &[Frame]| -> bool { stack.last().is_some_and(|f| !f.is_root && f.name == "calc") };
+    let balanced = |stack: &[Frame]| -> usize { stack.len() - 1 };
 
     while pos < max {
         if code <= 32 {

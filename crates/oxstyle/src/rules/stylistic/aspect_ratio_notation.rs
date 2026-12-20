@@ -264,7 +264,7 @@ fn analyze(
     let mut edits: Vec<(usize, usize, String)> = Vec::new();
 
     if width.value != expected_width {
-        edits.push((width.start, width.end, expected_width.clone()));
+        edits.push((width.start, width.end, expected_width));
     }
     if writes_height
         && let Some(height) = &height

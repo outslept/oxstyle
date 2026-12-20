@@ -304,7 +304,7 @@ fn check_value(
     _string_valued: &[String],
     _all_vars: &[String],
     var_ref: &Regex,
-    _custom: bool,
+    custom: bool,
     should_report: impl Fn(&str) -> bool,
 ) {
     if reported.contains(&id) {
@@ -319,7 +319,7 @@ fn check_value(
         return;
     };
     reported.insert(id);
-    let fixed = wrap_variables(value, _custom || node_name.starts_with("--"));
+    let fixed = wrap_variables(value, custom || node_name.starts_with("--"));
     let fix = Fix::single(value_span, fixed).with_node(tree.nodes[id].range);
     ctx.report_with_fix(
         ScssDollarVariableNoMissingInterpolation::NAME,

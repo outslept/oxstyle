@@ -91,8 +91,7 @@ impl CssRule for ScssDoubleSlashCommentInline {
                 while i + 1 < bytes.len() {
                     if bytes[i] == b'/' && bytes[i + 1] == b'/' {
                         let absolute = start + i;
-                        if !seen.contains(&(absolute as u32)) {
-                            seen.insert(absolute as u32);
+                        if seen.insert(absolute as u32) {
                             let line_end = source[absolute..]
                                 .find('\n')
                                 .map_or(source.len(), |rel| absolute + rel);

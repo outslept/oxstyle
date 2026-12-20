@@ -322,14 +322,17 @@ fn check_raw_selector(mode: SelectorNotMode, source: &str, base: u32, ctx: &mut 
                 };
                 let edit = if fixable {
                     let head = &source[call.start..call.open_paren];
-                    let replacement = if nonempty.is_empty() {
+                    let mut replacement = if nonempty.is_empty() {
                         format!("{head}()")
                     } else {
-                        nonempty
-                            .iter()
-                            .map(|part| format!("{head}({part})"))
-                            .collect::<String>()
+                        String::new()
                     };
+                    for part in &nonempty {
+                        replacement.push_str(head);
+                        replacement.push('(');
+                        replacement.push_str(part);
+                        replacement.push(')');
+                    }
                     Some((span, replacement))
                 } else {
                     None
@@ -595,14 +598,14 @@ fn simple_verdict(pseudo: &PseudoClassSelector<'_>, ctx: &LintContext<'_>) -> Ve
         return Some(None);
     }
     let head = ctx.slice_range(pseudo.span.start, pseudo.name.span().end);
-    let mut replacement: String = args
-        .selectors
-        .iter()
-        .map(|selector| {
-            let text = ctx.slice(selector.span).trim_matches(is_js_whitespace);
-            format!("{head}({text})")
-        })
-        .collect();
+    let mut replacement = String::new();
+    for selector in args.selectors {
+        let text = ctx.slice(selector.span).trim_matches(is_js_whitespace);
+        replacement.push_str(head);
+        replacement.push('(');
+        replacement.push_str(text);
+        replacement.push(')');
+    }
     if replacement.is_empty() {
         replacement = format!("{head}()");
     }
@@ -798,7 +801,7 @@ mod tests {
             [reject_warnings(
                 ":not(:not(a, b)) {}",
                 Some(":not(:not(a):not(b)) {}"),
-                vec![(msg.clone(), (1, 1, 1, 17)), (msg.clone(), (1, 6, 1, 16))],
+                vec![(msg.clone(), (1, 1, 1, 17)), (msg, (1, 6, 1, 16))],
             )
             .with_edit_info(1, (11, 13, "):not("))],
         )

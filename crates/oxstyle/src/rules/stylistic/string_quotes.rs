@@ -550,8 +550,8 @@ fn scan_code(
                     i = name_end;
                     continue;
                 }
-                if !quoted && let Some(close) = find_bare_url_end(bytes, name_end, to) {
-                    i = close;
+                if !quoted {
+                    i = find_bare_url_end(bytes, name_end, to);
                     continue;
                 }
                 i = name_end;
@@ -646,7 +646,7 @@ fn is_quoted_address(bytes: &[u8], open: usize, to: usize) -> bool {
     i < to && (bytes[i] == b'"' || bytes[i] == b'\'')
 }
 
-fn find_bare_url_end(bytes: &[u8], open: usize, to: usize) -> Option<usize> {
+fn find_bare_url_end(bytes: &[u8], open: usize, to: usize) -> usize {
     let mut i = open + 1;
     while i < to {
         if bytes[i] == b')' {
@@ -657,12 +657,12 @@ fn find_bare_url_end(bytes: &[u8], open: usize, to: usize) -> Option<usize> {
                 k -= 1;
             }
             if count.is_multiple_of(2) {
-                return Some((i + 1).min(to));
+                return (i + 1).min(to);
             }
         }
         i += 1;
     }
-    Some(to)
+    to
 }
 
 fn find_matching_paren_skipping_strings(bytes: &[u8], open: usize, to: usize) -> Option<usize> {

@@ -87,21 +87,18 @@ fn at_root_fix(ctx: &LintContext<'_>, tree: &Tree<'_>, id: usize, no_params: boo
             };
             return Fix::delete(span);
         }
-        let children: String = node
-            .children
-            .iter()
-            .map(|&child| {
-                let child = &tree.nodes[child];
-                format!("{}{}", child.before, child.text)
-            })
-            .collect();
-        let replacement = children;
+        let mut children = String::new();
+        for &child in &node.children {
+            let child = &tree.nodes[child];
+            children.push_str(child.before);
+            children.push_str(child.text);
+        }
         return Fix::single(
             oxc_css_parser::Span {
                 start: node.before_start,
                 end: node.range.end,
             },
-            replacement,
+            children,
         );
     }
     let _ = ctx;

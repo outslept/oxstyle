@@ -1638,9 +1638,10 @@ fn step_over_url_token(text: &str, position: usize) -> usize {
         return skip_string(text, position).saturating_sub(1);
     }
     if character == '/' && char_at(text, position + 1) == Some('*') {
-        return text[position + 2..]
-            .find("*/")
-            .map_or(text.len().saturating_sub(1), |rel| position + 2 + rel + 1);
+        return text[position + 2..].find("*/").map_or_else(
+            || text.len().saturating_sub(1),
+            |rel| position + 2 + rel + 1,
+        );
     }
     position
 }

@@ -161,15 +161,17 @@ fn build_fix(
         let next_node = &tree.nodes[next_id];
         let before = next_node.before;
         let has_empty = has_empty_line(before);
+        // `except*` options invert the reported expectation, so the fixer follows
+        // Stylelint's branches rather than deriving the edit from `expect` alone.
         let new_before = if expect && !has_empty {
             let mut value = add_empty_before(before, newline);
             if except_last && !before.contains(newline) {
                 value = format!("{newline}{newline}");
             }
             value
-        } else if (!expect && has_empty) || (expect && has_empty) {
+        } else if has_empty {
             remove_empty_before(before, newline)
-        } else if !expect && !has_empty {
+        } else if !expect {
             add_empty_before(before, newline)
         } else {
             before.to_string()

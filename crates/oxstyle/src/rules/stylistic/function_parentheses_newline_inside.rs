@@ -320,7 +320,7 @@ impl CssRule for StylisticFunctionParenthesesNewlineInside {
                     complain(
                         "Expected newline after \"(\" in a multi-line function",
                         value_abs + opening_index,
-                        Some(opening_write.clone()),
+                        Some(opening_write),
                     );
                 }
                 if is_multi_line

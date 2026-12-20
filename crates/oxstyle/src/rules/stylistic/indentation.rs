@@ -403,8 +403,8 @@ fn last_line_indentation(text: &str) -> &str {
 
 fn indent_level_of(indent: &str, indent_size: i64) -> i64 {
     let bytes = indent.as_bytes();
-    let tabs = bytes.iter().filter(|&&byte| byte == b'\t').count() as i64;
-    let spaces = bytes.iter().filter(|&&byte| byte == b' ').count() as f64;
+    let tabs = memchr::memchr_iter(b'\t', bytes).count() as i64;
+    let spaces = memchr::memchr_iter(b' ', bytes).count() as f64;
     let size = if indent_size > 0 {
         indent_size as f64
     } else {
