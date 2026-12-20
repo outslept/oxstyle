@@ -6,13 +6,13 @@
   "type": "object",
   "properties": {
     "$schema": {
-      "description": "JSON Schema URI for editor tooling.\n\nAccepted and ignored at runtime. The npm package ships `configuration_schema.json`\nfor JSON editors.",
-      "markdownDescription": "JSON Schema URI for editor tooling.\n\nAccepted and ignored at runtime. The npm package ships `configuration_schema.json`\nfor JSON editors.",
+      "description": "JSON Schema URI for editor tooling.\r\n\r\nAccepted and ignored at runtime. The npm package ships `configuration_schema.json`\r\nfor JSON editors.",
+      "markdownDescription": "JSON Schema URI for editor tooling.\r\n\r\nAccepted and ignored at runtime. The npm package ships `configuration_schema.json`\r\nfor JSON editors.",
       "type": "string"
     },
     "$import": {
-      "description": "Path or list of paths to JSON or YAML configuration files to import.\n\nPaths resolve relative to the containing configuration file. Imported objects merge\ndeeply and arrays concatenate, with the containing file applied last. Cycles are\nrejected.",
-      "markdownDescription": "Path or list of paths to JSON or YAML configuration files to import.\n\nPaths resolve relative to the containing configuration file. Imported objects merge\ndeeply and arrays concatenate, with the containing file applied last. Cycles are\nrejected.",
+      "description": "Path or list of paths to JSON or YAML configuration files to import.\r\n\r\nPaths resolve relative to the containing configuration file. Imported objects merge\r\ndeeply and arrays concatenate, with the containing file applied last. Cycles are\r\nrejected.",
+      "markdownDescription": "Path or list of paths to JSON or YAML configuration files to import.\r\n\r\nPaths resolve relative to the containing configuration file. Imported objects merge\r\ndeeply and arrays concatenate, with the containing file applied last. Cycles are\r\nrejected.",
       "anyOf": [
         {
           "type": "string"
@@ -26,8 +26,8 @@
       ]
     },
     "extends": {
-      "description": "Configurations to extend.\n\nEach entry is a package name, a relative JSON or YAML path, or an inline configuration\nobject. Configurations are merged in order, with later entries winning. JavaScript and\nTypeScript targets are rejected (D1).\n\nSee [extends](https://stylelint.io/user-guide/configure/#extends)",
-      "markdownDescription": "Configurations to extend.\n\nEach entry is a package name, a relative JSON or YAML path, or an inline configuration\nobject. Configurations are merged in order, with later entries winning. JavaScript and\nTypeScript targets are rejected (D1).\n\nSee [extends](https://stylelint.io/user-guide/configure/#extends)",
+      "description": "Configurations to extend.\r\n\r\nEach entry is a package name, a relative JSON or YAML path, or an inline configuration\r\nobject. Configurations are merged in order, with later entries winning. JavaScript and\r\nTypeScript targets are rejected (D1).\n\nSee [extends](https://stylelint.io/user-guide/configure/#extends)",
+      "markdownDescription": "Configurations to extend.\r\n\r\nEach entry is a package name, a relative JSON or YAML path, or an inline configuration\r\nobject. Configurations are merged in order, with later entries winning. JavaScript and\r\nTypeScript targets are rejected (D1).\n\nSee [extends](https://stylelint.io/user-guide/configure/#extends)",
       "anyOf": [
         {
           "type": "string"
@@ -51,8 +51,8 @@
       ]
     },
     "plugins": {
-      "description": "Plugin entries to enable.\n\nThe built-in plugins `stylelint-order`, `stylelint-scss` and `stylelint-less` (and their\npath and `index.js` forms) are accepted. Other plugin entries produce a warning and are\nignored because JS plugins are not executed (D2).\n\nSee [plugins](https://stylelint.io/user-guide/configure/#plugins)",
-      "markdownDescription": "Plugin entries to enable.\n\nThe built-in plugins `stylelint-order`, `stylelint-scss` and `stylelint-less` (and their\npath and `index.js` forms) are accepted. Other plugin entries produce a warning and are\nignored because JS plugins are not executed (D2).\n\nSee [plugins](https://stylelint.io/user-guide/configure/#plugins)",
+      "description": "Plugin entries to enable.\r\n\r\nThe built-in plugins `stylelint-order`, `stylelint-scss`, `stylelint-less` and\r\n`@stylistic/stylelint-plugin` (and their path and `index.js` forms) are accepted. Other\r\nplugin entries produce a warning and are\r\nignored because JS plugins are not executed (D2).\n\nSee [plugins](https://stylelint.io/user-guide/configure/#plugins)",
+      "markdownDescription": "Plugin entries to enable.\r\n\r\nThe built-in plugins `stylelint-order`, `stylelint-scss`, `stylelint-less` and\r\n`@stylistic/stylelint-plugin` (and their path and `index.js` forms) are accepted. Other\r\nplugin entries produce a warning and are\r\nignored because JS plugins are not executed (D2).\n\nSee [plugins](https://stylelint.io/user-guide/configure/#plugins)",
       "anyOf": [
         {
           "type": "string"
@@ -66,8 +66,8 @@
       ]
     },
     "ignoreFiles": {
-      "description": "A glob or list of globs of files to ignore.\n\nRelative patterns resolve against the configuration directory.\n\nSee [ignoreFiles](https://stylelint.io/user-guide/configure/#ignorefiles)",
-      "markdownDescription": "A glob or list of globs of files to ignore.\n\nRelative patterns resolve against the configuration directory.\n\nSee [ignoreFiles](https://stylelint.io/user-guide/configure/#ignorefiles)",
+      "description": "A glob or list of globs of files to ignore.\r\n\r\nRelative patterns resolve against the configuration directory.\n\nSee [ignoreFiles](https://stylelint.io/user-guide/configure/#ignorefiles)",
+      "markdownDescription": "A glob or list of globs of files to ignore.\r\n\r\nRelative patterns resolve against the configuration directory.\n\nSee [ignoreFiles](https://stylelint.io/user-guide/configure/#ignorefiles)",
       "anyOf": [
         {
           "type": "string"
@@ -81,8 +81,8 @@
       ]
     },
     "rules": {
-      "description": "Configured rules, keyed by rule name.\n\nStandard rules have typed primary and secondary options; every built-in core,\n`stylelint-scss`, `stylelint-less` and `stylelint-order` rule name is listed in `Rules`.\n\nSee [rules](https://stylelint.io/user-guide/configure/#rules)",
-      "markdownDescription": "Configured rules, keyed by rule name.\n\nStandard rules have typed primary and secondary options; every built-in core,\n`stylelint-scss`, `stylelint-less` and `stylelint-order` rule name is listed in `Rules`.\n\nSee [rules](https://stylelint.io/user-guide/configure/#rules)",
+      "description": "Configured rules, keyed by rule name.\r\n\r\nStandard rules have typed primary and secondary options; every built-in core,\r\n`stylelint-scss`, `stylelint-less`, `stylelint-order` and `@stylistic/stylelint-plugin`\r\nrule name is listed in `Rules`.\n\nSee [rules](https://stylelint.io/user-guide/configure/#rules)",
+      "markdownDescription": "Configured rules, keyed by rule name.\r\n\r\nStandard rules have typed primary and secondary options; every built-in core,\r\n`stylelint-scss`, `stylelint-less`, `stylelint-order` and `@stylistic/stylelint-plugin`\r\nrule name is listed in `Rules`.\n\nSee [rules](https://stylelint.io/user-guide/configure/#rules)",
       "$ref": "#/definitions/Rules"
     },
     "defaultSeverity": {
@@ -120,8 +120,8 @@
       "$ref": "#/definitions/DisableSettings"
     },
     "configurationComment": {
-      "description": "A string that sets what configuration comments such as `oxstyle-disable` start with.\n\nUseful when using multiple linter instances with different configurations.\n\nSee [configurationComment](https://stylelint.io/user-guide/configure/#configurationcomment)",
-      "markdownDescription": "A string that sets what configuration comments such as `oxstyle-disable` start with.\n\nUseful when using multiple linter instances with different configurations.\n\nSee [configurationComment](https://stylelint.io/user-guide/configure/#configurationcomment)",
+      "description": "A string that sets what configuration comments such as `oxstyle-disable` start with.\r\n\r\nUseful when using multiple linter instances with different configurations.\n\nSee [configurationComment](https://stylelint.io/user-guide/configure/#configurationcomment)",
+      "markdownDescription": "A string that sets what configuration comments such as `oxstyle-disable` start with.\r\n\r\nUseful when using multiple linter instances with different configurations.\n\nSee [configurationComment](https://stylelint.io/user-guide/configure/#configurationcomment)",
       "type": "string"
     },
     "quiet": {
@@ -130,8 +130,8 @@
       "type": "boolean"
     },
     "formatter": {
-      "description": "The formatter used for `LinterResult.report`.\n\nAccepts a built-in formatter name, a custom formatter function, or a promise resolving to\none.\n\nDefault: \"json\"\n\nSee [formatter](https://stylelint.io/user-guide/configure/#formatter)\n\nJSON configuration files accept one of the built-in formatter names.",
-      "markdownDescription": "The formatter used for `LinterResult.report`.\n\nAccepts a built-in formatter name, a custom formatter function, or a promise resolving to\none.\n\nDefault: \"json\"\n\nSee [formatter](https://stylelint.io/user-guide/configure/#formatter)\n\nJSON configuration files accept one of the built-in formatter names.",
+      "description": "The formatter used for `LinterResult.report`.\r\n\r\nAccepts a built-in formatter name, a custom formatter function, or a promise resolving to\r\none.\n\nDefault: \"json\"\n\nSee [formatter](https://stylelint.io/user-guide/configure/#formatter)\n\nJSON configuration files accept one of the built-in formatter names.",
+      "markdownDescription": "The formatter used for `LinterResult.report`.\r\n\r\nAccepts a built-in formatter name, a custom formatter function, or a promise resolving to\r\none.\n\nDefault: \"json\"\n\nSee [formatter](https://stylelint.io/user-guide/configure/#formatter)\n\nJSON configuration files accept one of the built-in formatter names.",
       "type": "string",
       "enum": [
         "compact",
@@ -143,8 +143,8 @@
       ]
     },
     "maxWarnings": {
-      "description": "A warning limit for the run.\n\nExceeding it sets `LinterResult.maxWarningsExceeded` without setting `errored`.\n\nSee [maxWarnings](https://stylelint.io/user-guide/configure/#maxwarnings)",
-      "markdownDescription": "A warning limit for the run.\n\nExceeding it sets `LinterResult.maxWarningsExceeded` without setting `errored`.\n\nSee [maxWarnings](https://stylelint.io/user-guide/configure/#maxwarnings)",
+      "description": "A warning limit for the run.\r\n\r\nExceeding it sets `LinterResult.maxWarningsExceeded` without setting `errored`.\n\nSee [maxWarnings](https://stylelint.io/user-guide/configure/#maxwarnings)",
+      "markdownDescription": "A warning limit for the run.\r\n\r\nExceeding it sets `LinterResult.maxWarningsExceeded` without setting `errored`.\n\nSee [maxWarnings](https://stylelint.io/user-guide/configure/#maxwarnings)",
       "type": "integer",
       "minimum": 0
     },
@@ -157,8 +157,8 @@
       }
     },
     "customSyntax": {
-      "description": "A built-in syntax name used instead of syntax detection from the file extension.\n\nJavaScript custom syntax modules are not supported (D2).\n\nSee [customSyntax](https://stylelint.io/user-guide/configure/#customsyntax)\n\nStylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.",
-      "markdownDescription": "A built-in syntax name used instead of syntax detection from the file extension.\n\nJavaScript custom syntax modules are not supported (D2).\n\nSee [customSyntax](https://stylelint.io/user-guide/configure/#customsyntax)\n\nStylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.",
+      "description": "A built-in syntax name used instead of syntax detection from the file extension.\r\n\r\nJavaScript custom syntax modules are not supported (D2).\n\nSee [customSyntax](https://stylelint.io/user-guide/configure/#customsyntax)\n\nStylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.",
+      "markdownDescription": "A built-in syntax name used instead of syntax detection from the file extension.\r\n\r\nJavaScript custom syntax modules are not supported (D2).\n\nSee [customSyntax](https://stylelint.io/user-guide/configure/#customsyntax)\n\nStylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.",
       "type": "string",
       "enum": [
         "css",
@@ -174,8 +174,8 @@
       ]
     },
     "processors": {
-      "description": "Stylelint processors.\n\nProcessors are not supported; this key produces a warning and is ignored (D2).\n\nSee [processors](https://stylelint.io/user-guide/configure/#processors)\n\nStylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.",
-      "markdownDescription": "Stylelint processors.\n\nProcessors are not supported; this key produces a warning and is ignored (D2).\n\nSee [processors](https://stylelint.io/user-guide/configure/#processors)\n\nStylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.",
+      "description": "Stylelint processors.\r\n\r\nProcessors are not supported; this key produces a warning and is ignored (D2).\n\nSee [processors](https://stylelint.io/user-guide/configure/#processors)\n\nStylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.",
+      "markdownDescription": "Stylelint processors.\r\n\r\nProcessors are not supported; this key produces a warning and is ignored (D2).\n\nSee [processors](https://stylelint.io/user-guide/configure/#processors)\n\nStylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.",
       "type": "array",
       "items": {
         "type": "string"
@@ -376,8 +376,8 @@
       "additionalProperties": false
     },
     "ReferenceFiles": {
-      "description": "Files that rules read reference information from.\n\nRelative paths resolve against the configuration directory.",
-      "markdownDescription": "Files that rules read reference information from.\n\nRelative paths resolve against the configuration directory.",
+      "description": "Files that rules read reference information from.\r\n\r\nRelative paths resolve against the configuration directory.",
+      "markdownDescription": "Files that rules read reference information from.\r\n\r\nRelative paths resolve against the configuration directory.",
       "anyOf": [
         {
           "type": "string"
@@ -427,8 +427,8 @@
       "additionalProperties": false
     },
     "LanguageSyntaxOptions": {
-      "description": "Custom syntax definitions under `languageOptions.syntax`.\n\nKeys of `atRules`, `cssWideKeywords`, `properties` and `units` are lower-cased on load.",
-      "markdownDescription": "Custom syntax definitions under `languageOptions.syntax`.\n\nKeys of `atRules`, `cssWideKeywords`, `properties` and `units` are lower-cased on load.",
+      "description": "Custom syntax definitions under `languageOptions.syntax`.\r\n\r\nKeys of `atRules`, `cssWideKeywords`, `properties` and `units` are lower-cased on load.",
+      "markdownDescription": "Custom syntax definitions under `languageOptions.syntax`.\r\n\r\nKeys of `atRules`, `cssWideKeywords`, `properties` and `units` are lower-cased on load.",
       "type": "object",
       "properties": {
         "atRules": {
@@ -515,8 +515,8 @@
       "additionalProperties": false
     },
     "LanguageOptions": {
-      "description": "Language options that extend the syntax and directionality.\n\nIn a file override, `languageOptions` replaces the base value instead of merging (D7).",
-      "markdownDescription": "Language options that extend the syntax and directionality.\n\nIn a file override, `languageOptions` replaces the base value instead of merging (D7).",
+      "description": "Language options that extend the syntax and directionality.\r\n\r\nIn a file override, `languageOptions` replaces the base value instead of merging (D7).",
+      "markdownDescription": "Language options that extend the syntax and directionality.\r\n\r\nIn a file override, `languageOptions` replaces the base value instead of merging (D7).",
       "type": "object",
       "properties": {
         "syntax": {
@@ -538,8 +538,8 @@
       "type": "object",
       "properties": {
         "extends": {
-          "description": "Configurations to extend.\n\nEach entry is a package name, a relative JSON or YAML path, or an inline configuration\nobject. Configurations are merged in order, with later entries winning. JavaScript and\nTypeScript targets are rejected (D1).\n\nSee [extends](https://stylelint.io/user-guide/configure/#extends)",
-          "markdownDescription": "Configurations to extend.\n\nEach entry is a package name, a relative JSON or YAML path, or an inline configuration\nobject. Configurations are merged in order, with later entries winning. JavaScript and\nTypeScript targets are rejected (D1).\n\nSee [extends](https://stylelint.io/user-guide/configure/#extends)",
+          "description": "Configurations to extend.\r\n\r\nEach entry is a package name, a relative JSON or YAML path, or an inline configuration\r\nobject. Configurations are merged in order, with later entries winning. JavaScript and\r\nTypeScript targets are rejected (D1).\n\nSee [extends](https://stylelint.io/user-guide/configure/#extends)",
+          "markdownDescription": "Configurations to extend.\r\n\r\nEach entry is a package name, a relative JSON or YAML path, or an inline configuration\r\nobject. Configurations are merged in order, with later entries winning. JavaScript and\r\nTypeScript targets are rejected (D1).\n\nSee [extends](https://stylelint.io/user-guide/configure/#extends)",
           "anyOf": [
             {
               "type": "string"
@@ -563,8 +563,8 @@
           ]
         },
         "plugins": {
-          "description": "Plugin entries to enable.\n\nThe built-in plugins `stylelint-order`, `stylelint-scss` and `stylelint-less` (and their\npath and `index.js` forms) are accepted. Other plugin entries produce a warning and are\nignored because JS plugins are not executed (D2).\n\nSee [plugins](https://stylelint.io/user-guide/configure/#plugins)",
-          "markdownDescription": "Plugin entries to enable.\n\nThe built-in plugins `stylelint-order`, `stylelint-scss` and `stylelint-less` (and their\npath and `index.js` forms) are accepted. Other plugin entries produce a warning and are\nignored because JS plugins are not executed (D2).\n\nSee [plugins](https://stylelint.io/user-guide/configure/#plugins)",
+          "description": "Plugin entries to enable.\r\n\r\nThe built-in plugins `stylelint-order`, `stylelint-scss`, `stylelint-less` and\r\n`@stylistic/stylelint-plugin` (and their path and `index.js` forms) are accepted. Other\r\nplugin entries produce a warning and are\r\nignored because JS plugins are not executed (D2).\n\nSee [plugins](https://stylelint.io/user-guide/configure/#plugins)",
+          "markdownDescription": "Plugin entries to enable.\r\n\r\nThe built-in plugins `stylelint-order`, `stylelint-scss`, `stylelint-less` and\r\n`@stylistic/stylelint-plugin` (and their path and `index.js` forms) are accepted. Other\r\nplugin entries produce a warning and are\r\nignored because JS plugins are not executed (D2).\n\nSee [plugins](https://stylelint.io/user-guide/configure/#plugins)",
           "anyOf": [
             {
               "type": "string"
@@ -578,8 +578,8 @@
           ]
         },
         "ignoreFiles": {
-          "description": "A glob or list of globs of files to ignore.\n\nRelative patterns resolve against the configuration directory.\n\nSee [ignoreFiles](https://stylelint.io/user-guide/configure/#ignorefiles)",
-          "markdownDescription": "A glob or list of globs of files to ignore.\n\nRelative patterns resolve against the configuration directory.\n\nSee [ignoreFiles](https://stylelint.io/user-guide/configure/#ignorefiles)",
+          "description": "A glob or list of globs of files to ignore.\r\n\r\nRelative patterns resolve against the configuration directory.\n\nSee [ignoreFiles](https://stylelint.io/user-guide/configure/#ignorefiles)",
+          "markdownDescription": "A glob or list of globs of files to ignore.\r\n\r\nRelative patterns resolve against the configuration directory.\n\nSee [ignoreFiles](https://stylelint.io/user-guide/configure/#ignorefiles)",
           "anyOf": [
             {
               "type": "string"
@@ -593,8 +593,8 @@
           ]
         },
         "rules": {
-          "description": "Configured rules, keyed by rule name.\n\nStandard rules have typed primary and secondary options; every built-in core,\n`stylelint-scss`, `stylelint-less` and `stylelint-order` rule name is listed in `Rules`.\n\nSee [rules](https://stylelint.io/user-guide/configure/#rules)",
-          "markdownDescription": "Configured rules, keyed by rule name.\n\nStandard rules have typed primary and secondary options; every built-in core,\n`stylelint-scss`, `stylelint-less` and `stylelint-order` rule name is listed in `Rules`.\n\nSee [rules](https://stylelint.io/user-guide/configure/#rules)",
+          "description": "Configured rules, keyed by rule name.\r\n\r\nStandard rules have typed primary and secondary options; every built-in core,\r\n`stylelint-scss`, `stylelint-less`, `stylelint-order` and `@stylistic/stylelint-plugin`\r\nrule name is listed in `Rules`.\n\nSee [rules](https://stylelint.io/user-guide/configure/#rules)",
+          "markdownDescription": "Configured rules, keyed by rule name.\r\n\r\nStandard rules have typed primary and secondary options; every built-in core,\r\n`stylelint-scss`, `stylelint-less`, `stylelint-order` and `@stylistic/stylelint-plugin`\r\nrule name is listed in `Rules`.\n\nSee [rules](https://stylelint.io/user-guide/configure/#rules)",
           "$ref": "#/definitions/Rules"
         },
         "defaultSeverity": {
@@ -632,8 +632,8 @@
           "$ref": "#/definitions/DisableSettings"
         },
         "configurationComment": {
-          "description": "A string that sets what configuration comments such as `oxstyle-disable` start with.\n\nUseful when using multiple linter instances with different configurations.\n\nSee [configurationComment](https://stylelint.io/user-guide/configure/#configurationcomment)",
-          "markdownDescription": "A string that sets what configuration comments such as `oxstyle-disable` start with.\n\nUseful when using multiple linter instances with different configurations.\n\nSee [configurationComment](https://stylelint.io/user-guide/configure/#configurationcomment)",
+          "description": "A string that sets what configuration comments such as `oxstyle-disable` start with.\r\n\r\nUseful when using multiple linter instances with different configurations.\n\nSee [configurationComment](https://stylelint.io/user-guide/configure/#configurationcomment)",
+          "markdownDescription": "A string that sets what configuration comments such as `oxstyle-disable` start with.\r\n\r\nUseful when using multiple linter instances with different configurations.\n\nSee [configurationComment](https://stylelint.io/user-guide/configure/#configurationcomment)",
           "type": "string"
         },
         "quiet": {
@@ -642,8 +642,8 @@
           "type": "boolean"
         },
         "formatter": {
-          "description": "The formatter used for `LinterResult.report`.\n\nAccepts a built-in formatter name, a custom formatter function, or a promise resolving to\none.\n\nDefault: \"json\"\n\nSee [formatter](https://stylelint.io/user-guide/configure/#formatter)\n\nJSON configuration files accept one of the built-in formatter names.",
-          "markdownDescription": "The formatter used for `LinterResult.report`.\n\nAccepts a built-in formatter name, a custom formatter function, or a promise resolving to\none.\n\nDefault: \"json\"\n\nSee [formatter](https://stylelint.io/user-guide/configure/#formatter)\n\nJSON configuration files accept one of the built-in formatter names.",
+          "description": "The formatter used for `LinterResult.report`.\r\n\r\nAccepts a built-in formatter name, a custom formatter function, or a promise resolving to\r\none.\n\nDefault: \"json\"\n\nSee [formatter](https://stylelint.io/user-guide/configure/#formatter)\n\nJSON configuration files accept one of the built-in formatter names.",
+          "markdownDescription": "The formatter used for `LinterResult.report`.\r\n\r\nAccepts a built-in formatter name, a custom formatter function, or a promise resolving to\r\none.\n\nDefault: \"json\"\n\nSee [formatter](https://stylelint.io/user-guide/configure/#formatter)\n\nJSON configuration files accept one of the built-in formatter names.",
           "type": "string",
           "enum": [
             "compact",
@@ -655,14 +655,14 @@
           ]
         },
         "maxWarnings": {
-          "description": "A warning limit for the run.\n\nExceeding it sets `LinterResult.maxWarningsExceeded` without setting `errored`.\n\nSee [maxWarnings](https://stylelint.io/user-guide/configure/#maxwarnings)",
-          "markdownDescription": "A warning limit for the run.\n\nExceeding it sets `LinterResult.maxWarningsExceeded` without setting `errored`.\n\nSee [maxWarnings](https://stylelint.io/user-guide/configure/#maxwarnings)",
+          "description": "A warning limit for the run.\r\n\r\nExceeding it sets `LinterResult.maxWarningsExceeded` without setting `errored`.\n\nSee [maxWarnings](https://stylelint.io/user-guide/configure/#maxwarnings)",
+          "markdownDescription": "A warning limit for the run.\r\n\r\nExceeding it sets `LinterResult.maxWarningsExceeded` without setting `errored`.\n\nSee [maxWarnings](https://stylelint.io/user-guide/configure/#maxwarnings)",
           "type": "integer",
           "minimum": 0
         },
         "customSyntax": {
-          "description": "A built-in syntax name used instead of syntax detection from the file extension.\n\nJavaScript custom syntax modules are not supported (D2).\n\nSee [customSyntax](https://stylelint.io/user-guide/configure/#customsyntax)\n\nStylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.",
-          "markdownDescription": "A built-in syntax name used instead of syntax detection from the file extension.\n\nJavaScript custom syntax modules are not supported (D2).\n\nSee [customSyntax](https://stylelint.io/user-guide/configure/#customsyntax)\n\nStylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.",
+          "description": "A built-in syntax name used instead of syntax detection from the file extension.\r\n\r\nJavaScript custom syntax modules are not supported (D2).\n\nSee [customSyntax](https://stylelint.io/user-guide/configure/#customsyntax)\n\nStylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.",
+          "markdownDescription": "A built-in syntax name used instead of syntax detection from the file extension.\r\n\r\nJavaScript custom syntax modules are not supported (D2).\n\nSee [customSyntax](https://stylelint.io/user-guide/configure/#customsyntax)\n\nStylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.",
           "type": "string",
           "enum": [
             "css",
@@ -678,8 +678,8 @@
           ]
         },
         "processors": {
-          "description": "Stylelint processors.\n\nProcessors are not supported; this key produces a warning and is ignored (D2).\n\nSee [processors](https://stylelint.io/user-guide/configure/#processors)\n\nStylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.",
-          "markdownDescription": "Stylelint processors.\n\nProcessors are not supported; this key produces a warning and is ignored (D2).\n\nSee [processors](https://stylelint.io/user-guide/configure/#processors)\n\nStylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.",
+          "description": "Stylelint processors.\r\n\r\nProcessors are not supported; this key produces a warning and is ignored (D2).\n\nSee [processors](https://stylelint.io/user-guide/configure/#processors)\n\nStylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.",
+          "markdownDescription": "Stylelint processors.\r\n\r\nProcessors are not supported; this key produces a warning and is ignored (D2).\n\nSee [processors](https://stylelint.io/user-guide/configure/#processors)\n\nStylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.",
           "type": "array",
           "items": {
             "type": "string"
@@ -810,10 +810,354 @@
       "additionalProperties": false
     },
     "Rules": {
-      "description": "Rule settings keyed by rule name.\n\nEvery built-in Stylelint rule, stylelint-scss, stylelint-less and stylelint-order rule is\nlisted with its reference summary. Standard rules carry typed primary and secondary options;\nplugin rule entries and other rule names accept a generic `RuleSetting`.",
-      "markdownDescription": "Rule settings keyed by rule name.\n\nEvery built-in Stylelint rule, stylelint-scss, stylelint-less and stylelint-order rule is\nlisted with its reference summary. Standard rules carry typed primary and secondary options;\nplugin rule entries and other rule names accept a generic `RuleSetting`.",
+      "description": "Rule settings keyed by rule name.\n\nEvery built-in Stylelint rule, stylelint-scss, stylelint-less, stylelint-order and",
+      "markdownDescription": "Rule settings keyed by rule name.\n\nEvery built-in Stylelint rule, stylelint-scss, stylelint-less, stylelint-order and",
       "type": "object",
       "properties": {
+        "@stylistic/aspect-ratio-notation": {
+          "description": "Specify the notation for the value of `aspect-ratio`.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/aspect-ratio-notation/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Specify the notation for the value of `aspect-ratio`.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/aspect-ratio-notation/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/at-rule-name-case": {
+          "description": "Specify lowercase or uppercase for at-rule names.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/at-rule-name-case/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Specify lowercase or uppercase for at-rule names.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/at-rule-name-case/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/at-rule-name-newline-after": {
+          "description": "Requires a newline after at-rule names.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/at-rule-name-newline-after/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Requires a newline after at-rule names.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/at-rule-name-newline-after/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/at-rule-name-space-after": {
+          "description": "Requires a single space after at-rule names.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/at-rule-name-space-after/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Requires a single space after at-rule names.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/at-rule-name-space-after/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/at-rule-semicolon-newline-after": {
+          "description": "Requires a newline after the semicolon of at-rules.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/at-rule-semicolon-newline-after/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Requires a newline after the semicolon of at-rules.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/at-rule-semicolon-newline-after/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/at-rule-semicolon-space-before": {
+          "description": "Requires or disallows whitespace before the semicolon of at-rules.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/at-rule-semicolon-space-before/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Requires or disallows whitespace before the semicolon of at-rules.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/at-rule-semicolon-space-before/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/block-closing-brace-empty-line-before": {
+          "description": "Requires or disallows an empty line before the closing brace of blocks.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/block-closing-brace-empty-line-before/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Requires or disallows an empty line before the closing brace of blocks.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/block-closing-brace-empty-line-before/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/block-closing-brace-newline-after": {
+          "description": "Requires a newline or disallows whitespace after the closing brace of blocks.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/block-closing-brace-newline-after/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Requires a newline or disallows whitespace after the closing brace of blocks.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/block-closing-brace-newline-after/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/block-closing-brace-newline-before": {
+          "description": "Requires a newline or disallows whitespace before the closing brace of blocks.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/block-closing-brace-newline-before/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Requires a newline or disallows whitespace before the closing brace of blocks.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/block-closing-brace-newline-before/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/block-closing-brace-space-after": {
+          "description": "Requires a single space or disallows whitespace after the closing brace of blocks.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/block-closing-brace-space-after/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Requires a single space or disallows whitespace after the closing brace of blocks.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/block-closing-brace-space-after/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/block-closing-brace-space-before": {
+          "description": "Requires a single space or disallows whitespace before the closing brace of blocks.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/block-closing-brace-space-before/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Requires a single space or disallows whitespace before the closing brace of blocks.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/block-closing-brace-space-before/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/block-opening-brace-newline-after": {
+          "description": "Requires a newline or disallows whitespace after the opening brace of blocks.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/block-opening-brace-newline-after/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Requires a newline or disallows whitespace after the opening brace of blocks.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/block-opening-brace-newline-after/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/block-opening-brace-newline-before": {
+          "description": "Requires a newline or disallows whitespace before the opening brace of blocks.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/block-opening-brace-newline-before/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Requires a newline or disallows whitespace before the opening brace of blocks.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/block-opening-brace-newline-before/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/block-opening-brace-space-after": {
+          "description": "Requires a single space or disallows whitespace after the opening brace of blocks.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/block-opening-brace-space-after/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Requires a single space or disallows whitespace after the opening brace of blocks.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/block-opening-brace-space-after/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/block-opening-brace-space-before": {
+          "description": "Requires a single space or disallows whitespace before the opening brace of blocks.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/block-opening-brace-space-before/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Requires a single space or disallows whitespace before the opening brace of blocks.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/block-opening-brace-space-before/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/color-hex-case": {
+          "description": "Specify lowercase or uppercase for hex colors.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/color-hex-case/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Specify lowercase or uppercase for hex colors.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/color-hex-case/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/declaration-bang-space-after": {
+          "description": "Requires or disallows whitespace after the bang of declarations.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/declaration-bang-space-after/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Requires or disallows whitespace after the bang of declarations.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/declaration-bang-space-after/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/declaration-bang-space-before": {
+          "description": "Requires or disallows whitespace before the bang of declarations.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/declaration-bang-space-before/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Requires or disallows whitespace before the bang of declarations.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/declaration-bang-space-before/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/declaration-block-semicolon-newline-after": {
+          "description": "Requires or disallows a line break after declaration semicolons.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/declaration-block-semicolon-newline-after/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Requires or disallows a line break after declaration semicolons.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/declaration-block-semicolon-newline-after/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/declaration-block-semicolon-newline-before": {
+          "description": "Requires or disallows a line break before declaration semicolons.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/declaration-block-semicolon-newline-before/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Requires or disallows a line break before declaration semicolons.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/declaration-block-semicolon-newline-before/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/declaration-block-semicolon-space-after": {
+          "description": "Requires a single space or disallows whitespace after declaration semicolons.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/declaration-block-semicolon-space-after/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Requires a single space or disallows whitespace after declaration semicolons.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/declaration-block-semicolon-space-after/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/declaration-block-semicolon-space-before": {
+          "description": "Stylelint-stylistic rule `declaration-block-semicolon-space-before`.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/declaration-block-semicolon-space-before/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Stylelint-stylistic rule `declaration-block-semicolon-space-before`.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/declaration-block-semicolon-space-before/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/declaration-block-single-line-max-declarations": {
+          "description": "Stylelint-stylistic rule `declaration-block-single-line-max-declarations`.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/declaration-block-single-line-max-declarations/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Stylelint-stylistic rule `declaration-block-single-line-max-declarations`.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/declaration-block-single-line-max-declarations/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/declaration-block-trailing-semicolon": {
+          "description": "Stylelint-stylistic rule `declaration-block-trailing-semicolon`.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/declaration-block-trailing-semicolon/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Stylelint-stylistic rule `declaration-block-trailing-semicolon`.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/declaration-block-trailing-semicolon/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/declaration-colon-newline-after": {
+          "description": "Requires a newline after the colon of declarations.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/declaration-colon-newline-after/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Requires a newline after the colon of declarations.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/declaration-colon-newline-after/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/declaration-colon-space-after": {
+          "description": "Requires or disallows whitespace after the colon of declarations.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/declaration-colon-space-after/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Requires or disallows whitespace after the colon of declarations.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/declaration-colon-space-after/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/declaration-colon-space-before": {
+          "description": "Requires or disallows whitespace before the colon of declarations.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/declaration-colon-space-before/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Requires or disallows whitespace before the colon of declarations.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/declaration-colon-space-before/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/function-comma-newline-after": {
+          "description": "Require a newline after the commas of function arguments.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/function-comma-newline-after/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require a newline after the commas of function arguments.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/function-comma-newline-after/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/function-comma-newline-before": {
+          "description": "Require a newline before the commas of function arguments.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/function-comma-newline-before/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require a newline before the commas of function arguments.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/function-comma-newline-before/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/function-comma-space-after": {
+          "description": "Require a single space or disallow whitespace after the commas of function arguments.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/function-comma-space-after/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require a single space or disallow whitespace after the commas of function arguments.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/function-comma-space-after/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/function-comma-space-before": {
+          "description": "Require a single space or disallow whitespace before the commas of function arguments.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/function-comma-space-before/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require a single space or disallow whitespace before the commas of function arguments.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/function-comma-space-before/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/function-max-empty-lines": {
+          "description": "Limit the number of adjacent empty lines within functions.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/function-max-empty-lines/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Limit the number of adjacent empty lines within functions.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/function-max-empty-lines/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/function-parentheses-newline-inside": {
+          "description": "Require a newline or disallow whitespace inside the parentheses of functions.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/function-parentheses-newline-inside/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require a newline or disallow whitespace inside the parentheses of functions.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/function-parentheses-newline-inside/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/function-parentheses-space-inside": {
+          "description": "Require a single space or disallow whitespace inside function parentheses.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/function-parentheses-space-inside/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require a single space or disallow whitespace inside function parentheses.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/function-parentheses-space-inside/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/function-whitespace-after": {
+          "description": "Require or disallow whitespace after functions.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/function-whitespace-after/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require or disallow whitespace after functions.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/function-whitespace-after/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/indentation": {
+          "description": "Specifies indentation for CSS, SCSS, Sass and Less stylesheets.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/indentation/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Specifies indentation for CSS, SCSS, Sass and Less stylesheets.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/indentation/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/linebreaks": {
+          "description": "Specify unix or windows linebreaks.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/linebreaks/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Specify unix or windows linebreaks.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/linebreaks/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/max-empty-lines": {
+          "description": "Limit the number of adjacent empty lines.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/max-empty-lines/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Limit the number of adjacent empty lines.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/max-empty-lines/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/max-line-length": {
+          "description": "Limit the length of a line.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/max-line-length/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Limit the length of a line.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/max-line-length/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/media-feature-colon-space-after": {
+          "description": "Require a single space or disallow whitespace after the colon in media features.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/media-feature-colon-space-after/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require a single space or disallow whitespace after the colon in media features.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/media-feature-colon-space-after/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/media-feature-colon-space-before": {
+          "description": "Require a single space or disallow whitespace before the colon in media features.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/media-feature-colon-space-before/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require a single space or disallow whitespace before the colon in media features.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/media-feature-colon-space-before/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/media-feature-name-case": {
+          "description": "Specify lowercase or uppercase for media feature names.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/media-feature-name-case/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Specify lowercase or uppercase for media feature names.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/media-feature-name-case/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/media-feature-parentheses-space-inside": {
+          "description": "Require a single space or disallow whitespace on the inside of media feature parentheses.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/media-feature-parentheses-space-inside/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require a single space or disallow whitespace on the inside of media feature parentheses.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/media-feature-parentheses-space-inside/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/media-feature-range-operator-space-after": {
+          "description": "Require a single space or disallow whitespace after media range operators.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/media-feature-range-operator-space-after/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require a single space or disallow whitespace after media range operators.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/media-feature-range-operator-space-after/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/media-feature-range-operator-space-before": {
+          "description": "Require a single space or disallow whitespace before media range operators.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/media-feature-range-operator-space-before/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require a single space or disallow whitespace before media range operators.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/media-feature-range-operator-space-before/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/media-feature-slash-space-after": {
+          "description": "Require a single space or disallow whitespace after the solidus of a ratio in media features.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/media-feature-slash-space-after/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require a single space or disallow whitespace after the solidus of a ratio in media features.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/media-feature-slash-space-after/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/media-feature-slash-space-before": {
+          "description": "Require a single space or disallow whitespace before the solidus of a ratio in media features.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/media-feature-slash-space-before/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require a single space or disallow whitespace before the solidus of a ratio in media features.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/media-feature-slash-space-before/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/media-query-list-comma-newline-after": {
+          "description": "Require a newline or disallow whitespace after the commas of media query lists.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/media-query-list-comma-newline-after/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require a newline or disallow whitespace after the commas of media query lists.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/media-query-list-comma-newline-after/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/media-query-list-comma-newline-before": {
+          "description": "Require a newline or disallow whitespace before the commas of media query lists.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/media-query-list-comma-newline-before/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require a newline or disallow whitespace before the commas of media query lists.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/media-query-list-comma-newline-before/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/media-query-list-comma-space-after": {
+          "description": "Require a single space or disallow whitespace after the commas of media query lists.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/media-query-list-comma-space-after/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require a single space or disallow whitespace after the commas of media query lists.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/media-query-list-comma-space-after/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/media-query-list-comma-space-before": {
+          "description": "Require a single space or disallow whitespace before the commas of media query lists.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/media-query-list-comma-space-before/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require a single space or disallow whitespace before the commas of media query lists.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/media-query-list-comma-space-before/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/named-grid-areas-alignment": {
+          "description": "Aligns the cells of the rows of `grid-template-areas`, `grid-template` and `grid`.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/named-grid-areas-alignment/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Aligns the cells of the rows of `grid-template-areas`, `grid-template` and `grid`.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/named-grid-areas-alignment/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/no-empty-first-line": {
+          "description": "Disallow an empty line at the beginning of a stylesheet.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/no-empty-first-line/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Disallow an empty line at the beginning of a stylesheet.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/no-empty-first-line/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/no-eol-whitespace": {
+          "description": "Disallow end-of-line whitespace.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/no-eol-whitespace/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Disallow end-of-line whitespace.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/no-eol-whitespace/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/no-extra-semicolons": {
+          "description": "Stylelint-stylistic rule `no-extra-semicolons`.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/no-extra-semicolons/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Stylelint-stylistic rule `no-extra-semicolons`.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/no-extra-semicolons/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/no-missing-end-of-source-newline": {
+          "description": "Require a newline at the end of every stylesheet.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/no-missing-end-of-source-newline/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require a newline at the end of every stylesheet.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/no-missing-end-of-source-newline/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/no-multiple-whitespaces": {
+          "description": "Disallow multiple whitespaces.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/no-multiple-whitespaces/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Disallow multiple whitespaces.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/no-multiple-whitespaces/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/number-leading-zero": {
+          "description": "Require or disallow a leading zero for fractional numbers less than 1.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/number-leading-zero/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require or disallow a leading zero for fractional numbers less than 1.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/number-leading-zero/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/number-no-trailing-zeros": {
+          "description": "Disallow trailing zeros in numbers.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/number-no-trailing-zeros/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Disallow trailing zeros in numbers.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/number-no-trailing-zeros/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/property-case": {
+          "description": "Specify lowercase or uppercase for properties.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/property-case/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Specify lowercase or uppercase for properties.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/property-case/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/selector-attribute-brackets-space-inside": {
+          "description": "Require a single space or disallow whitespace inside attribute selector brackets.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-attribute-brackets-space-inside/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require a single space or disallow whitespace inside attribute selector brackets.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-attribute-brackets-space-inside/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/selector-attribute-operator-space-after": {
+          "description": "Require a single space or disallow whitespace after an attribute operator.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-attribute-operator-space-after/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require a single space or disallow whitespace after an attribute operator.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-attribute-operator-space-after/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/selector-attribute-operator-space-before": {
+          "description": "Require a single space or disallow whitespace before an attribute operator.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-attribute-operator-space-before/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require a single space or disallow whitespace before an attribute operator.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-attribute-operator-space-before/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/selector-combinator-space-after": {
+          "description": "Require a single space or disallow whitespace after the combinators of selectors.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-combinator-space-after/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require a single space or disallow whitespace after the combinators of selectors.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-combinator-space-after/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/selector-combinator-space-before": {
+          "description": "Require a single space or disallow whitespace before the combinators of selectors.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-combinator-space-before/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require a single space or disallow whitespace before the combinators of selectors.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-combinator-space-before/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/selector-descendant-combinator-no-non-space": {
+          "description": "Disallow non-space characters for descendant combinators of selectors.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-descendant-combinator-no-non-space/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Disallow non-space characters for descendant combinators of selectors.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-descendant-combinator-no-non-space/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/selector-list-comma-newline-after": {
+          "description": "Require a newline or disallow whitespace after the commas of selector lists.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-list-comma-newline-after/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require a newline or disallow whitespace after the commas of selector lists.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-list-comma-newline-after/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/selector-list-comma-newline-before": {
+          "description": "Require a newline or disallow whitespace before the commas of selector lists.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-list-comma-newline-before/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require a newline or disallow whitespace before the commas of selector lists.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-list-comma-newline-before/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/selector-list-comma-space-after": {
+          "description": "Require a single space or disallow whitespace after the commas of selector lists.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-list-comma-space-after/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require a single space or disallow whitespace after the commas of selector lists.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-list-comma-space-after/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/selector-list-comma-space-before": {
+          "description": "Require a single space or disallow whitespace before the commas of selector lists.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-list-comma-space-before/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require a single space or disallow whitespace before the commas of selector lists.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-list-comma-space-before/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/selector-max-empty-lines": {
+          "description": "Limit the number of adjacent empty lines within selectors.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-max-empty-lines/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Limit the number of adjacent empty lines within selectors.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-max-empty-lines/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/selector-pseudo-class-case": {
+          "description": "Specify lowercase or uppercase for pseudo-class selectors.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-pseudo-class-case/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Specify lowercase or uppercase for pseudo-class selectors.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-pseudo-class-case/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/selector-pseudo-class-parentheses-space-inside": {
+          "description": "Require a single space or disallow whitespace inside the parentheses of pseudo-class selectors.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-pseudo-class-parentheses-space-inside/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require a single space or disallow whitespace inside the parentheses of pseudo-class selectors.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-pseudo-class-parentheses-space-inside/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/selector-pseudo-element-case": {
+          "description": "Specify lowercase or uppercase for pseudo-element selectors.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-pseudo-element-case/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Specify lowercase or uppercase for pseudo-element selectors.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-pseudo-element-case/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/string-quotes": {
+          "description": "Specify single or double quotes around strings.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/string-quotes/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Specify single or double quotes around strings.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/string-quotes/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/unicode-bom": {
+          "description": "Require or disallow the Unicode Byte Order Mark.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/unicode-bom/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require or disallow the Unicode Byte Order Mark.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/unicode-bom/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/unit-case": {
+          "description": "Specify lowercase or uppercase for units.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/unit-case/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Specify lowercase or uppercase for units.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/unit-case/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/value-list-comma-newline-after": {
+          "description": "Require or disallow whitespace after the commas of value lists.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/value-list-comma-newline-after/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require or disallow whitespace after the commas of value lists.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/value-list-comma-newline-after/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/value-list-comma-newline-before": {
+          "description": "Require or disallow whitespace before the commas of value lists.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/value-list-comma-newline-before/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require or disallow whitespace before the commas of value lists.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/value-list-comma-newline-before/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/value-list-comma-space-after": {
+          "description": "Require a single space or disallow whitespace after the commas of value lists.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/value-list-comma-space-after/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require a single space or disallow whitespace after the commas of value lists.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/value-list-comma-space-after/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/value-list-comma-space-before": {
+          "description": "Require a single space or disallow whitespace before the commas of value lists.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/value-list-comma-space-before/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require a single space or disallow whitespace before the commas of value lists.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/value-list-comma-space-before/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/value-list-max-empty-lines": {
+          "description": "Limit the number of adjacent empty lines within value lists.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/value-list-max-empty-lines/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Limit the number of adjacent empty lines within value lists.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/value-list-max-empty-lines/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/value-slash-newline-after": {
+          "description": "Require a newline or disallow whitespace after the solidus separating parts of a value.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/value-slash-newline-after/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require a newline or disallow whitespace after the solidus separating parts of a value.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/value-slash-newline-after/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/value-slash-newline-before": {
+          "description": "Require a newline or disallow whitespace before the solidus separating parts of a value.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/value-slash-newline-before/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require a newline or disallow whitespace before the solidus separating parts of a value.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/value-slash-newline-before/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/value-slash-space-after": {
+          "description": "Require a single space or disallow whitespace after the solidus separating parts of a value.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/value-slash-space-after/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require a single space or disallow whitespace after the solidus separating parts of a value.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/value-slash-space-after/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
+        "@stylistic/value-slash-space-before": {
+          "description": "Require a single space or disallow whitespace before the solidus separating parts of a value.\n\nSee https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/value-slash-space-before/README.md\n\nPrimary and secondary options for this plugin rule are not typed in this schema.",
+          "markdownDescription": "Require a single space or disallow whitespace before the solidus separating parts of a value.\n\nSee [Stylelint documentation](https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/value-slash-space-before/README.md)\n\nPrimary and secondary options for this plugin rule are not typed in this schema."
+        },
         "alpha-value-notation": {
           "description": "Specify percentage or number notation for alpha-values.\n\nSee https://stylelint.io/user-guide/rules/alpha-value-notation",
           "markdownDescription": "Specify percentage or number notation for alpha-values.\n\nSee [Stylelint documentation](https://stylelint.io/user-guide/rules/alpha-value-notation)",

@@ -8,10 +8,11 @@
 //! * presets go through the same `parse_rule_setting` as user rules.
 
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeSet,
     path::{Path, PathBuf},
 };
 
+use indexmap::IndexMap;
 use serde_json::{Map, Value};
 
 use super::{
@@ -78,7 +79,7 @@ pub(super) fn build_node(raw: RawNode, base_dir: PathBuf) -> (Config, Vec<Issue>
                 rules.insert(name, setting);
             }
             None => {
-                rules.remove(&name);
+                rules.shift_remove(&name);
                 null_rules.insert(name);
             }
         }
@@ -445,12 +446,12 @@ impl Scope {
 
     // ---- compound keys ----------------------------------------------------------------
 
-    fn rules(&mut self, value: Value, validate: bool) -> BTreeMap<String, Option<RuleSetting>> {
+    fn rules(&mut self, value: Value, validate: bool) -> IndexMap<String, Option<RuleSetting>> {
         let Value::Object(map) = value else {
             self.error("rules", "must be an object");
-            return BTreeMap::new();
+            return IndexMap::new();
         };
-        let mut parsed = BTreeMap::new();
+        let mut parsed = IndexMap::new();
         let mut found = Vec::new();
         for (name, value) in map {
             let setting = parse_rule_setting(&name, value, &mut found);
@@ -556,7 +557,7 @@ impl Scope {
         let validate_value = self.bool(&mut table, "validate");
         let rules = match table.remove("rules") {
             Some(value) => self.rules(value, validate),
-            None => BTreeMap::new(),
+            None => IndexMap::new(),
         };
         let ignore_files = self.string_list(&mut table, "ignoreFiles");
         let language_options = self.language_options(&mut table);
@@ -636,7 +637,7 @@ impl Scope {
         let own_severity = self.severity(&mut table, "defaultSeverity");
         let rules = match table.remove("rules") {
             Some(value) => self.rules(value, validate),
-            None => BTreeMap::new(),
+            None => IndexMap::new(),
         };
         let language_options = self.language_options(&mut table);
         let reference_files = self.reference_files(&mut table, base_dir);
@@ -709,19 +710,25 @@ impl Scope {
     }
 }
 
-/// Plugins built into oxstyle: `stylelint-order`, `stylelint-scss` and `stylelint-less`.
+/// Plugins built into oxstyle: `stylelint-order`, `stylelint-scss`, `stylelint-less`
+/// and `@stylistic/stylelint-plugin`.
 fn is_builtin_plugin(name: &str) -> bool {
     let name = name.trim_end_matches(['/', '\\']);
-    ["stylelint-order", "stylelint-scss", "stylelint-less"]
-        .iter()
-        .any(|plugin| {
-            name == *plugin
-                || name.ends_with(&format!("/{plugin}"))
-                || name.ends_with(&format!("\\{plugin}"))
-                || name == format!("{plugin}/index.js")
-                || name.ends_with(&format!("/{plugin}/index.js"))
-                || name.ends_with(&format!("\\{plugin}\\index.js"))
-        })
+    [
+        "stylelint-order",
+        "stylelint-scss",
+        "stylelint-less",
+        "@stylistic/stylelint-plugin",
+    ]
+    .iter()
+    .any(|plugin| {
+        name == *plugin
+            || name.ends_with(&format!("/{plugin}"))
+            || name.ends_with(&format!("\\{plugin}"))
+            || name == format!("{plugin}/index.js")
+            || name.ends_with(&format!("/{plugin}/index.js"))
+            || name.ends_with(&format!("\\{plugin}\\index.js"))
+    })
 }
 
 fn split_report(value: Value) -> Option<(bool, Option<Table>)> {
@@ -960,7 +967,15 @@ mod tests {
             json!(["node_modules\\stylelint-order"]),
             json!(["stylelint-scss"]),
             json!(["stylelint-less"]),
-            json!(["stylelint-order", "stylelint-scss", "stylelint-less"]),
+            json!(["@stylistic/stylelint-plugin"]),
+            json!("@stylistic/stylelint-plugin"),
+            json!(["node_modules/@stylistic/stylelint-plugin"]),
+            json!([
+                "stylelint-order",
+                "stylelint-scss",
+                "stylelint-less",
+                "@stylistic/stylelint-plugin"
+            ]),
         ] {
             let (_, issues) = parse(json!({ "plugins": plugins }));
             assert_clean(&issues);

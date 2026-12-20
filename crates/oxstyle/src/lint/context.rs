@@ -14,11 +14,19 @@ use oxc_css_parser::{
 use super::{
     diagnostic::LineIndex,
     disable::DisableDirectives,
-    options::LanguageOptions,
+    options::{EmbeddedInfo, LanguageOptions},
     semantic::{AstNodes, NodeFlags},
 };
 pub use crate::diagnostic::Fix;
 use crate::diagnostic::{Diagnostic, Severity, StylelintWarning};
+
+/// One active rule's configured primary option, in effective run order.
+#[derive(Debug, Clone)]
+pub(crate) struct ConfiguredRuleOption {
+    pub(crate) name: &'static str,
+    pub(crate) option: Option<Arc<str>>,
+    pub(crate) fix_disabled: bool,
+}
 
 pub struct LintContext<'a> {
     pub source: &'a str,
@@ -30,12 +38,17 @@ pub struct LintContext<'a> {
     pub disables: &'a DisableDirectives,
     pub current_severity: Severity,
     current_custom_message: Option<Arc<str>>,
+    current_rule_name: Option<&'static str>,
+    /// The current rule's `disableFix` secondary option.
+    current_fix_disabled: bool,
     /// Stylelint's `quiet`: warning-severity reports are dropped at the source.
     quiet: bool,
     language: Option<&'a LanguageOptions>,
+    embedded: Option<&'a EmbeddedInfo>,
     path: Option<&'a Path>,
     nodes: Option<&'a AstNodes<'a>>,
     current_flags: NodeFlags,
+    configured_rules: Option<Arc<[ConfiguredRuleOption]>>,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -59,11 +72,15 @@ impl<'a> LintContext<'a> {
             disables,
             current_severity: Severity::Error,
             current_custom_message: None,
+            current_rule_name: None,
+            current_fix_disabled: false,
             quiet: false,
             language: None,
+            embedded: None,
             path: None,
             nodes: None,
             current_flags: NodeFlags::EMPTY,
+            configured_rules: None,
             diagnostics: Vec::new(),
         }
     }
@@ -86,6 +103,43 @@ impl<'a> LintContext<'a> {
     pub fn with_language(mut self, language: &'a LanguageOptions) -> Self {
         self.language = Some(language);
         self
+    }
+
+    /// Attaches host placement metadata for an embedded-markup section.
+    #[must_use]
+    pub(crate) fn with_embedded(mut self, embedded: Option<&'a EmbeddedInfo>) -> Self {
+        self.embedded = embedded;
+        self
+    }
+
+    /// Host placement when this stylesheet belongs to embedded markup.
+    #[inline]
+    #[must_use]
+    pub(crate) fn embedded(&self) -> Option<&EmbeddedInfo> {
+        self.embedded
+    }
+
+    /// Whether this stylesheet is the root of an inline `style` attribute.
+    #[inline]
+    #[must_use]
+    pub(crate) fn inline_style_root(&self) -> bool {
+        self.embedded.is_some_and(|info| info.inline)
+    }
+
+    /// Attaches the active rules' configured primary options, for neighbor-aware fixes.
+    #[must_use]
+    pub(crate) fn with_configured_rules(
+        mut self,
+        configured_rules: Arc<[ConfiguredRuleOption]>,
+    ) -> Self {
+        self.configured_rules = Some(configured_rules);
+        self
+    }
+
+    /// The active rules' configured primary options, in effective run order.
+    #[must_use]
+    pub(crate) fn configured_rules(&self) -> &[ConfiguredRuleOption] {
+        self.configured_rules.as_deref().unwrap_or(&[])
     }
 
     /// Attaches the file path being linted, when there is one.
@@ -181,6 +235,18 @@ impl<'a> LintContext<'a> {
         }
     }
 
+    /// Sets the configured rule name used in diagnostics for the next reports.
+    #[inline]
+    pub(crate) fn set_rule_name(&mut self, name: &'static str) {
+        self.current_rule_name = Some(name);
+    }
+
+    /// Selects whether the current rule's `disableFix` secondary option suppresses fixes.
+    #[inline]
+    pub(crate) fn set_fix_disabled(&mut self, disabled: bool) {
+        self.current_fix_disabled = disabled;
+    }
+
     /// Records a diagnostic at `span` if `rule` is not suppressed on its starting line.
     #[inline]
     pub fn report(&mut self, rule: &'static str, span: Span, message: impl Into<String>) {
@@ -220,6 +286,8 @@ impl<'a> LintContext<'a> {
         fix: Option<Fix>,
         position: Option<(usize, usize, usize, usize)>,
     ) {
+        let rule = self.current_rule_name.unwrap_or(rule);
+        let fix = if self.current_fix_disabled { None } else { fix };
         // Stylelint returns for a warning in `quiet` mode before it looks at disable
         // comments or applies fixes, so such a report is neither recorded as a disabled
         // warning nor fixed.
@@ -324,11 +392,15 @@ impl<'a> LintContext<'a> {
             disables: self.disables,
             current_severity: Severity::Error,
             current_custom_message: None,
+            current_rule_name: None,
+            current_fix_disabled: false,
             quiet: self.quiet,
             language: self.language,
+            embedded: self.embedded,
             path: self.path,
             nodes: self.nodes,
             current_flags: NodeFlags::EMPTY,
+            configured_rules: self.configured_rules.clone(),
             diagnostics: Vec::new(),
         }
     }

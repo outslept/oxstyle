@@ -297,8 +297,8 @@ mod tests {
             "/* Привет мир 🎨 */ @supports(display: grid) { a { content: \"✓\"; @extend %foo; } }",
             None,
             vec![
-                (rejected_message("supports"), (1, 20, 1, 29)),
-                (rejected_message("extend"), (1, 65, 1, 72)),
+                (rejected_message("supports"), (1, 21, 1, 30)),
+                (rejected_message("extend"), (1, 66, 1, 73)),
             ],
         )];
         Tester::new(NAME, json!(["extend", "supports"]), [], fail).test();

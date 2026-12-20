@@ -260,12 +260,16 @@ pub(crate) struct FixRun<'a> {
 ///   back and the loop stops.
 ///
 /// Returns the final text and the pass that corresponds exactly to it.
-pub(crate) fn fix_with(source: &str, run: &FixRun<'_>, mut pass: LintPass) -> (String, LintPass) {
+pub(crate) fn fix_with(source: &str, run: &FixRun<'_>, pass: LintPass) -> (String, LintPass) {
     let mut current = source.to_owned();
     if pass.parse_error.is_some() || (run.mode == FixMode::Strict && pass.syntax_errors > 0) {
         return (current, pass);
     }
+    if run.rules.active.len() > 1 && run.rules.all_run_once() {
+        return fix_with_sequential(source, run, pass);
+    }
 
+    let mut pass = pass;
     let mut applied_fixers: Vec<(String, usize)> = Vec::new();
     for _ in 0..MAX_FIX_PASSES {
         let Some(next) = apply_fixes(&current, &pass.fixes, true) else {
@@ -295,6 +299,93 @@ pub(crate) fn fix_with(source: &str, run: &FixRun<'_>, mut pass: LintPass) -> (S
     }
     pass.applied_fixers = applied_fixers;
     (current, pass)
+}
+
+/// Sequential fix runner for configurations made solely of `run_once` rules.
+///
+/// Stylelint mutates the PostCSS tree as each rule runs, so a later rule sees the
+/// fixes earlier rules wrote. Running each rule alone on the current text and applying
+/// its safe fixes before moving to the next rule reproduces that ordering, including
+/// deferred lineness rules that decide whether a block is still single-line.
+fn fix_with_sequential(source: &str, run: &FixRun<'_>, initial: LintPass) -> (String, LintPass) {
+    let mut current = source.to_owned();
+    let allowed_syntax_errors = initial.syntax_errors;
+    let empty_rules = RuleSet::default();
+    let mut applied_fixers: Vec<(String, usize)> = Vec::new();
+
+    for _ in 0..MAX_FIX_PASSES {
+        let mut changed = false;
+        for rule in &run.rules.active {
+            let single = run.rules.with_only(rule);
+            let step = lint_once_with_path(
+                &current,
+                run.syntax,
+                &single,
+                run.quiet,
+                run.options,
+                run.scope,
+                run.path,
+                true,
+            );
+            if step.parse_error.is_some() {
+                break;
+            }
+            let Some(next) = apply_fixes(&current, &step.fixes, true) else {
+                continue;
+            };
+            let probe = lint_once_with_path(
+                &next,
+                run.syntax,
+                &empty_rules,
+                run.quiet,
+                run.options,
+                run.scope,
+                run.path,
+                false,
+            );
+            if probe.parse_error.is_some() || probe.syntax_errors > allowed_syntax_errors {
+                let mut lines_final = lint_once_with_path(
+                    &current,
+                    run.syntax,
+                    run.rules,
+                    run.quiet,
+                    run.options,
+                    run.scope,
+                    run.path,
+                    true,
+                );
+                lines_final.applied_fixers = applied_fixers;
+                return (current, lines_final);
+            }
+            for &(rule_name, count) in &step.fixers {
+                match applied_fixers
+                    .iter_mut()
+                    .find(|(name, _)| name == rule_name)
+                {
+                    Some((_, total)) => *total += count,
+                    None => applied_fixers.push((rule_name.to_owned(), count)),
+                }
+            }
+            current = next;
+            changed = true;
+        }
+        if !changed {
+            break;
+        }
+    }
+
+    let mut final_pass = lint_once_with_path(
+        &current,
+        run.syntax,
+        run.rules,
+        run.quiet,
+        run.options,
+        run.scope,
+        run.path,
+        true,
+    );
+    final_pass.applied_fixers = applied_fixers;
+    (current, final_pass)
 }
 
 /// Lints `source` with default options and applies `Safe` fixes (`Lax` mode).

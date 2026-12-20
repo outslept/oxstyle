@@ -3,11 +3,9 @@
 //! Config loading produces these; rule set construction consumes them. The type lives here so
 //! that `rules` does not depend on `config`.
 
-use std::{
-    collections::{BTreeMap, HashMap},
-    sync::Arc,
-};
+use std::{collections::HashMap, sync::Arc};
 
+use indexmap::IndexMap;
 use serde_json::{Map, Value};
 
 use crate::{
@@ -15,8 +13,8 @@ use crate::{
     utils::rule_options::{Normalized, PrimaryKind, normalize},
 };
 
-/// Enabled rules only, ordered by name (so rule execution order is deterministic).
-pub type RuleSettings = BTreeMap<String, RuleSetting>;
+/// Enabled rules only, in configuration key order (as JavaScript objects preserve it).
+pub type RuleSettings = IndexMap<String, RuleSetting>;
 
 pub(crate) fn parse_severity(value: &str) -> Option<Severity> {
     match value {

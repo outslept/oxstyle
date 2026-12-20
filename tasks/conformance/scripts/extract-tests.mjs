@@ -36,10 +36,26 @@ const SUITES = {
     rules: 'packages/stylelint-less/src/rules',
     testPath: '__tests__/index.js',
   },
+  stylistic: {
+    repo: 'stylelint-stylistic',
+    root: 'lib',
+    rules: 'lib/rules',
+    testPath: 'index.test.ts',
+    style: 'stylistic',
+    syntaxRules: {
+      less: 'lib/syntaxes/less/rules',
+      scss: 'lib/syntaxes/scss/rules',
+    },
+  },
 };
 
 const conformanceDir = path.resolve(import.meta.dirname, '..');
 const reposDir = path.join(conformanceDir, 'repos');
+const extractionCache = process.env.OXSTYLE_EXTRACT_CACHE;
+if (extractionCache && fs.existsSync(extractionCache)) {
+  fs.writeSync(1, fs.readFileSync(extractionCache));
+  process.exit(0);
+}
 const stubDir = fs.mkdtempSync(path.join(os.tmpdir(), 'oxstyle-extract-'));
 
 const fileUrl = (file) => pathToFileURL(file).href;
@@ -52,7 +68,11 @@ const suitePrefix = (suiteName, separator) =>
 function fail(message, error) {
   const detail = error ? `${message}: ${error.stack ?? error}` : message;
   process.stderr.write(`extract-tests: ${detail}\n`);
-  fs.rmSync(stubDir, { recursive: true, force: true });
+  if (process.env.OX_KEEP_STUB) {
+    process.stderr.write(`stubs kept in ${stubDir}\n`);
+  } else {
+    fs.rmSync(stubDir, { recursive: true, force: true });
+  }
   process.exit(1);
 }
 
@@ -114,7 +134,10 @@ function walkFiles(dir, out = []) {
       if (entry.name === 'node_modules' || entry.name === 'fixtures') {continue;}
 
       walkFiles(full, out);
-    } else if (/\.(m?js|cjs)$/.test(entry.name)) {
+    } else if (
+      /\.(?:m?js|cjs|mts|cts|ts)$/.test(entry.name) &&
+      !entry.name.endsWith('.d.ts')
+    ) {
       out.push(full);
     }
   }
@@ -172,6 +195,26 @@ function stripIndent(strings, ...vals) {
 }
 
 const special = {
+  vitest: `
+const noop = () => {};
+export const describe = (_name, fn) => { if (typeof fn === 'function') fn(); };
+describe.only = describe; describe.skip = noop; describe.each = () => () => {};
+export const it = noop; it.only = noop; it.skip = noop; it.each = () => noop;
+export const test = it;
+test.only = noop; test.skip = noop; test.each = () => noop;
+export const beforeAll = noop;
+export const afterAll = noop;
+export const beforeEach = noop;
+export const afterEach = noop;
+export const expect = makeProxy();
+export const assert = makeProxy();
+export const vi = makeProxy();
+export default { describe, it, test, expect, vi, assert, beforeAll, afterAll, beforeEach, afterEach };
+`,
+  '@morev/stylelint-testing-library': `
+export const createTestUtils = () => ({ createTestRule: () => () => {}, createTestRuleConfig: () => () => {} });
+export default { createTestUtils };
+`,
   stylelint: `
 function ruleMessages(ruleName, messages) {
   const out = {};
@@ -319,10 +362,11 @@ Module.registerHooks({
       for (const candidate of candidates) {
         try {
           if (fs.statSync(candidate).isFile()) {
+            const ts = candidate.endsWith('.ts') || candidate.endsWith('.mts') || candidate.endsWith('.cts');
             return {
               shortCircuit: true,
               url: fileUrl(candidate),
-              format: candidate.endsWith('.cjs') ? 'commonjs' : 'module',
+              ...(ts ? {} : { format: candidate.endsWith('.cjs') ? 'commonjs' : 'module' }),
             };
           }
         } catch {
@@ -345,6 +389,17 @@ Module.registerHooks({
       };
     }
 
+    if (url.endsWith('/vitest.helpers.ts')) {
+      return {
+        shortCircuit: true,
+        format: 'module',
+        source: `
+export const pick = (list, index = 0) => list[index];
+export const race = async () => ({ ours: undefined, theirs: undefined, left: [] });
+`,
+      };
+    }
+
     return nextLoad(url, context);
   },
 });
@@ -364,6 +419,28 @@ recordRule.only = recordRule;
 recordRule.skip = () => {};
 
 globalThis.__oxstyleRecord = recordRule;
+
+globalThis.createTestRule = (defaults = {}) => {
+  const fn = (schema = {}) => {
+    const caseSchema = schema && typeof schema === 'object' ? schema : {};
+    const merged = { ...(defaults && typeof defaults === 'object' ? defaults : {}), ...caseSchema };
+
+    // Keep the factory's autoStripIndent when the group does not spell it.
+    if (caseSchema.autoStripIndent === undefined && defaults && typeof defaults === 'object') {
+      merged.autoStripIndent = defaults.autoStripIndent;
+    }
+
+    recordRule(merged);
+    return fn;
+  };
+
+  fn.only = fn;
+  fn.skip = () => {};
+
+  return fn;
+};
+
+globalThis.createTestRuleConfig = () => () => {};
 
 globalThis.describe = (_name, fn) => fn();
 
@@ -450,27 +527,59 @@ function normWarning(warning) {
   };
 }
 
-function normCaseBase(testCase, groupSkip = false) {
+function autoStripIndentFixture(text) {
+  let out = String(text);
+
+  out = out.replace(/^\r?\n/, '').replace(/\r?\n[ \t]*$/, '');
+
+  const lines = out.split('\n');
+  const indents = lines
+    .filter((line) => line.trim().length > 0)
+    .map((line) => (line.match(/^[ \t]*/) || [''])[0].length);
+  const min = indents.length ? Math.min(...indents) : 0;
+
+  return lines.map((line) => line.slice(min)).join('\n');
+}
+
+function normCaseBase(testCase, groupSkip, groupAutoStrip, suiteName) {
+  const strip =
+    suiteName === 'stylistic'
+      ? testCase.autoStripIndent ?? groupAutoStrip ?? true
+      : false;
+  const code =
+    strip && typeof testCase.code === 'string'
+      ? autoStripIndentFixture(testCase.code)
+      : testCase.code;
+
   return {
-    code: testCase.code,
+    code,
     codeFilename: filename(testCase.codeFilename),
     description: testCase.description ?? null,
     skip: Boolean(groupSkip || testCase.skip),
   };
 }
 
-function normReject(testCase, groupSkip = false) {
+function normReject(testCase, groupSkip, groupAutoStrip, suiteName) {
   const warnings = Array.isArray(testCase.warnings) ? testCase.warnings : [testCase];
+  const strip =
+    suiteName === 'stylistic'
+      ? testCase.autoStripIndent ?? groupAutoStrip ?? true
+      : false;
+  const fixed =
+    testCase.fixed ?? null;
 
   return {
-    ...normCaseBase(testCase, groupSkip),
-    fixed: testCase.fixed ?? null,
+    ...normCaseBase(testCase, groupSkip, groupAutoStrip, suiteName),
+    fixed:
+      strip && typeof fixed === 'string' ? autoStripIndentFixture(fixed) : fixed,
     unfixable: Boolean(testCase.unfixable),
     warnings: warnings.map(normWarning),
   };
 }
 
-function normGroup(schema, fallbackRuleName) {
+function normGroup(schema, fallbackRuleName, suiteName) {
+  const groupAutoStrip = schema.autoStripIndent ?? true;
+
   return {
     ruleName: schema.ruleName ?? fallbackRuleName,
     config: normValue(schema.config ?? null),
@@ -481,12 +590,18 @@ function normGroup(schema, fallbackRuleName) {
         : schema.customSyntax
           ? 'custom-syntax-object'
           : null,
-    fix: Boolean(schema.fix),
+    fix: suiteName === 'stylistic' ? true : Boolean(schema.fix),
     computeEditInfo: Boolean(schema.computeEditInfo),
+    extraRules:
+      suiteName === 'stylistic' && schema.extraRules
+        ? normValue(schema.extraRules)
+        : null,
     accept: (schema.accept ?? []).map((testCase) =>
-      normCaseBase(testCase, Boolean(schema.skip)),
+      normCaseBase(testCase, Boolean(schema.skip), groupAutoStrip, suiteName),
     ),
-    reject: (schema.reject ?? []).map((testCase) => normReject(testCase, Boolean(schema.skip))),
+    reject: (schema.reject ?? []).map((testCase) =>
+      normReject(testCase, Boolean(schema.skip), groupAutoStrip, suiteName),
+    ),
   };
 }
 
@@ -512,11 +627,69 @@ async function importTestFile(file, label, requireSchemas) {
 
 const out = {};
 
+function stylisticTestFiles(dir) {
+  return fs
+    .readdirSync(dir, { withFileTypes: true })
+    .filter(
+      (file) =>
+        file.isFile() &&
+        file.name.endsWith('.test.ts') &&
+        !file.name.endsWith('integration.test.ts'),
+    )
+    .map((file) => path.join(dir, file.name))
+    .sort();
+}
+
 try {
   for (const [suiteName, suite] of Object.entries(SUITES)) {
     const rulesDir = suiteRulesDir(suite);
     const prefix = suitePrefix(suiteName, '/');
     const filePrefix = suitePrefix(suiteName, '__');
+
+    if (suite.style === 'stylistic') {
+      for (const syntax of ['', 'less', 'scss']) {
+        const baseDir =
+          syntax === ''
+            ? rulesDir
+            : path.join(suiteRepo(suite), suite.syntaxRules[syntax]);
+        if (!fs.existsSync(baseDir)) {continue;}
+
+        const ruleNamePrefix =
+          syntax === ''
+            ? '@stylistic/'
+            : `@stylistic/${syntax}/`;
+        const keyPrefix =
+          syntax === ''
+            ? filePrefix
+            : `${filePrefix}${syntax}__`;
+
+        const ruleEntries = fs
+          .readdirSync(baseDir, { withFileTypes: true })
+          .filter((entry) => entry.isDirectory());
+
+        for (const entry of ruleEntries) {
+          const name = entry.name;
+          const ruleDir = path.join(baseDir, name);
+          const testFiles = stylisticTestFiles(ruleDir);
+          if (testFiles.length === 0) {continue;}
+
+          const groups = [];
+          for (const testFile of testFiles) {
+            const label = `${keyPrefix}${name}/${path.basename(testFile)}`;
+            const schemas = await importTestFile(testFile, label, false);
+            if (schemas.length > 0) {
+              groups.push(
+                ...schemas.map((schema) =>
+                  normGroup(schema, ruleNamePrefix + name, suiteName),
+                ),
+              );
+            }
+          }
+          if (groups.length > 0) {out[keyPrefix + name] = groups;}
+        }
+      }
+      continue;
+    }
 
     const ruleEntries = fs
       .readdirSync(rulesDir, { withFileTypes: true })
@@ -549,7 +722,7 @@ try {
         const schemas = await importTestFile(testFile, label, !isDirectory);
 
         if (schemas.length > 0) {
-          groups.push(...schemas.map((schema) => normGroup(schema, prefix + name)));
+          groups.push(...schemas.map((schema) => normGroup(schema, prefix + name, suiteName)));
         }
       }
 
@@ -562,4 +735,6 @@ try {
 
 fs.rmSync(stubDir, { recursive: true, force: true });
 
-process.stdout.write(JSON.stringify(out));
+const serialized = JSON.stringify(out);
+if (extractionCache) fs.writeFileSync(extractionCache, serialized);
+fs.writeSync(1, serialized);

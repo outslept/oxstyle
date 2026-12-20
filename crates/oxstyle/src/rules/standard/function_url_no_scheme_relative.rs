@@ -271,7 +271,7 @@ mod tests {
                 "a { background: /* кириллица 🚀 */ url('//www.example.org/file.jpg'); }",
                 None,
                 REJECTED_MESSAGE,
-                (1, 39, 1, 67),
+                (1, 40, 1, 68),
             ),
         ];
 

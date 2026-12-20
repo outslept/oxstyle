@@ -344,7 +344,8 @@ impl fmt::Display for Issue {
     }
 }
 
-/// Line start offsets of one source text. Columns count Unicode scalar values.
+/// Line start offsets of one source text. Columns count UTF-16 code units, as in
+/// JavaScript/PostCSS and therefore Stylelint.
 pub struct LineIndex {
     line_starts: Vec<u32>,
     is_ascii: bool,
@@ -386,7 +387,7 @@ impl LineIndex {
         let offset = (byte_offset as usize).min(source.len());
         let line = self.line_of(offset as u32);
         let line_start = self.line_starts[line - 1] as usize;
-        let chars_before = if self.is_ascii {
+        let units_before = if self.is_ascii {
             offset - line_start
         } else {
             let mut end = offset;
@@ -394,9 +395,12 @@ impl LineIndex {
             while !source.is_char_boundary(end) {
                 end -= 1;
             }
-            source[line_start..end].chars().count()
+            source[line_start..end]
+                .chars()
+                .map(char::len_utf16)
+                .sum::<usize>()
         };
-        (line, chars_before + 1)
+        (line, units_before + 1)
     }
 
     /// Converts a byte [`Span`] into 1-based `(line, column, end_line, end_column)`
@@ -407,26 +411,32 @@ impl LineIndex {
     #[inline]
     pub fn span_line_col(&self, source: &str, span: Span) -> (usize, usize, usize, usize) {
         let (line, column) = self.line_col(source, span.start);
-        let end = if span.end > span.start {
-            span.end as usize
-        } else {
-            let start = span.start as usize;
-            let width = source
-                .get(start..)
-                .and_then(|rest| rest.chars().next())
-                .map_or(1, char::len_utf8);
-            start + width
-        };
-        let (end_line, end_column) = if end == source.len() + 1 {
-            let (line, column) = self.line_col(source, source.len() as u32);
-            (line, column + 1)
-        } else {
-            self.line_col(source, end as u32)
-        };
-        (line, column, end_line, end_column)
+        if span.end > span.start {
+            // A range one past the end (Stylelint's whole-root report) ends one
+            // column past the source's last position.
+            if span.end as usize == source.len() + 1 {
+                let (end_line, end_column) = self.line_col(source, source.len() as u32);
+                return (line, column, end_line, end_column + 1);
+            }
+            let (end_line, end_column) = self.line_col(source, span.end);
+            return (line, column, end_line, end_column);
+        }
+        // A zero-width span widens to the character at its offset. PostCSS reports
+        // its end one column per UTF-16 unit later on the same line, even when the
+        // character is a line break or the offset is at the end of the file.
+        let start = span.start as usize;
+        let mut at = start.min(source.len());
+        while at > 0 && !source.is_char_boundary(at) {
+            at -= 1;
+        }
+        let width = source
+            .get(at..)
+            .and_then(|rest| rest.chars().next())
+            .map_or(1, |ch| ch.len_utf16().max(1));
+        (line, column, line, column + width)
     }
 
-    /// Converts 1-based `(line, column)` (where `column` counts Unicode scalar values)
+    /// Converts 1-based `(line, column)` (where `column` counts UTF-16 code units)
     /// back into a UTF-8 byte offset, or `None` if `line` is out of bounds.
     pub fn byte_offset(&self, source: &str, line: usize, column: usize) -> Option<u32> {
         let line_idx = line.checked_sub(1)?;
@@ -440,11 +450,14 @@ impl LineIndex {
             Some((line_start + col_offset).min(line_end) as u32)
         } else {
             let slice = source.get(line_start..line_end)?;
-            let rel_byte = slice
-                .char_indices()
-                .nth(col_offset)
-                .map_or(slice.len(), |(idx, _)| idx);
-            Some((line_start + rel_byte) as u32)
+            let mut units = 0usize;
+            for (idx, ch) in slice.char_indices() {
+                if units >= col_offset {
+                    return Some((line_start + idx) as u32);
+                }
+                units += ch.len_utf16();
+            }
+            Some((line_start + slice.len()) as u32)
         }
     }
 }
@@ -491,7 +504,7 @@ mod line_index_tests {
                 line += 1;
                 column = 1;
             } else {
-                column += 1;
+                column += ch.len_utf16();
             }
         }
         (line, column)
@@ -522,13 +535,13 @@ mod line_index_tests {
     }
 
     #[test]
-    fn counts_unicode_scalars_instead_of_utf8_bytes() {
+    fn counts_utf16_code_units_instead_of_utf8_bytes() {
         let source = "é😀x\r\n界z";
         let index = LineIndex::new(source);
         for (offset, (line, col)) in [
             (0, (1, 1)),
             (2, (1, 2)),
-            (6, (1, 3)),
+            (6, (1, 4)),
             (9, (2, 1)),
             (12, (2, 2)),
             (13, (2, 3)),
@@ -621,18 +634,17 @@ mod line_index_tests {
     fn a_zero_width_span_is_widened_to_the_character_at_its_offset() {
         let source = "a😀b";
         let index = LineIndex::new(source);
-        // Offset 1 is the start of the emoji: one column wide, not four.
-        assert_eq!(index.span_line_col(source, span(1, 1)), (1, 2, 1, 3));
+        // Offset 1 is the start of the emoji: two UTF-16 columns wide, not four.
+        assert_eq!(index.span_line_col(source, span(1, 1)), (1, 2, 1, 4));
         // At the end of the file there is no character: widened by one column.
-        assert_eq!(index.span_line_col(source, span(6, 6)), (1, 4, 1, 5));
+        assert_eq!(index.span_line_col(source, span(6, 6)), (1, 5, 1, 6));
     }
 
     #[test]
-    fn a_zero_width_span_at_a_line_end_ends_on_the_next_line() {
-        // The widened end covers the `\n`, so it lands at the start of line 2.
-        // Pinned so that a change of this convention is deliberate.
+    fn a_zero_width_span_at_a_line_end_stays_on_that_line() {
+        // PostCSS ends a one-past range on the line of the index it starts at.
         let source = "a\nb";
         let index = LineIndex::new(source);
-        assert_eq!(index.span_line_col(source, span(1, 1)), (1, 2, 2, 1));
+        assert_eq!(index.span_line_col(source, span(1, 1)), (1, 2, 1, 3));
     }
 }

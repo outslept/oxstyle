@@ -64,15 +64,41 @@ pub(crate) fn lint_file_text_with_path(
 ) -> Outcome {
     let syntax = syntax_override.unwrap_or_else(|| kind.syntax());
     if !kind.is_embedded() {
-        return lint_text(source, syntax, resolved, run, path);
+        return lint_text_with_embedded(source, syntax, resolved, run, path, None);
     }
 
     let mut warnings = Vec::new();
     let mut fixed = run.fix.map(|_| String::with_capacity(source.len()));
     let mut fixed_rules: Vec<(String, usize)> = Vec::new();
     let mut cursor = 0;
-    for section in style_sections(source, kind, syntax) {
-        let outcome = lint_text(section.text, section.syntax, resolved, run, path);
+    let sections = style_sections(source, kind, syntax);
+    for (index, section) in sections.iter().enumerate() {
+        let previous_end = if index == 0 {
+            0
+        } else {
+            let previous = &sections[index - 1];
+            previous.start + previous.text.len()
+        };
+        let section_end = section.start + section.text.len();
+        let code_after = if let Some(next) = sections.get(index + 1) {
+            source[section_end..next.start].to_owned()
+        } else {
+            source[section_end..].to_owned()
+        };
+        let embedded = crate::lint::EmbeddedInfo {
+            inline: section.inline,
+            closes_on_host_line: section.closes_on_host_line,
+            code_before: source[previous_end..section.start].to_owned(),
+            code_after,
+        };
+        let outcome = lint_text_with_embedded(
+            section.text,
+            section.syntax,
+            resolved,
+            run,
+            path,
+            Some(embedded),
+        );
         for (rule, count) in outcome.fixed_rules {
             match fixed_rules.iter_mut().find(|(name, _)| *name == rule) {
                 Some((_, total)) => *total += count,
@@ -107,15 +133,16 @@ pub(crate) fn lint_file_text_with_path(
 /// Lints `source` as one stylesheet; with `run.fix` also applies fixes. A
 /// panic inside a rule becomes an error warning for this file instead of
 /// aborting the process.
-fn lint_text(
+fn lint_text_with_embedded(
     source: &str,
     syntax: Syntax,
     resolved: &ResolvedConfig,
     run: RunOptions,
     path: Option<&Path>,
+    embedded: Option<crate::lint::EmbeddedInfo>,
 ) -> Outcome {
     guarded(source, run, || {
-        lint_unguarded(source, syntax, resolved, run, path)
+        lint_unguarded(source, syntax, resolved, run, path, embedded)
     })
 }
 
@@ -125,9 +152,18 @@ fn lint_unguarded(
     resolved: &ResolvedConfig,
     run: RunOptions,
     path: Option<&Path>,
+    embedded: Option<crate::lint::EmbeddedInfo>,
 ) -> Outcome {
     let rules = resolved.rule_set();
-    let (options, scope) = (&resolved.options, &resolved.disable_scope);
+    let mut options_owned;
+    let options = if embedded.is_some() {
+        options_owned = resolved.options.clone();
+        options_owned.embedded = embedded;
+        &options_owned
+    } else {
+        &resolved.options
+    };
+    let scope = &resolved.disable_scope;
     let pass = lint_once_with_path(
         source,
         syntax,
@@ -267,6 +303,10 @@ struct StyleSection<'a> {
     /// Byte offset of `text` in the original source.
     start: usize,
     syntax: Syntax,
+    /// The section is an inline `style` attribute value.
+    inline: bool,
+    /// A one-line `<style>` element closes on the host's line.
+    closes_on_host_line: bool,
 }
 
 /// Sections in source order. Skips `<script>` bodies and HTML comments, blank
@@ -311,9 +351,26 @@ fn style_sections(source: &str, kind: FileKind, default_syntax: Syntax) -> Vec<S
                 break;
             };
             pos = close + "</style".len();
-            if let Some(section) = make_section(source, gt + 1, close, attrs, default_syntax) {
+            if let Some(section) = make_section(source, lt, gt + 1, close, attrs, default_syntax) {
                 sections.push(section);
             }
+        } else if rest.get(1).is_some_and(|byte| byte.is_ascii_alphabetic()) {
+            let Some(gt) = open_tag_end(bytes, lt + 1) else {
+                break;
+            };
+            if let Some((value_start, value_end)) = find_style_attribute(source, lt + 1, gt) {
+                let text = &source[value_start..value_end];
+                if !text.trim().is_empty() {
+                    sections.push(StyleSection {
+                        text,
+                        start: value_start,
+                        syntax: default_syntax,
+                        inline: true,
+                        closes_on_host_line: false,
+                    });
+                }
+            }
+            pos = gt + 1;
         } else {
             pos = lt + 1;
         }
@@ -321,8 +378,73 @@ fn style_sections(source: &str, kind: FileKind, default_syntax: Syntax) -> Vec<S
     sections
 }
 
+/// Finds the value range of a `style` attribute inside the opening tag spanning
+/// `from..gt`.
+fn find_style_attribute(source: &str, mut pos: usize, gt: usize) -> Option<(usize, usize)> {
+    let bytes = source.as_bytes();
+    // Skip the tag name.
+    while pos < gt && !bytes[pos].is_ascii_whitespace() && !matches!(bytes[pos], b'/' | b'>') {
+        pos += 1;
+    }
+    while pos < gt {
+        while pos < gt && (bytes[pos].is_ascii_whitespace() || bytes[pos] == b'/') {
+            pos += 1;
+        }
+        if pos >= gt {
+            break;
+        }
+        let name_start = pos;
+        while pos < gt
+            && !bytes[pos].is_ascii_whitespace()
+            && !matches!(bytes[pos], b'=' | b'/' | b'>')
+        {
+            pos += 1;
+        }
+        if name_start == pos {
+            pos += 1;
+            continue;
+        }
+        let name = &source[name_start..pos];
+        while pos < gt && bytes[pos].is_ascii_whitespace() {
+            pos += 1;
+        }
+        if bytes.get(pos).copied() != Some(b'=') {
+            continue;
+        }
+        pos += 1;
+        while pos < gt && bytes[pos].is_ascii_whitespace() {
+            pos += 1;
+        }
+        match bytes.get(pos).copied() {
+            Some(quote @ (b'"' | b'\'')) => {
+                let value_start = pos + 1;
+                let mut end = value_start;
+                while end < gt && bytes[end] != quote {
+                    end += 1;
+                }
+                if name.eq_ignore_ascii_case("style") {
+                    return Some((value_start, end));
+                }
+                pos = (end + 1).min(gt);
+            }
+            Some(_) => {
+                let value_start = pos;
+                while pos < gt && !bytes[pos].is_ascii_whitespace() && bytes[pos] != b'>' {
+                    pos += 1;
+                }
+                if name.eq_ignore_ascii_case("style") {
+                    return Some((value_start, pos));
+                }
+            }
+            None => break,
+        }
+    }
+    None
+}
+
 fn make_section<'a>(
     source: &'a str,
+    _tag_lt: usize,
     start: usize,
     end: usize,
     attrs: &str,
@@ -341,11 +463,38 @@ fn make_section<'a>(
         Some((_, Some(value))) => syntax_for_lang(value)?,
         _ => default_syntax,
     };
-    let text = &source[start..end];
+    // `postcss-html` strips the spaces/tabs and one line break after the tag,
+    // then the trailing spaces/tabs before the closing tag, from the content.
+    let bytes = source.as_bytes();
+    let mut text_start = start;
+    let mut after_indent = start;
+    while after_indent < end && matches!(bytes[after_indent], b' ' | b'\t') {
+        after_indent += 1;
+    }
+    if after_indent < end {
+        if bytes[after_indent] == b'\n' {
+            text_start = after_indent + 1;
+        } else if bytes[after_indent] == b'\r'
+            && after_indent + 1 < end
+            && bytes[after_indent + 1] == b'\n'
+        {
+            text_start = after_indent + 2;
+        }
+    }
+    let mut text_end = end;
+    while text_end > text_start && matches!(bytes[text_end - 1], b' ' | b'\t') {
+        text_end -= 1;
+    }
+    let text = &source[text_start..text_end];
+    let closes_on_host_line = !text
+        .bytes()
+        .any(|byte| matches!(byte, b'\n' | b'\r' | 0x0c));
     (!text.trim().is_empty()).then_some(StyleSection {
         text,
-        start,
+        start: text_start,
         syntax,
+        inline: false,
+        closes_on_host_line,
     })
 }
 
@@ -638,7 +787,7 @@ mod section_tests {
         let source = "<template><p/></template>\n<style>\na {}\n</style>\n<style lang=\"scss\" scoped>\nb { c { d: e } }\n</style>\n";
         let found = sections(source, FileKind::Vue);
         assert_eq!(found.len(), 2);
-        assert_eq!(found[0].text, "\na {}\n");
+        assert_eq!(found[0].text, "a {}\n");
         assert_eq!(found[0].syntax, Syntax::Css);
         assert_eq!(found[1].syntax, Syntax::Scss);
         for section in &found {

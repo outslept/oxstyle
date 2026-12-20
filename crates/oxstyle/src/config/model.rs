@@ -1,13 +1,14 @@
 //! Configuration data. No parsing or merging logic lives here.
 
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeSet,
     error::Error,
     fmt, io,
     path::{Component, Path, PathBuf},
 };
 
 use ignore::overrides::Override;
+use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 
 use crate::{
@@ -49,7 +50,7 @@ pub struct Config {
 /// The fields that take part in the `extends`/`overrides` merge for one config.
 #[derive(Clone, Debug, Default)]
 pub(super) struct ConfigFragment {
-    pub(super) rules: BTreeMap<String, Option<RuleSetting>>,
+    pub(super) rules: IndexMap<String, Option<RuleSetting>>,
     pub(super) language_options: Option<LanguageOptions>,
     pub(super) reference_files: Option<Vec<PathBuf>>,
     pub(super) lint: LintPatch,
@@ -76,7 +77,7 @@ impl ConfigFragment {
 
     /// The fragment contributed by an override's own fields.
     fn from_override(entry: &ConfigOverride) -> Self {
-        let mut rules = BTreeMap::new();
+        let mut rules = IndexMap::new();
         for (name, setting) in &entry.rules {
             rules.insert(name.clone(), setting.clone());
         }
@@ -190,7 +191,7 @@ pub(super) struct ConfigOverride {
     /// Bit position in the override mask used by [`ConfigStore`](super::ConfigStore).
     pub(super) slot: usize,
     /// `None` means the rule is switched off in this override.
-    pub(super) rules: BTreeMap<String, Option<RuleSetting>>,
+    pub(super) rules: IndexMap<String, Option<RuleSetting>>,
     pub(super) language_options: Option<LanguageOptions>,
     pub(super) reference_files: Option<Vec<PathBuf>>,
     pub(super) lint: LintPatch,

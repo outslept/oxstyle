@@ -606,7 +606,7 @@ mod tests {
                 "a { transform: /* кириллица 🚀 */ unknown(1px); }",
                 None,
                 rejected_message("unknown"),
-                (1, 34, 1, 41),
+                (1, 35, 1, 42),
             ),
         ];
 

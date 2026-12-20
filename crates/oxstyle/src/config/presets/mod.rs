@@ -69,7 +69,7 @@ pub(super) fn apply(preset: Preset, rules: &mut RuleSettings, issues: &mut Vec<I
                 rules.insert(name.clone(), setting);
             }
             None => {
-                rules.remove(name);
+                rules.shift_remove(name);
             }
         }
     }

@@ -241,7 +241,7 @@ mod tests {
                 "/* кириллица 🚀 */ @keyframes Foo-bar {}",
                 None,
                 expected_message("Foo-bar", PATTERN),
-                (1, 30, 1, 37),
+                (1, 31, 1, 38),
             ),
         ];
         Tester::new(RULE_NAME, json!(PATTERN), pass, fail)

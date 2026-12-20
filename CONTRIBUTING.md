@@ -77,8 +77,8 @@ Rust, Node.js and `just`, and installs the toolchain pinned by `rust-toolchain.t
 - `crates/oxstyle` is the linter library. Its modules are layered: `utils`, `lint`, `rules`,
   `config` and `project`. Dependencies point down only; rules do not import `project` or
   `config` outside tests.
-  - `src/rules/standard/` contains one file per Stylelint rule, with `scss/`, `less/` and
-    `order/` for the built-in plugin rules.
+  - `src/rules/standard/` contains one file per Stylelint rule, with `scss/`, `less/`,
+    `order/` and `stylistic/` for the built-in plugin rules.
   - `src/rules/tester.rs` is the shared rule test harness.
   - `src/project/pass.rs` parses a file, applies parser retries and runs the rules.
   - `src/utils/scan/` and `src/utils/syntax.rs` contain shared text scanners and syntax helpers.
@@ -139,13 +139,13 @@ changed rule or parser behavior.
 
 Stylelint is the reference for rule behavior, options, warning text, positions and fixes. The
 plain Stylelint rule docs and test files are usually the best place to start. For the built-in
-`stylelint-order`, `stylelint-scss` and `stylelint-less` rules, use the corresponding upstream
-repository and its tests.
+`stylelint-order`, `stylelint-scss`, `stylelint-less` and `stylelint-stylistic` rules, use the
+corresponding upstream repository and its tests.
 
 1. Pick a rule from the Stylelint rule list or an existing rule with a failing case. Check
    `crates/oxstyle/src/rules/` to see whether it is already implemented.
 2. Add the rule file in the matching namespace directory: `src/rules/standard/`,
-   `src/rules/scss/`, `src/rules/less/` or `src/rules/order/`. Files are named after the rule
+   `src/rules/scss/`, `src/rules/less/`, `src/rules/order/` or `src/rules/stylistic/`. Files are named after the rule
    in snake case. Declare the module in that directory's `mod.rs` and re-export it from the
    rules root so `rules::<rule>` paths stay stable.
 3. Implement the `CssRule` trait. Parse options once in `from_configuration` into a typed
@@ -208,8 +208,8 @@ not report" cases before the violations.
 ### Conformance suite
 
 `tasks/conformance` extracts rule tests from pinned checkouts of Stylelint, `stylelint-order`,
-`stylelint-scss` and `stylelint-less`, runs them against oxstyle, and compares warnings,
-positions, fixes and `EditInfo`. The snapshots live in `tasks/conformance/snapshots/`.
+`stylelint-scss`, `stylelint-less` and `stylelint-stylistic`, runs them against oxstyle, and
+compares warnings, positions, fixes and `EditInfo`. The snapshots live in `tasks/conformance/snapshots/`.
 
 - `just conformance` runs all suites and refreshes snapshots.
 - `just conformance-check` runs a release verification without writing snapshots.

@@ -367,7 +367,7 @@ mod tests {
                 "/* кириллица 🚀 */ @LAYER Bad;",
                 None,
                 expected_message("Bad", PATTERN),
-                (1, 26, 1, 29),
+                (1, 27, 1, 30),
             ),
         ];
         Tester::new(RULE_NAME, json!(PATTERN), pass, fail).test();

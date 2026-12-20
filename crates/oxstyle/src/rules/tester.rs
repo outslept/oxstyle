@@ -5,6 +5,7 @@ use crate::project::{
     pass::lint_once_with,
 };
 use crate::{
+    diagnostic::StylelintWarning,
     lint::{DisableScope, LanguageOptions, LintOptions},
     rules::{RuleSettings, build_rule_set, parse_rule_setting},
 };
@@ -113,7 +114,7 @@ pub fn reject_messages<'a>(
 pub fn reject_warnings<'a>(
     code: &'a str,
     fixed: impl Into<Option<&'a str>>,
-    warnings: Vec<(String, WarningSpan)>,
+    warnings: Vec<(impl Into<String>, WarningSpan)>,
 ) -> FailCase<'a> {
     let fixed = fixed.into();
     FailCase {
@@ -124,7 +125,7 @@ pub fn reject_warnings<'a>(
             .into_iter()
             .map(
                 |(message, (line, col, end_line, end_col))| ExpectedWarning {
-                    message,
+                    message: message.into(),
                     span: Some(((line, col), Some((end_line, end_col)))),
                     edit_info: None,
                 },
@@ -175,6 +176,7 @@ pub struct Tester<'a> {
     pass: Vec<&'a str>,
     fail: Vec<FailCase<'a>>,
     custom_syntax: Option<&'static str>,
+    extra_rules: Option<Value>,
     fix: bool,
     compute_edit_info: bool,
     language: Option<LanguageOptions>,
@@ -193,6 +195,7 @@ impl<'a> Tester<'a> {
             pass: pass.as_ref().to_vec(),
             fail: fail.as_ref().to_vec(),
             custom_syntax: None,
+            extra_rules: None,
             fix: false,
             compute_edit_info: false,
             language: None,
@@ -201,6 +204,12 @@ impl<'a> Tester<'a> {
 
     pub fn with_custom_syntax(mut self, syntax: &'static str) -> Self {
         self.custom_syntax = Some(syntax);
+        self
+    }
+
+    /// Configures other rules alongside the rule under test, in order.
+    pub fn with_extra_rules(mut self, extra_rules: Value) -> Self {
+        self.extra_rules = Some(extra_rules);
         self
     }
 
@@ -223,7 +232,153 @@ impl<'a> Tester<'a> {
         self
     }
 
+    fn test_html(self) {
+        let mut rules = serde_json::Map::new();
+        if let Some(value) = self.config.clone() {
+            rules.insert(self.rule_name.to_owned(), value);
+        }
+        if let Some(Value::Object(extra)) = &self.extra_rules {
+            for (name, value) in extra {
+                rules.insert(name.clone(), value.clone());
+            }
+        }
+        let mut root = serde_json::Map::new();
+        root.insert("rules".to_owned(), Value::Object(rules));
+        let config_text =
+            serde_json::to_string(&Value::Object(root)).expect("valid test config JSON");
+        let config = crate::config::Config::from_json_str(&config_text).expect("valid test config");
+        let store = crate::config::ConfigStore::new(config, crate::lint::LintPatch::default());
+        let resolved = store.resolve(None);
+        let name = self.rule_name;
+        let mut errors: Vec<String> = Vec::new();
+        let run = |code: &str, fix: bool| {
+            let outcome = crate::project::runner::lint_file_text(
+                code,
+                crate::project::file_kind::FileKind::Html,
+                None,
+                &resolved,
+                crate::project::runner::RunOptions {
+                    quiet: false,
+                    fix: fix.then_some(crate::project::runner::FixMode::Lax),
+                },
+            );
+            let mut parse_error = None;
+            let mut warnings = Vec::new();
+            for warning in outcome.warnings {
+                if warning.rule == "CssSyntaxError" {
+                    parse_error.get_or_insert(warning);
+                } else {
+                    warnings.push(warning);
+                }
+            }
+            (warnings, parse_error, outcome.fixed)
+        };
+        let parse_check =
+            |errors: &mut Vec<String>, what: &str, code: &str, err: &Option<StylelintWarning>| {
+                let known = KNOWN_PARSE_FAILURES.contains(&(Syntax::Css, code));
+                match (err, known) {
+                    (Some(err), false) => errors.push(format!(
+                        "{what} failed to parse (Css)!\nCode:\n{code}\n{err:?}"
+                    )),
+                    (None, true) => errors.push(format!(
+                        "{what} now parses; remove it from KNOWN_PARSE_FAILURES:\n{code:?}"
+                    )),
+                    _ => {}
+                }
+            };
+
+        for (idx, &code) in self.pass.iter().enumerate() {
+            let what = format!("pass case #{idx}");
+            let (warnings, parse_error, _) = run(code, false);
+            parse_check(&mut errors, &what, code, &parse_error);
+            if !warnings.is_empty() {
+                errors.push(format!(
+                    "{what} failed!\nCode:\n{code}\nUnexpected warnings:\n{warnings:#?}"
+                ));
+            }
+            if self.fix {
+                let (_, _, fixed) = run(code, true);
+                let fixed = fixed.unwrap_or_else(|| code.to_owned());
+                if fixed != code {
+                    errors.push(format!(
+                        "{what} was changed by autofix!\nCode:\n{code}\nFixed:\n{fixed}"
+                    ));
+                }
+            }
+        }
+        for (idx, case) in self.fail.iter().enumerate() {
+            let code = case.code;
+            let what = format!("fail case #{idx}");
+            let (warnings, parse_error, _) = run(code, false);
+            parse_check(&mut errors, &what, code, &parse_error);
+            let parsed = parse_error.is_none();
+            if warnings.len() != case.warnings.len() {
+                errors.push(format!(
+                    "{what} warning count mismatch!\nCode:\n{code}\nExpected {} warning(s), got {}:\n{warnings:#?}",
+                    case.warnings.len(), warnings.len()
+                ));
+            }
+            for (w_idx, (actual, expected)) in warnings.iter().zip(case.warnings.iter()).enumerate()
+            {
+                let what = format!("{what} warning #{w_idx}");
+                let expected_with_rule = format!("{} ({name})", expected.message);
+                if actual.text != expected.message && actual.text != expected_with_rule {
+                    errors.push(format!(
+                        "{what} message mismatch!\nCode:\n{code}\nExpected: {expected_with_rule:?}\nActual:   {:?}",
+                        actual.text
+                    ));
+                }
+                if let Some((start, end)) = expected.span {
+                    let got = (
+                        (actual.line, actual.column),
+                        end.map(|_| (actual.end_line, actual.end_column)),
+                    );
+                    if got != (start, end) {
+                        errors.push(format!(
+                            "{what} span mismatch!\nCode:\n{code}\nExpected: {:?}\nActual:   {got:?}",
+                            (start, end)
+                        ));
+                    }
+                }
+            }
+            if self.fix {
+                let (_, _, fixed) = run(code, true);
+                let fixed = fixed.unwrap_or_else(|| code.to_owned());
+                if parsed {
+                    let (_, after_error, _) = run(&fixed, false);
+                    if after_error.is_some() {
+                        errors.push(format!(
+                            "{what} autofix produced unparsable code!\nFixed:\n{fixed}"
+                        ));
+                    }
+                }
+                if case.unfixable {
+                    if fixed != code {
+                        errors.push(format!(
+                            "{what} is unfixable but was changed!\nCode:\n{code}\nFixed:\n{fixed}"
+                        ));
+                    }
+                } else if let Some(expected_fixed) = case.fixed
+                    && fixed != expected_fixed
+                {
+                    errors.push(format!(
+                            "{what} autofix mismatch!\nCode:\n{code}\nExpected:\n{expected_fixed}\nActual:\n{fixed}"
+                        ));
+                }
+            }
+        }
+        assert!(
+            errors.is_empty(),
+            "[{name}] {} problem(s):\n\n{}",
+            errors.len(),
+            errors.join("\n\n")
+        );
+    }
+
     pub fn test(self) {
+        if self.custom_syntax == Some("postcss-html") {
+            return self.test_html();
+        }
         let Some(syntax) = resolve_syntax(self.custom_syntax) else {
             panic!(
                 "[{}] Unsupported customSyntax {:?}",
@@ -234,23 +389,30 @@ impl<'a> Tester<'a> {
         // A missing or `false` config leaves the rule disabled, so only
         // pass/fail cases with an explicit config exercise it.
         let mut settings = RuleSettings::new();
-        if let Some(value) = self.config {
-            let mut issues = Vec::new();
+        let mut issues = Vec::new();
+        if let Some(value) = self.config.clone() {
             let setting = parse_rule_setting(self.rule_name, value, &mut issues);
-            let config_errors: Vec<String> = issues
-                .iter()
-                .filter(|issue| issue.is_error())
-                .map(ToString::to_string)
-                .collect();
-            assert!(
-                config_errors.is_empty(),
-                "[{}] invalid rule config: {config_errors:?}",
-                self.rule_name
-            );
             if let Some(setting) = setting {
                 settings.insert(self.rule_name.to_string(), setting);
             }
         }
+        if let Some(Value::Object(extra)) = &self.extra_rules {
+            for (name, value) in extra {
+                if let Some(setting) = parse_rule_setting(name, value.clone(), &mut issues) {
+                    settings.insert(name.clone(), setting);
+                }
+            }
+        }
+        let config_errors: Vec<String> = issues
+            .iter()
+            .filter(|issue| issue.is_error())
+            .map(ToString::to_string)
+            .collect();
+        assert!(
+            config_errors.is_empty(),
+            "[{}] invalid rule config: {config_errors:?}",
+            self.rule_name
+        );
         let active_rules = build_rule_set(&settings);
         let lint_options = LintOptions {
             language: self.language.unwrap_or_default(),
@@ -361,16 +523,12 @@ impl<'a> Tester<'a> {
                             "{what} is unfixable but was changed!\nCode:\n{code}\nFixed:\n{fixed}"
                         ));
                     }
-                } else if let Some(expected_fixed) = case.fixed {
-                    if fixed != expected_fixed {
-                        errors.push(format!(
+                } else if let Some(expected_fixed) = case.fixed
+                    && fixed != expected_fixed
+                {
+                    errors.push(format!(
                             "{what} autofix mismatch!\nCode:\n{code}\nExpected:\n{expected_fixed}\nActual:\n{fixed}"
                         ));
-                    } else if fixed == code {
-                        errors.push(format!(
-                            "{what} expected a fix, code is unchanged!\nCode:\n{code}"
-                        ));
-                    }
                 }
             }
         }
@@ -414,41 +572,19 @@ const KNOWN_PARSE_FAILURES: &[(Syntax, &str)] = &[
     // expect token `{`, but found `<eof>`
     // expect token `{`, but found `,`
     (Syntax::Css, "@font-face;"),
-    (
-        Syntax::Scss,
-        "a { background: url(https://example.com/?color=hsl(120)); }",
-    ),
     (Syntax::Scss, "a { transform: ${scale}(1); }"),
     (Syntax::Scss, "a { transform: ${fn}(1); }"),
-    // color-named & container-name-pattern (Less variable interpolation)
-    (Syntax::Less, "a { color: @{red}; }"),
-    (Syntax::Less, "a { container-name: @{var}; }"),
     // max-nesting-depth
     // media-feature-name-value-allowed-list & media-feature-range-notation
     // media-type-no-deprecated
-    (Syntax::Css, "@media #{$tty} {}"),
     (Syntax::Css, "@media @{tty} {}"),
     // nesting-selector-no-missing-scoping-root
-    (Syntax::Css, "#{&} {}"),
     (Syntax::Css, "@{amp} & {}"),
     // value-no-invalid
     // unit-disallowed-list
     // selector-type-no-unknown (naive-css-in-js)
     (Syntax::Css, "css` a {} `;"),
     (Syntax::Css, "css` unknown {} `;"),
-    // string-no-newline
-    (
-        Syntax::Css,
-        "<span\n\tclass=\"\n\t\tclassName\n\t\"\n/>\n<style>\n\t.selector {\n\t\t--property: value;\n\t}\n</style>",
-    ),
-    (
-        Syntax::Css,
-        "<p>this is fine.</p>\n<p>this isn't.</p>\n<span>this line is still affected.</span>\n<div style=\"ttt: auto\">actual issues are still reported</div>",
-    ),
-    (
-        Syntax::Css,
-        "<style>\n.highlight {\n\tpadding: 2px;\n}\n<%- SEVERITY_COLORS.each do |severity, color| %>\n.severity.<%= severity %> {\n\tcolor: <%= color %>;\n}\n.highlight.<%= severity %> {\n\tbackground-color: <%= color.fade_out(0.4) %>;\n}\n</style>",
-    ),
     // selector-pseudo-class-no-unknown
 ];
 

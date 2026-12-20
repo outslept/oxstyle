@@ -3,8 +3,9 @@
 oxstyle is a CSS, SCSS, Sass and Less linter written in Rust and a drop-in replacement for
 Stylelint. 
 
-The built-in rule set contains 234 rules: 153 standard Stylelint rules, 4 rules from
-`stylelint-order`, 71 from `stylelint-scss` and 6 from `stylelint-less`.
+The built-in rule set contains 320 rules: 153 standard Stylelint rules, 4 rules from
+`stylelint-order`, 71 from `stylelint-scss`, 6 from `stylelint-less` and 86 from
+`@stylistic/stylelint-plugin` (stylelint-stylistic).
 
 ## Install
 
@@ -107,7 +108,8 @@ to a parent config.
 Rules, `extends`, `overrides`, `ignoreFiles`, `defaultSeverity`, `languageOptions`,
 `referenceFiles`, `$import`, `$schema`, `plugins` and Stylelint's linter options use Stylelint's
 shapes. Unknown keys are errors. `plugins` accepts the built-in `stylelint-order`,
-`stylelint-scss` and `stylelint-less` names; other entries warn and are ignored.
+`stylelint-scss`, `stylelint-less` and `@stylistic/stylelint-plugin` names; other entries warn
+and are ignored.
 
 `extends` accepts the built-in `stylelint-config-recommended`, `stylelint-config-standard` and
 SCSS/Less presets, relative JSON/YAML files, JSON/YAML packages installed under `node_modules`,
@@ -187,20 +189,21 @@ opening rule documentation, linting workspace files and clearing problems.
 ## Conformance
 
 `tasks/conformance` runs test suites from pinned checkouts of Stylelint, `stylelint-order`,
-`stylelint-scss` and `stylelint-less`. Each upstream repository is cloned shallowly into
-git-ignored `tasks/conformance/repos/`, and its rule tests are extracted at runtime with Node;
-no `npm install` or fixture corpus is needed. Snapshots live in
+`stylelint-scss`, `stylelint-less` and `stylelint-stylistic`. Each upstream repository is cloned
+shallowly into git-ignored `tasks/conformance/repos/`, and its rule tests are extracted at
+runtime with Node; no `npm install` or fixture corpus is needed. Snapshots live in
 `tasks/conformance/snapshots/`.
 
-The current extraction covers 233 rule test files and extracts 12,253 cases. Of those, 12,084
-evaluated cases pass in strict mode with 0 panics; 150 need syntaxes outside the built-in set
-and 19 are skipped upstream. Formatter output is checked separately against the pinned
-Stylelint checkout by `tasks/conformance/scripts/formatters.mjs`.
+The current extraction covers 457 rule entries across the pinned suites and extracts 22,306
+cases. Of those, 21,932 evaluated cases pass in strict mode with 0 failures and 0 panics; 355
+need syntaxes outside the built-in set and 19 are skipped upstream. Formatter output is checked
+separately against the pinned Stylelint checkout by `tasks/conformance/scripts/formatters.mjs`.
 
 ```sh
 just conformance                               # run all suites and refresh snapshots
 just conformance-check                         # verify snapshots and fail on any panic
 just conformance -- --suite stylelint-scss     # run one upstream suite (repeatable)
+just conformance -- --suite stylelint-stylistic
 just conformance -- --clone                    # clone or update pinned repositories only
 just conformance -- --clean                    # remove cloned repositories
 ```

@@ -16,6 +16,7 @@ workspace = true
 [dependencies]
 globset = { workspace = true }
 ignore = { workspace = true }
+indexmap = "2.14.2"
 memchr = { workspace = true }
 oxc-css-parser = { workspace = true }
 oxc-yaml-parser = { workspace = true }

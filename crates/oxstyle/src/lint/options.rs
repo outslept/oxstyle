@@ -42,6 +42,20 @@ impl DisableReportSetting {
     }
 }
 
+/// Host placement of one stylesheet section extracted from embedded markup.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct EmbeddedInfo {
+    /// The section is the value of an inline `style` attribute.
+    pub inline: bool,
+    /// A one-line `<style>` element closes on the host's line (no break in its text).
+    pub closes_on_host_line: bool,
+    /// Host code before this section, matching `postcss-html`'s `root.raws.codeBefore`.
+    pub code_before: String,
+    /// Host code after this section: the next section's `codeBefore`, or the
+    /// document's `codeAfter` for the last section.
+    pub code_after: String,
+}
+
 /// Effective run options for one file.
 #[derive(Debug, Clone, Default)]
 pub struct LintOptions {
@@ -59,6 +73,8 @@ pub struct LintOptions {
     pub configuration_comment: Option<String>,
     /// `languageOptions`, exposed to rules through `LintContext::language`.
     pub language: LanguageOptions,
+    /// Host placement when this stylesheet is a section of embedded markup.
+    pub(crate) embedded: Option<EmbeddedInfo>,
 }
 
 /// Rule names the disable-comment reports need, computed once per resolved config.

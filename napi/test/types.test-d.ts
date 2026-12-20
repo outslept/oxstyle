@@ -77,6 +77,7 @@ const rules: Rules = {
   "custom-property-pattern": null,
   "max-nesting-depth": [2, { ignore: ["pseudo-classes"] }],
   "scss/at-else-empty-line-before": "never",
+  "@stylistic/indentation": ["tab"],
   "custom/unknown-rule": true,
   "custom/null-rule": null,
 };
@@ -129,7 +130,7 @@ const fullConfig: StylelintConfig = {
   $schema: "https://example.com/schema.json",
   $import: ["./base.json"],
   extends: ["stylelint-config-standard", { rules: { "block-no-empty": null } }],
-  plugins: ["stylelint-scss"],
+  plugins: ["stylelint-scss", "@stylistic/stylelint-plugin"],
   ignoreFiles: ["dist/**"],
   defaultSeverity: "warning",
   reportNeedlessDisables: [true, { except: ["color-named"] }],

@@ -1139,7 +1139,7 @@ mod tests {
                 "a { background: /* кириллица 🚀 */ url(foo.png); }",
                 "a { background: /* кириллица 🚀 */ url(\"foo.png\"); }",
                 expected_message("url"),
-                (1, 39, 1, 46),
+                (1, 40, 1, 47),
             )
             .with_edit_info(0, (51, 58, "\"foo.png\"")),
         ];

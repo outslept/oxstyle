@@ -897,6 +897,7 @@ version = "0.0.3"
 dependencies = [
  "globset",
  "ignore",
+ "indexmap",
  "memchr",
  "oxc-css-parser",
  "oxc-yaml-parser",

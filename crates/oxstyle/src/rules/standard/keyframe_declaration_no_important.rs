@@ -224,7 +224,7 @@ mod tests {
                 "@keyframes анимация { from { /* 🚀 */ margin: 1px !important; } }",
                 None,
                 REJECTED_MESSAGE,
-                (1, 50, 1, 60),
+                (1, 51, 1, 61),
             ),
         ];
 

@@ -293,7 +293,7 @@ mod tests {
                 "a { content: \"🎨\"; transform: scale(1); }",
                 None,
                 rejected_message("scale"),
-                (1, 30, 1, 35),
+                (1, 31, 1, 36),
             ),
             reject_warnings(
                 "a { transform: scale(1) scale(2); }",

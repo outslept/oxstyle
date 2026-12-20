@@ -27,13 +27,17 @@ test('ships a documented config schema for all built-in rules', () => {
   }
 
   const rules = schema.definitions.Rules
-  assert.equal(Object.keys(rules.properties).length, 234)
+  assert.equal(Object.keys(rules.properties).length, 320)
   assert.deepEqual(rules.properties['color-hex-length'].anyOf[1], {
     type: 'string',
     enum: ['short', 'long'],
   })
   assert.match(
     rules.properties['scss/at-else-empty-line-before'].description,
+    /not typed in this schema/,
+  )
+  assert.match(
+    rules.properties['@stylistic/indentation'].description,
     /not typed in this schema/,
   )
   assert.deepEqual(schema.definitions.ConfigOverride.required, ['files'])

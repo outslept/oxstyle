@@ -145,7 +145,7 @@ impl ConfigStore {
                         rules.insert(name, setting);
                     }
                     None => {
-                        rules.remove(&name);
+                        rules.shift_remove(&name);
                         null_rules.insert(name);
                     }
                 }

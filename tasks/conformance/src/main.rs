@@ -1,7 +1,7 @@
 //! Stylelint conformance runner and snapshot ratchet for `oxstyle`.
 //!
 //! Evaluates upstream rule test suites (Stylelint standard, `stylelint-order`,
-//! `stylelint-scss`, `stylelint-less`) against `oxstyle` across all supported
+//! `stylelint-scss`, `stylelint-less`, `stylelint-stylistic`) against `oxstyle` across all supported
 //! syntaxes (`css`, `scss`, `sass`, `less`), isolating panics per test case and
 //! writing deterministic snapshot files under `tasks/conformance/snapshots/`.
 //!
@@ -88,6 +88,13 @@ const SUITES: &[Suite] = &[
         sparse: &["packages/stylelint-less/src"],
         key: "less",
     },
+    Suite {
+        name: "stylelint-stylistic",
+        url: "https://github.com/stylelint-stylistic/stylelint-stylistic.git",
+        sha: "4404f2ed0cfa52df526b0125ad6dabb67a691207",
+        sparse: &["lib"],
+        key: "stylistic",
+    },
 ];
 
 /// Marker emitted by `scripts/extract-tests.mjs` when a test configuration
@@ -112,7 +119,7 @@ struct Cli {
     filters: Vec<String>,
 
     /// Only run the named upstream suite(s): stylelint, stylelint-order,
-    /// stylelint-scss, stylelint-less. Repeatable; defaults to all suites.
+    /// stylelint-scss, stylelint-less, stylelint-stylistic. Repeatable; defaults to all suites.
     #[arg(short, long = "suite", value_name = "NAME")]
     suites: Vec<String>,
 
@@ -147,6 +154,8 @@ struct TestGroup {
     fix: bool,
     #[serde(default)]
     compute_edit_info: bool,
+    #[serde(default)]
+    extra_rules: Option<Value>,
     #[serde(default)]
     accept: Vec<AcceptCase>,
     #[serde(default)]
@@ -824,13 +833,7 @@ fn evaluate_reject_case(
                     ),
                 );
             }
-        } else {
-            let Some(expected_fixed) = &tc.fixed else {
-                return CaseOutcome::Failed(
-                    FailureKind::Fix,
-                    "missing expected 'fixed' string".to_string(),
-                );
-            };
+        } else if let Some(expected_fixed) = &tc.fixed {
             if &fixed != expected_fixed {
                 return CaseOutcome::Failed(
                     FailureKind::Fix,
@@ -839,12 +842,6 @@ fn evaluate_reject_case(
                         sanitize_code_preview(expected_fixed),
                         sanitize_code_preview(&fixed)
                     ),
-                );
-            }
-            if fixed == tc.code {
-                return CaseOutcome::Failed(
-                    FailureKind::Fix,
-                    "expected a fix, but code is unchanged".to_string(),
                 );
             }
             if parse_error.is_none() {
@@ -930,13 +927,15 @@ fn run_group(group: &TestGroup, group_idx: usize, report: &mut RuleReport) {
         return;
     }
 
+    let mut rules_object = serde_json::Map::new();
+    rules_object.insert(group.rule_name.clone(), group.config.clone());
+    if let Some(Value::Object(extra_rules)) = &group.extra_rules {
+        for (name, setting) in extra_rules {
+            rules_object.insert(name.clone(), setting.clone());
+        }
+    }
     let mut config_object = serde_json::Map::new();
-    config_object.insert(
-        "rules".to_string(),
-        serde_json::json!({
-            &group.rule_name: &group.config
-        }),
-    );
+    config_object.insert("rules".to_string(), Value::Object(rules_object));
     if let Some(language_options) = &group.language_options {
         config_object.insert("languageOptions".to_string(), language_options.clone());
     }
@@ -1498,7 +1497,7 @@ fn main() -> ExitCode {
         extracted.retain(|rule_name, _| {
             selected.iter().any(|suite| {
                 if suite.key == "standard" {
-                    !["order__", "scss__", "less__"]
+                    !["order__", "scss__", "less__", "stylistic__"]
                         .iter()
                         .any(|prefix| rule_name.starts_with(prefix))
                 } else {

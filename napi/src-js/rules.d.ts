@@ -68,11 +68,528 @@ export type RuleSetting<Primary = unknown, Secondary extends object = {}> =
 /**
  * Rule settings keyed by rule name.
  *
- * Every built-in Stylelint rule, stylelint-scss, stylelint-less and stylelint-order rule is
- * listed with its reference summary. Standard rules carry typed primary and secondary options;
- * plugin rule entries and other rule names accept a generic `RuleSetting`.
+ * Every built-in Stylelint rule, stylelint-scss, stylelint-less, stylelint-order and
+ * @stylistic/stylelint-plugin rule is listed with its reference summary. Standard rules carry
+ * typed primary and secondary options; plugin rule entries and other rule names accept a
+ * generic `RuleSetting`.
  */
 export interface Rules {
+  /**
+   * Specify the notation for the value of `aspect-ratio`.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/aspect-ratio-notation/README.md
+   */
+  '@stylistic/aspect-ratio-notation'?: RuleSetting
+  /**
+   * Specify lowercase or uppercase for at-rule names.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/at-rule-name-case/README.md
+   */
+  '@stylistic/at-rule-name-case'?: RuleSetting
+  /**
+   * Requires a newline after at-rule names.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/at-rule-name-newline-after/README.md
+   */
+  '@stylistic/at-rule-name-newline-after'?: RuleSetting
+  /**
+   * Requires a single space after at-rule names.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/at-rule-name-space-after/README.md
+   */
+  '@stylistic/at-rule-name-space-after'?: RuleSetting
+  /**
+   * Requires a newline after the semicolon of at-rules.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/at-rule-semicolon-newline-after/README.md
+   */
+  '@stylistic/at-rule-semicolon-newline-after'?: RuleSetting
+  /**
+   * Requires or disallows whitespace before the semicolon of at-rules.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/at-rule-semicolon-space-before/README.md
+   */
+  '@stylistic/at-rule-semicolon-space-before'?: RuleSetting
+  /**
+   * Requires or disallows an empty line before the closing brace of blocks.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/block-closing-brace-empty-line-before/README.md
+   */
+  '@stylistic/block-closing-brace-empty-line-before'?: RuleSetting
+  /**
+   * Requires a newline or disallows whitespace after the closing brace of blocks.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/block-closing-brace-newline-after/README.md
+   */
+  '@stylistic/block-closing-brace-newline-after'?: RuleSetting
+  /**
+   * Requires a newline or disallows whitespace before the closing brace of blocks.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/block-closing-brace-newline-before/README.md
+   */
+  '@stylistic/block-closing-brace-newline-before'?: RuleSetting
+  /**
+   * Requires a single space or disallows whitespace after the closing brace of blocks.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/block-closing-brace-space-after/README.md
+   */
+  '@stylistic/block-closing-brace-space-after'?: RuleSetting
+  /**
+   * Requires a single space or disallows whitespace before the closing brace of blocks.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/block-closing-brace-space-before/README.md
+   */
+  '@stylistic/block-closing-brace-space-before'?: RuleSetting
+  /**
+   * Requires a newline or disallows whitespace after the opening brace of blocks.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/block-opening-brace-newline-after/README.md
+   */
+  '@stylistic/block-opening-brace-newline-after'?: RuleSetting
+  /**
+   * Requires a newline or disallows whitespace before the opening brace of blocks.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/block-opening-brace-newline-before/README.md
+   */
+  '@stylistic/block-opening-brace-newline-before'?: RuleSetting
+  /**
+   * Requires a single space or disallows whitespace after the opening brace of blocks.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/block-opening-brace-space-after/README.md
+   */
+  '@stylistic/block-opening-brace-space-after'?: RuleSetting
+  /**
+   * Requires a single space or disallows whitespace before the opening brace of blocks.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/block-opening-brace-space-before/README.md
+   */
+  '@stylistic/block-opening-brace-space-before'?: RuleSetting
+  /**
+   * Specify lowercase or uppercase for hex colors.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/color-hex-case/README.md
+   */
+  '@stylistic/color-hex-case'?: RuleSetting
+  /**
+   * Requires or disallows whitespace after the bang of declarations.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/declaration-bang-space-after/README.md
+   */
+  '@stylistic/declaration-bang-space-after'?: RuleSetting
+  /**
+   * Requires or disallows whitespace before the bang of declarations.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/declaration-bang-space-before/README.md
+   */
+  '@stylistic/declaration-bang-space-before'?: RuleSetting
+  /**
+   * Requires or disallows a line break after declaration semicolons.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/declaration-block-semicolon-newline-after/README.md
+   */
+  '@stylistic/declaration-block-semicolon-newline-after'?: RuleSetting
+  /**
+   * Requires or disallows a line break before declaration semicolons.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/declaration-block-semicolon-newline-before/README.md
+   */
+  '@stylistic/declaration-block-semicolon-newline-before'?: RuleSetting
+  /**
+   * Requires a single space or disallows whitespace after declaration semicolons.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/declaration-block-semicolon-space-after/README.md
+   */
+  '@stylistic/declaration-block-semicolon-space-after'?: RuleSetting
+  /**
+   * Stylelint-stylistic rule `declaration-block-semicolon-space-before`.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/declaration-block-semicolon-space-before/README.md
+   */
+  '@stylistic/declaration-block-semicolon-space-before'?: RuleSetting
+  /**
+   * Stylelint-stylistic rule `declaration-block-single-line-max-declarations`.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/declaration-block-single-line-max-declarations/README.md
+   */
+  '@stylistic/declaration-block-single-line-max-declarations'?: RuleSetting
+  /**
+   * Stylelint-stylistic rule `declaration-block-trailing-semicolon`.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/declaration-block-trailing-semicolon/README.md
+   */
+  '@stylistic/declaration-block-trailing-semicolon'?: RuleSetting
+  /**
+   * Requires a newline after the colon of declarations.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/declaration-colon-newline-after/README.md
+   */
+  '@stylistic/declaration-colon-newline-after'?: RuleSetting
+  /**
+   * Requires or disallows whitespace after the colon of declarations.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/declaration-colon-space-after/README.md
+   */
+  '@stylistic/declaration-colon-space-after'?: RuleSetting
+  /**
+   * Requires or disallows whitespace before the colon of declarations.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/declaration-colon-space-before/README.md
+   */
+  '@stylistic/declaration-colon-space-before'?: RuleSetting
+  /**
+   * Require a newline after the commas of function arguments.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/function-comma-newline-after/README.md
+   */
+  '@stylistic/function-comma-newline-after'?: RuleSetting
+  /**
+   * Require a newline before the commas of function arguments.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/function-comma-newline-before/README.md
+   */
+  '@stylistic/function-comma-newline-before'?: RuleSetting
+  /**
+   * Require a single space or disallow whitespace after the commas of function arguments.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/function-comma-space-after/README.md
+   */
+  '@stylistic/function-comma-space-after'?: RuleSetting
+  /**
+   * Require a single space or disallow whitespace before the commas of function arguments.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/function-comma-space-before/README.md
+   */
+  '@stylistic/function-comma-space-before'?: RuleSetting
+  /**
+   * Limit the number of adjacent empty lines within functions.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/function-max-empty-lines/README.md
+   */
+  '@stylistic/function-max-empty-lines'?: RuleSetting
+  /**
+   * Require a newline or disallow whitespace inside the parentheses of functions.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/function-parentheses-newline-inside/README.md
+   */
+  '@stylistic/function-parentheses-newline-inside'?: RuleSetting
+  /**
+   * Require a single space or disallow whitespace inside function parentheses.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/function-parentheses-space-inside/README.md
+   */
+  '@stylistic/function-parentheses-space-inside'?: RuleSetting
+  /**
+   * Require or disallow whitespace after functions.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/function-whitespace-after/README.md
+   */
+  '@stylistic/function-whitespace-after'?: RuleSetting
+  /**
+   * Specifies indentation for CSS, SCSS, Sass and Less stylesheets.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/indentation/README.md
+   */
+  '@stylistic/indentation'?: RuleSetting
+  /**
+   * Specify unix or windows linebreaks.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/linebreaks/README.md
+   */
+  '@stylistic/linebreaks'?: RuleSetting
+  /**
+   * Limit the number of adjacent empty lines.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/max-empty-lines/README.md
+   */
+  '@stylistic/max-empty-lines'?: RuleSetting
+  /**
+   * Limit the length of a line.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/max-line-length/README.md
+   */
+  '@stylistic/max-line-length'?: RuleSetting
+  /**
+   * Require a single space or disallow whitespace after the colon in media features.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/media-feature-colon-space-after/README.md
+   */
+  '@stylistic/media-feature-colon-space-after'?: RuleSetting
+  /**
+   * Require a single space or disallow whitespace before the colon in media features.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/media-feature-colon-space-before/README.md
+   */
+  '@stylistic/media-feature-colon-space-before'?: RuleSetting
+  /**
+   * Specify lowercase or uppercase for media feature names.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/media-feature-name-case/README.md
+   */
+  '@stylistic/media-feature-name-case'?: RuleSetting
+  /**
+   * Require a single space or disallow whitespace on the inside of media feature parentheses.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/media-feature-parentheses-space-inside/README.md
+   */
+  '@stylistic/media-feature-parentheses-space-inside'?: RuleSetting
+  /**
+   * Require a single space or disallow whitespace after media range operators.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/media-feature-range-operator-space-after/README.md
+   */
+  '@stylistic/media-feature-range-operator-space-after'?: RuleSetting
+  /**
+   * Require a single space or disallow whitespace before media range operators.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/media-feature-range-operator-space-before/README.md
+   */
+  '@stylistic/media-feature-range-operator-space-before'?: RuleSetting
+  /**
+   * Require a single space or disallow whitespace after the solidus of a ratio in media features.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/media-feature-slash-space-after/README.md
+   */
+  '@stylistic/media-feature-slash-space-after'?: RuleSetting
+  /**
+   * Require a single space or disallow whitespace before the solidus of a ratio in media features.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/media-feature-slash-space-before/README.md
+   */
+  '@stylistic/media-feature-slash-space-before'?: RuleSetting
+  /**
+   * Require a newline or disallow whitespace after the commas of media query lists.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/media-query-list-comma-newline-after/README.md
+   */
+  '@stylistic/media-query-list-comma-newline-after'?: RuleSetting
+  /**
+   * Require a newline or disallow whitespace before the commas of media query lists.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/media-query-list-comma-newline-before/README.md
+   */
+  '@stylistic/media-query-list-comma-newline-before'?: RuleSetting
+  /**
+   * Require a single space or disallow whitespace after the commas of media query lists.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/media-query-list-comma-space-after/README.md
+   */
+  '@stylistic/media-query-list-comma-space-after'?: RuleSetting
+  /**
+   * Require a single space or disallow whitespace before the commas of media query lists.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/media-query-list-comma-space-before/README.md
+   */
+  '@stylistic/media-query-list-comma-space-before'?: RuleSetting
+  /**
+   * Aligns the cells of the rows of `grid-template-areas`, `grid-template` and `grid`.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/named-grid-areas-alignment/README.md
+   */
+  '@stylistic/named-grid-areas-alignment'?: RuleSetting
+  /**
+   * Disallow an empty line at the beginning of a stylesheet.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/no-empty-first-line/README.md
+   */
+  '@stylistic/no-empty-first-line'?: RuleSetting
+  /**
+   * Disallow end-of-line whitespace.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/no-eol-whitespace/README.md
+   */
+  '@stylistic/no-eol-whitespace'?: RuleSetting
+  /**
+   * Stylelint-stylistic rule `no-extra-semicolons`.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/no-extra-semicolons/README.md
+   */
+  '@stylistic/no-extra-semicolons'?: RuleSetting
+  /**
+   * Require a newline at the end of every stylesheet.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/no-missing-end-of-source-newline/README.md
+   */
+  '@stylistic/no-missing-end-of-source-newline'?: RuleSetting
+  /**
+   * Disallow multiple whitespaces.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/no-multiple-whitespaces/README.md
+   */
+  '@stylistic/no-multiple-whitespaces'?: RuleSetting
+  /**
+   * Require or disallow a leading zero for fractional numbers less than 1.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/number-leading-zero/README.md
+   */
+  '@stylistic/number-leading-zero'?: RuleSetting
+  /**
+   * Disallow trailing zeros in numbers.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/number-no-trailing-zeros/README.md
+   */
+  '@stylistic/number-no-trailing-zeros'?: RuleSetting
+  /**
+   * Specify lowercase or uppercase for properties.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/property-case/README.md
+   */
+  '@stylistic/property-case'?: RuleSetting
+  /**
+   * Require a single space or disallow whitespace inside attribute selector brackets.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-attribute-brackets-space-inside/README.md
+   */
+  '@stylistic/selector-attribute-brackets-space-inside'?: RuleSetting
+  /**
+   * Require a single space or disallow whitespace after an attribute operator.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-attribute-operator-space-after/README.md
+   */
+  '@stylistic/selector-attribute-operator-space-after'?: RuleSetting
+  /**
+   * Require a single space or disallow whitespace before an attribute operator.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-attribute-operator-space-before/README.md
+   */
+  '@stylistic/selector-attribute-operator-space-before'?: RuleSetting
+  /**
+   * Require a single space or disallow whitespace after the combinators of selectors.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-combinator-space-after/README.md
+   */
+  '@stylistic/selector-combinator-space-after'?: RuleSetting
+  /**
+   * Require a single space or disallow whitespace before the combinators of selectors.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-combinator-space-before/README.md
+   */
+  '@stylistic/selector-combinator-space-before'?: RuleSetting
+  /**
+   * Disallow non-space characters for descendant combinators of selectors.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-descendant-combinator-no-non-space/README.md
+   */
+  '@stylistic/selector-descendant-combinator-no-non-space'?: RuleSetting
+  /**
+   * Require a newline or disallow whitespace after the commas of selector lists.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-list-comma-newline-after/README.md
+   */
+  '@stylistic/selector-list-comma-newline-after'?: RuleSetting
+  /**
+   * Require a newline or disallow whitespace before the commas of selector lists.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-list-comma-newline-before/README.md
+   */
+  '@stylistic/selector-list-comma-newline-before'?: RuleSetting
+  /**
+   * Require a single space or disallow whitespace after the commas of selector lists.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-list-comma-space-after/README.md
+   */
+  '@stylistic/selector-list-comma-space-after'?: RuleSetting
+  /**
+   * Require a single space or disallow whitespace before the commas of selector lists.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-list-comma-space-before/README.md
+   */
+  '@stylistic/selector-list-comma-space-before'?: RuleSetting
+  /**
+   * Limit the number of adjacent empty lines within selectors.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-max-empty-lines/README.md
+   */
+  '@stylistic/selector-max-empty-lines'?: RuleSetting
+  /**
+   * Specify lowercase or uppercase for pseudo-class selectors.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-pseudo-class-case/README.md
+   */
+  '@stylistic/selector-pseudo-class-case'?: RuleSetting
+  /**
+   * Require a single space or disallow whitespace inside the parentheses of pseudo-class selectors.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-pseudo-class-parentheses-space-inside/README.md
+   */
+  '@stylistic/selector-pseudo-class-parentheses-space-inside'?: RuleSetting
+  /**
+   * Specify lowercase or uppercase for pseudo-element selectors.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/selector-pseudo-element-case/README.md
+   */
+  '@stylistic/selector-pseudo-element-case'?: RuleSetting
+  /**
+   * Specify single or double quotes around strings.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/string-quotes/README.md
+   */
+  '@stylistic/string-quotes'?: RuleSetting
+  /**
+   * Require or disallow the Unicode Byte Order Mark.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/unicode-bom/README.md
+   */
+  '@stylistic/unicode-bom'?: RuleSetting
+  /**
+   * Specify lowercase or uppercase for units.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/unit-case/README.md
+   */
+  '@stylistic/unit-case'?: RuleSetting
+  /**
+   * Require or disallow whitespace after the commas of value lists.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/value-list-comma-newline-after/README.md
+   */
+  '@stylistic/value-list-comma-newline-after'?: RuleSetting
+  /**
+   * Require or disallow whitespace before the commas of value lists.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/value-list-comma-newline-before/README.md
+   */
+  '@stylistic/value-list-comma-newline-before'?: RuleSetting
+  /**
+   * Require a single space or disallow whitespace after the commas of value lists.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/value-list-comma-space-after/README.md
+   */
+  '@stylistic/value-list-comma-space-after'?: RuleSetting
+  /**
+   * Require a single space or disallow whitespace before the commas of value lists.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/value-list-comma-space-before/README.md
+   */
+  '@stylistic/value-list-comma-space-before'?: RuleSetting
+  /**
+   * Limit the number of adjacent empty lines within value lists.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/value-list-max-empty-lines/README.md
+   */
+  '@stylistic/value-list-max-empty-lines'?: RuleSetting
+  /**
+   * Require a newline or disallow whitespace after the solidus separating parts of a value.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/value-slash-newline-after/README.md
+   */
+  '@stylistic/value-slash-newline-after'?: RuleSetting
+  /**
+   * Require a newline or disallow whitespace before the solidus separating parts of a value.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/value-slash-newline-before/README.md
+   */
+  '@stylistic/value-slash-newline-before'?: RuleSetting
+  /**
+   * Require a single space or disallow whitespace after the solidus separating parts of a value.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/value-slash-space-after/README.md
+   */
+  '@stylistic/value-slash-space-after'?: RuleSetting
+  /**
+   * Require a single space or disallow whitespace before the solidus separating parts of a value.
+   *
+   * @see https://github.com/stylelint-stylistic/stylelint-stylistic/blob/main/lib/rules/value-slash-space-before/README.md
+   */
+  '@stylistic/value-slash-space-before'?: RuleSetting
   /**
    * Specify percentage or number notation for alpha-values.
    *

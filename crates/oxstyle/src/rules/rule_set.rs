@@ -5,7 +5,7 @@ use std::sync::Arc;
 use crate::{
     diagnostic::Severity,
     lint::{
-        context::LintContext,
+        context::{ConfiguredRuleOption, LintContext},
         semantic::{AstNode, AstTypesBitset},
     },
 };
@@ -17,26 +17,47 @@ use super::{
 
 /// An active rule together with the per-configuration data the engine
 /// needs: the severity and the optional custom message.
+#[derive(Clone)]
 pub struct ActiveRule {
     pub rule: RuleEnum,
+    /// Name used in diagnostics and disable comments; an alias of `rule.name()` for
+    /// namespaced plugins such as `@stylistic/scss/<rule>`.
+    name: &'static str,
     pub severity: Severity,
     pub custom_message: Option<Arc<str>>,
+    pub fix_disabled: bool,
 }
 
 impl ActiveRule {
     #[must_use]
     pub fn new(rule: RuleEnum, severity: Severity, custom_message: Option<Arc<str>>) -> Self {
+        let name = rule.name();
         Self {
             rule,
+            name,
             severity,
             custom_message,
+            fix_disabled: false,
         }
+    }
+
+    #[must_use]
+    pub fn with_fix_disabled(mut self, disabled: bool) -> Self {
+        self.fix_disabled = disabled;
+        self
+    }
+
+    /// Uses a configured alias name in diagnostics instead of the rule's canonical name.
+    #[must_use]
+    pub fn with_name(mut self, name: &'static str) -> Self {
+        self.name = name;
+        self
     }
 
     #[inline]
     #[must_use]
     pub fn name(&self) -> &'static str {
-        self.rule.name()
+        self.name
     }
 }
 
@@ -59,12 +80,16 @@ impl ExecutableRule for ActiveRule {
     #[inline]
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &mut LintContext<'a>) {
         ctx.set_rule_meta(self.severity, self.custom_message.as_ref());
+        ctx.set_rule_name(self.name);
+        ctx.set_fix_disabled(self.fix_disabled);
         ExecutableRule::run(&self.rule, node, ctx);
     }
 
     #[inline]
     fn run_once<'a>(&self, ctx: &mut LintContext<'a>) {
         ctx.set_rule_meta(self.severity, self.custom_message.as_ref());
+        ctx.set_rule_name(self.name);
+        ctx.set_fix_disabled(self.fix_disabled);
         ExecutableRule::run_once(&self.rule, ctx);
     }
 }
@@ -120,17 +145,44 @@ const STYLELINT_FIXABLE: [&str; 43] = [
 ];
 
 /// Rules active for one configuration.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct RuleSet {
     pub active: Vec<ActiveRule>,
+    configured_rules: Arc<[ConfiguredRuleOption]>,
 }
 
 impl RuleSet {
-    /// Builds a set with a deterministic order (by rule name).
     #[must_use]
-    pub fn new(mut active: Vec<ActiveRule>) -> Self {
-        active.sort_unstable_by_key(ActiveRule::name);
-        Self { active }
+    pub(crate) fn from_parts(
+        active: Vec<ActiveRule>,
+        configured_rules: Vec<ConfiguredRuleOption>,
+    ) -> Self {
+        Self {
+            active,
+            configured_rules: Arc::from(configured_rules),
+        }
+    }
+
+    #[must_use]
+    pub(crate) fn configured_rules(&self) -> &Arc<[ConfiguredRuleOption]> {
+        &self.configured_rules
+    }
+
+    /// A one-rule view of this set that keeps the full configuration's neighbor options.
+    #[must_use]
+    pub(crate) fn with_only(&self, rule: &ActiveRule) -> Self {
+        Self {
+            active: vec![rule.clone()],
+            configured_rules: Arc::clone(&self.configured_rules),
+        }
+    }
+
+    /// Whether every active rule implements only `run_once`.
+    #[must_use]
+    pub(crate) fn all_run_once(&self) -> bool {
+        self.active
+            .iter()
+            .all(|rule| rule.run_functions() == RuleRunFunctionsImplemented::RUN_ONCE)
     }
 
     /// The names of the active rules.

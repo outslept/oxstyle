@@ -610,7 +610,7 @@ mod tests {
             "/* Привет 🎨 */ @property /* comment */ foo /* comment */ {}",
             None,
             rejected_message("@property", "foo"),
-            (1, 40, 1, 43),
+            (1, 41, 1, 44),
         )];
         Tester::new(RULE_NAME, json!(true), &pass, &fail).test();
     }

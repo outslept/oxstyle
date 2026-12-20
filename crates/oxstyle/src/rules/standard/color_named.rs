@@ -1556,7 +1556,7 @@ mod tests {
                 "a { /* 🎨 */ color: $fn(red); }",
                 None,
                 rejected("red"),
-                (1, 24, 1, 27),
+                (1, 25, 1, 28),
             ),
             reject(
                 "a { color: \\ä(red); }",

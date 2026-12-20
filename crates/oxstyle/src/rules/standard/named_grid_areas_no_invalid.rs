@@ -276,9 +276,9 @@ mod tests {
                 r#"a { grid-template-areas: "" "" ""; }"#,
                 None,
                 vec![
-                    (EXPECTED_TOKEN_MESSAGE.into(), (1, 26, 1, 28)),
-                    (EXPECTED_TOKEN_MESSAGE.into(), (1, 29, 1, 31)),
-                    (EXPECTED_TOKEN_MESSAGE.into(), (1, 32, 1, 34)),
+                    (EXPECTED_TOKEN_MESSAGE, (1, 26, 1, 28)),
+                    (EXPECTED_TOKEN_MESSAGE, (1, 29, 1, 31)),
+                    (EXPECTED_TOKEN_MESSAGE, (1, 32, 1, 34)),
                 ],
             ),
             reject(
@@ -326,8 +326,8 @@ mod tests {
                 r#"a { grid-template-areas: "a" "b b" "" ''; }"#,
                 None,
                 vec![
-                    (EXPECTED_TOKEN_MESSAGE.into(), (1, 36, 1, 38)),
-                    (EXPECTED_TOKEN_MESSAGE.into(), (1, 39, 1, 41)),
+                    (EXPECTED_TOKEN_MESSAGE, (1, 36, 1, 38)),
+                    (EXPECTED_TOKEN_MESSAGE, (1, 39, 1, 41)),
                 ],
             )],
         )

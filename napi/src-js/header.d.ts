@@ -123,8 +123,9 @@ export interface StylelintConfig {
   /**
    * Plugin entries to enable.
    *
-   * The built-in plugins `stylelint-order`, `stylelint-scss` and `stylelint-less` (and their
-   * path and `index.js` forms) are accepted. Other plugin entries produce a warning and are
+   * The built-in plugins `stylelint-order`, `stylelint-scss`, `stylelint-less` and
+   * `@stylistic/stylelint-plugin` (and their path and `index.js` forms) are accepted. Other
+   * plugin entries produce a warning and are
    * ignored because JS plugins are not executed (D2).
    *
    * @see [plugins](https://stylelint.io/user-guide/configure/#plugins)
@@ -144,7 +145,8 @@ export interface StylelintConfig {
    * Configured rules, keyed by rule name.
    *
    * Standard rules have typed primary and secondary options; every built-in core,
-   * `stylelint-scss`, `stylelint-less` and `stylelint-order` rule name is listed in `Rules`.
+   * `stylelint-scss`, `stylelint-less`, `stylelint-order` and `@stylistic/stylelint-plugin`
+   * rule name is listed in `Rules`.
    *
    * @see [rules](https://stylelint.io/user-guide/configure/#rules)
    * @see {@link Rules}

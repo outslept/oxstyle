@@ -394,8 +394,8 @@ mod tests {
             "/* Привет 🎨 */ @unknown(foo) { a { content: \"✓\"; @another-unknown bar; } }",
             None,
             vec![
-                (rejected_message("@unknown"), (1, 16, 1, 24)),
-                (rejected_message("@another-unknown"), (1, 50, 1, 66)),
+                (rejected_message("@unknown"), (1, 17, 1, 25)),
+                (rejected_message("@another-unknown"), (1, 51, 1, 67)),
             ],
         )];
         Tester::new(

@@ -263,9 +263,10 @@ const lines = [
   "/**",
   " * Rule settings keyed by rule name.",
   " *",
-  " * Every built-in Stylelint rule, stylelint-scss, stylelint-less and stylelint-order rule is",
-  " * listed with its reference summary. Standard rules carry typed primary and secondary options;",
-  " * plugin rule entries and other rule names accept a generic `RuleSetting`.",
+  " * Every built-in Stylelint rule, stylelint-scss, stylelint-less, stylelint-order and",
+  " * @stylistic/stylelint-plugin rule is listed with its reference summary. Standard rules carry",
+  " * typed primary and secondary options; plugin rule entries and other rule names accept a",
+  " * generic `RuleSetting`.",
   " */",
   "export interface Rules {",
 ];

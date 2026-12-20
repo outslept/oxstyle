@@ -98,8 +98,8 @@ pub struct RuleMetadata {
 }
 
 impl RuleMetadata {
-    /// Builds metadata for a built-in Stylelint, `stylelint-order`, `stylelint-scss` or
-    /// `stylelint-less` rule.
+    /// Builds metadata for a built-in Stylelint, `stylelint-order`, `stylelint-scss`,
+    /// `stylelint-less` or stylelint-stylistic rule.
     #[must_use]
     pub fn new(name: &str, fixable: Fixable) -> Self {
         let url = if let Some(rule) = name.strip_prefix("order/") {
@@ -112,6 +112,12 @@ impl RuleMetadata {
             format!(
                 "https://github.com/stylelint-less/stylelint-less/blob/main/packages/stylelint-less/src/rules/{rule}"
             )
+        } else if let Some(rest) = name.strip_prefix("@stylistic/") {
+            let rule = rest
+                .strip_prefix("scss/")
+                .or_else(|| rest.strip_prefix("less/"))
+                .unwrap_or(rest);
+            format!("https://stylelint-stylistic.github.io/rules/{rule}")
         } else {
             format!("https://stylelint.io/user-guide/rules/{name}/")
         };
@@ -550,6 +556,18 @@ mod tests {
             Some(
                 "https://github.com/stylelint-less/stylelint-less/blob/main/packages/stylelint-less/src/rules/color-no-hex"
             )
+        );
+        assert_eq!(
+            RuleMetadata::new("@stylistic/indentation", Fixable::Yes)
+                .url
+                .as_deref(),
+            Some("https://stylelint-stylistic.github.io/rules/indentation")
+        );
+        assert_eq!(
+            RuleMetadata::new("@stylistic/scss/indentation", Fixable::Yes)
+                .url
+                .as_deref(),
+            Some("https://stylelint-stylistic.github.io/rules/indentation")
         );
     }
 

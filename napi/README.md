@@ -28,9 +28,9 @@ console.log(result.errored); // false
 
 The package includes declarations for the public API and all built-in rules.
 `StylelintConfig`, `LinterOptions`, `LinterResult`, `LintResult` and `Warning` match
-Stylelint's shapes. `Rules` lists the standard, `stylelint-scss`, `stylelint-less` and
-`stylelint-order` rules, with typed primary and secondary options for standard rules. Plugin
-rules use the generic `RuleSetting` shape.
+Stylelint's shapes. `Rules` lists the standard, `stylelint-scss`, `stylelint-less`,
+`stylelint-order` and stylelint-stylistic rules, with typed primary and secondary options for
+standard rules. Plugin rules use the generic `RuleSetting` shape.
 
 ```ts
 import { lint, type StylelintConfig } from "oxstyle";

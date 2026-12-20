@@ -462,15 +462,11 @@ mod tests {
                 "color: red;\n@layer { color: blue; }",
                 None,
                 vec![
-                    (REJECTED_MESSAGE.into(), (1, 1, 1, 12)),
-                    (REJECTED_MESSAGE.into(), (2, 10, 2, 22)),
+                    (REJECTED_MESSAGE, (1, 1, 1, 12)),
+                    (REJECTED_MESSAGE, (2, 10, 2, 22)),
                 ],
             ),
-            reject_warnings(
-                "color: red",
-                None,
-                vec![(REJECTED_MESSAGE.into(), (1, 1, 1, 11))],
-            ),
+            reject_warnings("color: red", None, vec![(REJECTED_MESSAGE, (1, 1, 1, 11))]),
         ];
         Tester::new(
             "no-invalid-position-declaration",

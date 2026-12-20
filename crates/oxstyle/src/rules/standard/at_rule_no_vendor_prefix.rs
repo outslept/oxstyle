@@ -407,7 +407,7 @@ mod tests {
             "/* Привет 🎨 */ @-webkit-keyframes fade { 0% { top: 0; } }",
             "/* Привет 🎨 */ @keyframes fade { 0% { top: 0; } }",
             rejected_message("@-webkit-keyframes"),
-            (1, 16, 1, 34),
+            (1, 17, 1, 35),
         )];
         Tester::new(RULE_NAME, json!(true), &pass, &fail)
             .with_custom_syntax("postcss-scss")
