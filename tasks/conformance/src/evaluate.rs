@@ -1,0 +1,477 @@
+use std::any::Any;
+use std::panic::{self, AssertUnwindSafe};
+use std::path::Path;
+
+use oxstyle::{
+    LintPatch, LintSettings, LoadedConfig, Syntax, lint_source,
+    runner::{FixMode, edit_infos},
+};
+use regex::Regex;
+use serde_json::Value;
+
+use crate::corpus::workspace_root;
+use crate::model::{
+    AcceptCase, FailureKind, JS_FN_MARKER, RejectCase, RuleReport, SyntaxSlot, TestGroup,
+    sanitize_code_preview,
+};
+
+enum CaseOutcome {
+    StrictPass,
+    PassWithParseError,
+    Failed(FailureKind, String),
+}
+
+fn resolve_syntax(custom_syntax: Option<&str>) -> SyntaxSlot {
+    match custom_syntax {
+        None => SyntaxSlot::Supported(Syntax::Css),
+        Some("postcss-scss") => SyntaxSlot::Supported(Syntax::Scss),
+        Some("postcss-sass" | "sugarss") => SyntaxSlot::Supported(Syntax::Sass),
+        Some("postcss-less") => SyntaxSlot::Supported(Syntax::Less),
+        Some(_) => SyntaxSlot::Unsupported,
+    }
+}
+
+fn contains_js_function(val: &Value) -> bool {
+    match val {
+        Value::String(s) => s == JS_FN_MARKER,
+        Value::Array(arr) => arr.iter().any(contains_js_function),
+        Value::Object(map) => map.values().any(contains_js_function),
+        _ => false,
+    }
+}
+
+fn panic_payload_message(payload: &(dyn Any + Send)) -> String {
+    let raw = if let Some(&s) = payload.downcast_ref::<&'static str>() {
+        s
+    } else if let Some(s) = payload.downcast_ref::<String>() {
+        s.as_str()
+    } else {
+        "unknown panic payload"
+    };
+    sanitize_code_preview(raw)
+}
+
+fn message_matches(actual: &str, expected: &str, rule_name: &str) -> bool {
+    if actual == expected || actual == format!("{expected} ({rule_name})") {
+        return true;
+    }
+    if expected.starts_with('/')
+        && let Some(last_slash) = expected.rfind('/')
+        && last_slash > 0
+    {
+        let pattern = &expected[1..last_slash];
+        let flags = &expected[last_slash + 1..];
+        let full_pattern = if flags.contains('i') {
+            format!("(?i){pattern}")
+        } else {
+            pattern.to_string()
+        };
+        if let Ok(re) = Regex::new(&full_pattern) {
+            return re.is_match(actual);
+        }
+    }
+    false
+}
+
+fn lint_with(
+    code: &str,
+    syntax: Syntax,
+    config: &LoadedConfig,
+    fix: bool,
+    compute_edit_info: bool,
+    path: Option<&Path>,
+) -> oxstyle::Linted {
+    lint_source(
+        code,
+        path,
+        config,
+        LintSettings {
+            custom_syntax: Some(syntax),
+            fix: fix.then_some(FixMode::Lax),
+            compute_edit_info,
+            ..LintSettings::default()
+        },
+    )
+}
+
+fn parse_error_warning(
+    warnings: &[oxstyle::diagnostic::StylelintWarning],
+) -> Option<&oxstyle::diagnostic::StylelintWarning> {
+    warnings
+        .iter()
+        .find(|warning| warning.rule == "CssSyntaxError")
+}
+
+fn rule_warnings(
+    warnings: Vec<oxstyle::diagnostic::StylelintWarning>,
+) -> Vec<oxstyle::diagnostic::StylelintWarning> {
+    warnings
+        .into_iter()
+        .filter(|warning| warning.rule != "CssSyntaxError")
+        .collect()
+}
+
+fn evaluate_accept_case(
+    tc: &AcceptCase,
+    group: &TestGroup,
+    syntax: Syntax,
+    config: &LoadedConfig,
+) -> CaseOutcome {
+    let path = tc.code_filename.as_deref().map(Path::new);
+    let linted = lint_with(
+        &tc.code,
+        syntax,
+        config,
+        false,
+        group.compute_edit_info,
+        path,
+    );
+    if let Some(parse_err) = parse_error_warning(&linted.warnings) {
+        return CaseOutcome::Failed(
+            FailureKind::ParseErrorOnAccept,
+            format!("parse error: {}", parse_err.text),
+        );
+    }
+    if let Some(first_warning) = linted.warnings.first() {
+        return CaseOutcome::Failed(
+            FailureKind::UnexpectedWarning,
+            format!(
+                "config={} -> unexpected {:?}",
+                group.config, first_warning.text
+            ),
+        );
+    }
+    if group.fix {
+        let fixed_linted = lint_with(&tc.code, syntax, config, true, false, path);
+        let fixed = fixed_linted.fixed.unwrap_or_else(|| tc.code.clone());
+        if fixed != tc.code {
+            return CaseOutcome::Failed(
+                FailureKind::Fix,
+                format!("accept code mutated to {:?}", sanitize_code_preview(&fixed)),
+            );
+        }
+        if let Some(err) = parse_error_warning(&fixed_linted.warnings) {
+            return CaseOutcome::Failed(
+                FailureKind::Fix,
+                format!("parse error after fix: {}", err.text),
+            );
+        }
+    }
+    CaseOutcome::StrictPass
+}
+
+fn evaluate_reject_case(
+    tc: &RejectCase,
+    group: &TestGroup,
+    syntax: Syntax,
+    config: &LoadedConfig,
+) -> CaseOutcome {
+    let path = tc.code_filename.as_deref().map(Path::new);
+    let linted = lint_with(
+        &tc.code,
+        syntax,
+        config,
+        false,
+        group.compute_edit_info,
+        path,
+    );
+    let parse_error = parse_error_warning(&linted.warnings).cloned();
+    let warnings = rule_warnings(linted.warnings);
+    if warnings.is_empty()
+        && let Some(parse_err) = &parse_error
+    {
+        return CaseOutcome::Failed(
+            FailureKind::ParseErrorOnReject,
+            format!("parse error: {}", parse_err.text),
+        );
+    }
+    if warnings.len() != tc.warnings.len() {
+        return CaseOutcome::Failed(
+            FailureKind::WarningCount,
+            format!(
+                "config={}: expected {} warning(s), got {}",
+                group.config,
+                tc.warnings.len(),
+                warnings.len()
+            ),
+        );
+    }
+    let edit_infos = if group.compute_edit_info {
+        edit_infos(&tc.code, &warnings)
+    } else {
+        Vec::new()
+    };
+    for (w_idx, (actual, expected)) in warnings.iter().zip(&tc.warnings).enumerate() {
+        if let Some(exp_msg) = &expected.message {
+            if exp_msg == JS_FN_MARKER {
+                return CaseOutcome::Failed(
+                    FailureKind::UnsupportedJsConfig,
+                    "expected message is a JS function".to_string(),
+                );
+            }
+            if !message_matches(&actual.text, exp_msg, &group.rule_name) {
+                return CaseOutcome::Failed(
+                    FailureKind::Message,
+                    format!("expected {:?}, got {:?}", exp_msg, actual.text),
+                );
+            }
+        }
+        let line_ok = expected.line.is_none_or(|l| actual.line == l);
+        let col_ok = expected.column.is_none_or(|c| actual.column == c);
+        let end_line_ok = expected.end_line.is_none_or(|el| actual.end_line == el);
+        let end_col_ok = expected.end_column.is_none_or(|ec| actual.end_column == ec);
+        if !(line_ok && col_ok && end_line_ok && end_col_ok) {
+            return CaseOutcome::Failed(
+                FailureKind::Span,
+                format!(
+                    "expected ({:?}:{:?}-{:?}:{:?}), got ({}:{}-{}:{})",
+                    expected.line,
+                    expected.column,
+                    expected.end_line,
+                    expected.end_column,
+                    actual.line,
+                    actual.column,
+                    actual.end_line,
+                    actual.end_column
+                ),
+            );
+        }
+        if group.compute_edit_info && expected.has_fix {
+            let actual_edit = edit_infos
+                .get(w_idx)
+                .and_then(|edit| edit.as_ref())
+                .map(|edit| (edit.range[0], edit.range[1], edit.text.clone()));
+            let expected_edit = expected
+                .edit_info
+                .as_ref()
+                .map(|ei| (ei.range[0], ei.range[1], ei.text.clone()));
+            if actual_edit != expected_edit {
+                return CaseOutcome::Failed(
+                    FailureKind::EditInfo,
+                    format!(
+                        "warning #{w_idx} EditInfo mismatch: expected {expected_edit:?}, got {actual_edit:?}"
+                    ),
+                );
+            }
+        }
+    }
+
+    if group.fix {
+        let fixed_linted = lint_with(&tc.code, syntax, config, true, false, path);
+        let fixed = fixed_linted.fixed.unwrap_or_else(|| tc.code.clone());
+        if tc.unfixable {
+            if fixed != tc.code {
+                return CaseOutcome::Failed(
+                    FailureKind::Fix,
+                    format!(
+                        "unfixable case mutated to {:?}",
+                        sanitize_code_preview(&fixed)
+                    ),
+                );
+            }
+        } else if let Some(expected_fixed) = &tc.fixed {
+            if &fixed != expected_fixed {
+                return CaseOutcome::Failed(
+                    FailureKind::Fix,
+                    format!(
+                        "expected fixed={:?}, got {:?}",
+                        sanitize_code_preview(expected_fixed),
+                        sanitize_code_preview(&fixed)
+                    ),
+                );
+            }
+            if parse_error.is_none() {
+                let after = lint_with(&fixed, syntax, config, false, false, path);
+                if let Some(err) = parse_error_warning(&after.warnings) {
+                    return CaseOutcome::Failed(
+                        FailureKind::Fix,
+                        format!("autofix produced unparsable code ({})", err.text),
+                    );
+                }
+            }
+        }
+    }
+
+    if parse_error.is_some() {
+        CaseOutcome::PassWithParseError
+    } else {
+        CaseOutcome::StrictPass
+    }
+}
+
+fn record_group_level_failure(
+    group: &TestGroup,
+    group_idx: usize,
+    slot: SyntaxSlot,
+    kind: FailureKind,
+    reason: &str,
+    report: &mut RuleReport,
+) {
+    for (case_idx, tc) in group.accept.iter().enumerate() {
+        if tc.skip {
+            report.record_skip_flag(slot);
+        } else {
+            let coord = format!("{}[g{group_idx}.accept#{case_idx}]", group.rule_name);
+            report.record_failure(slot, kind, coord, &tc.code, reason.to_string());
+        }
+    }
+    for (case_idx, tc) in group.reject.iter().enumerate() {
+        if tc.skip {
+            report.record_skip_flag(slot);
+        } else {
+            let coord = format!("{}[g{group_idx}.reject#{case_idx}]", group.rule_name);
+            report.record_failure(slot, kind, coord, &tc.code, reason.to_string());
+        }
+    }
+}
+
+pub(crate) fn run_group(group: &TestGroup, group_idx: usize, report: &mut RuleReport) {
+    let group_cases = group.accept.len() + group.reject.len();
+    let slot = resolve_syntax(group.custom_syntax.as_deref());
+
+    report.tally.extracted += group_cases;
+    report.by_syntax.slot_mut(slot).extracted += group_cases;
+
+    let SyntaxSlot::Supported(syntax) = slot else {
+        for tc in &group.accept {
+            if tc.skip {
+                report.record_skip_flag(slot);
+            } else {
+                report.record_skip_syntax(slot);
+            }
+        }
+        for tc in &group.reject {
+            if tc.skip {
+                report.record_skip_flag(slot);
+            } else {
+                report.record_skip_syntax(slot);
+            }
+        }
+        return;
+    };
+
+    if contains_js_function(&group.config) {
+        let reason = format!("JS function in config={}", group.config);
+        record_group_level_failure(
+            group,
+            group_idx,
+            slot,
+            FailureKind::UnsupportedJsConfig,
+            &reason,
+            report,
+        );
+        return;
+    }
+
+    let mut rules_object = serde_json::Map::new();
+    rules_object.insert(group.rule_name.clone(), group.config.clone());
+    if let Some(Value::Object(extra_rules)) = &group.extra_rules {
+        for (name, setting) in extra_rules {
+            rules_object.insert(name.clone(), setting.clone());
+        }
+    }
+    let mut config_object = serde_json::Map::new();
+    config_object.insert("rules".to_string(), Value::Object(rules_object));
+    if let Some(language_options) = &group.language_options {
+        config_object.insert("languageOptions".to_string(), language_options.clone());
+    }
+    let config_json = Value::Object(config_object);
+
+    let base_dir = workspace_root();
+    let rules_result = panic::catch_unwind(AssertUnwindSafe(|| {
+        LoadedConfig::from_json(config_json, &base_dir, LintPatch::default())
+    }));
+
+    let active_rules = match rules_result {
+        Err(payload) => {
+            let reason = format!("panic building config: {}", panic_payload_message(&payload));
+            record_group_level_failure(group, group_idx, slot, FailureKind::Panic, &reason, report);
+            return;
+        }
+        Ok(Err(err)) => {
+            let reason = format!("unsupported config={}: {err}", group.config);
+            record_group_level_failure(
+                group,
+                group_idx,
+                slot,
+                FailureKind::UnsupportedConfig,
+                &reason,
+                report,
+            );
+            return;
+        }
+        Ok(Ok(config)) => {
+            if let Some(issue) = config.issues().iter().find(|issue| issue.is_error()) {
+                let reason = format!("unsupported config={}: {issue}", group.config);
+                record_group_level_failure(
+                    group,
+                    group_idx,
+                    slot,
+                    FailureKind::UnsupportedConfig,
+                    &reason,
+                    report,
+                );
+                return;
+            }
+            config
+        }
+    };
+
+    let is_disabled_config = group.config.is_null() || group.config == Value::Bool(false);
+    if active_rules.rule_names().next().is_none() && !is_disabled_config {
+        let reason = format!("rule inactive for config={}", group.config);
+        record_group_level_failure(
+            group,
+            group_idx,
+            slot,
+            FailureKind::UnsupportedConfig,
+            &reason,
+            report,
+        );
+        return;
+    }
+
+    for (case_idx, tc) in group.accept.iter().enumerate() {
+        if tc.skip {
+            report.record_skip_flag(slot);
+            continue;
+        }
+        let coord = format!("{}[g{group_idx}.accept#{case_idx}]", group.rule_name);
+        let outcome = panic::catch_unwind(AssertUnwindSafe(|| {
+            evaluate_accept_case(tc, group, syntax, &active_rules)
+        }));
+        match outcome {
+            Ok(CaseOutcome::StrictPass) => report.record_strict_pass(slot),
+            Ok(CaseOutcome::PassWithParseError) => report.record_perr_pass(slot),
+            Ok(CaseOutcome::Failed(kind, detail)) => {
+                report.record_failure(slot, kind, coord, &tc.code, detail);
+            }
+            Err(payload) => {
+                let msg = format!("panic: {}", panic_payload_message(&payload));
+                report.record_failure(slot, FailureKind::Panic, coord, &tc.code, msg);
+            }
+        }
+    }
+
+    for (case_idx, tc) in group.reject.iter().enumerate() {
+        if tc.skip {
+            report.record_skip_flag(slot);
+            continue;
+        }
+        let coord = format!("{}[g{group_idx}.reject#{case_idx}]", group.rule_name);
+        let outcome = panic::catch_unwind(AssertUnwindSafe(|| {
+            evaluate_reject_case(tc, group, syntax, &active_rules)
+        }));
+        match outcome {
+            Ok(CaseOutcome::StrictPass) => report.record_strict_pass(slot),
+            Ok(CaseOutcome::PassWithParseError) => report.record_perr_pass(slot),
+            Ok(CaseOutcome::Failed(kind, detail)) => {
+                report.record_failure(slot, kind, coord, &tc.code, detail);
+            }
+            Err(payload) => {
+                let msg = format!("panic: {}", panic_payload_message(&payload));
+                report.record_failure(slot, FailureKind::Panic, coord, &tc.code, msg);
+            }
+        }
+    }
+}
