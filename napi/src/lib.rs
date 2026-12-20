@@ -544,8 +544,8 @@ fn napi_rule_metadata(metadata: FxHashMap<String, RuleMetadata>) -> FxHashMap<St
         .collect()
 }
 
-fn config_string(map: &Option<Map<String, Value>>, key: &str) -> Option<String> {
-    map.as_ref()?.get(key)?.as_str().map(str::to_owned)
+fn config_string(map: Option<&Map<String, Value>>, key: &str) -> Option<String> {
+    map?.get(key)?.as_str().map(str::to_owned)
 }
 
 fn run_lint(options: LinterOptions) -> Result<LinterResult> {
@@ -593,7 +593,7 @@ fn run_lint(options: LinterOptions) -> Result<LinterResult> {
     }
     let disable_default_ignores = options.disable_default_ignores.unwrap_or(false);
 
-    let inline_custom_syntax = config_string(&config_map, "customSyntax");
+    let inline_custom_syntax = config_string(config_map.as_ref(), "customSyntax");
     let patch = LintFlags {
         ignore_disables: options.ignore_disables,
         report_needless_disables: options.report_needless_disables,
@@ -639,7 +639,7 @@ fn run_lint(options: LinterOptions) -> Result<LinterResult> {
     let config = match config_map {
         Some(map) => RunConfig::Inline {
             value: Value::Object(map),
-            basedir: basedir_override.clone(),
+            basedir: basedir_override,
         },
         None => RunConfig::File {
             path: options.config_file.as_deref().map(PathBuf::from),
@@ -734,6 +734,11 @@ pub fn run_cli(args: Vec<String>) -> u32 {
 
 /// Resolves the effective configuration for a file as JSON, backing `resolveConfig`
 /// in the Node wrapper. `None` means no configuration applies.
+///
+/// # Errors
+///
+/// Returns a Node-API error when the working directory cannot be read, the inline
+/// config is invalid, or the resolved value cannot be serialized.
 #[napi(js_name = "__resolveConfigJson", skip_typescript, catch_unwind)]
 pub fn resolve_config_json(
     file_path: Option<String>,
@@ -763,7 +768,7 @@ pub fn resolve_config_json(
     let file = absolute(&cwd, Path::new(&file_path));
     let patch = oxstyle::LintPatch::default();
     let value = if let Some(config) = inline {
-        let base = config_basedir.clone().unwrap_or_else(|| cwd.clone());
+        let base = config_basedir.unwrap_or_else(|| cwd.clone());
         let loaded = LoadedConfig::from_json_with_cwd(config, &base, &cwd, patch)
             .map_err(|error| napi_error(error.into()))?;
         loaded.config().print_value(&file)
@@ -796,6 +801,11 @@ fn json_number(value: &Value, key: &str) -> Option<usize> {
 
 /// Formats the Stylelint-compatible result objects from JavaScript. The Node wrapper
 /// exposes this through `formatters.<name>` promises.
+///
+/// # Errors
+///
+/// Returns a Node-API error when the formatter name is unknown or `results` is not
+/// an array.
 #[napi(js_name = "format", skip_typescript, catch_unwind)]
 pub fn format_lint_report(
     formatter: String,
@@ -1030,6 +1040,7 @@ pub fn format_lint_report(
 /// console.log(result.errored); // true
 /// console.log(result.report); // JSON report string
 /// ```
+#[must_use]
 #[napi(
     catch_unwind,
     ts_args_type = "options: LinterOptions",
