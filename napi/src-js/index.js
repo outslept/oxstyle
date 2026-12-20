@@ -1,8 +1,8 @@
 'use strict'
 
 // Public Node entry point: mirrors the parts of Stylelint's default export that can be
-// served without a JavaScript runtime (lint, version, built-in formatters). JS plugins,
-// custom syntaxes, processors and custom formatters remain unsupported (D2).
+// served without a JavaScript runtime. JS plugins, custom syntaxes and processors remain
+// unsupported (D2). Custom formatter functions are executed on the JavaScript side below.
 const binding = require('./bindings.js')
 const { version } = require('../package.json')
 
