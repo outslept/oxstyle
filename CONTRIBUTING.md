@@ -230,8 +230,7 @@ cd napi
 npm ci --ignore-scripts --no-audit --no-fund
 npm run build
 npm test
-npm run test:types
-npm run test:schema
+npm run verify
 ```
 
 Or run all of them from the repository root with `just napi`. After building the Node-API

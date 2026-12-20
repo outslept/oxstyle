@@ -4,7 +4,7 @@
 // Run from `napi/` when the pinned Stylelint package is installed in
 // `tasks/benchmark/stylelint-comparison` (or pass the path to `stylelint/types/stylelint/index.d.ts`):
 //
-//   node scripts/generate-rules.mjs [path/to/stylelint/index.d.ts]
+//   node scripts/generate-rules.mjs [--check] [path/to/stylelint/index.d.ts]
 
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -18,9 +18,13 @@ const scriptDir = dirname(fileURLToPath(import.meta.url));
 const napiDir = resolve(scriptDir, "..");
 const repoRoot = resolve(napiDir, "..");
 
+const args = process.argv.slice(2);
+const check = args.includes("--check");
+const typesArg = args.find((arg) => !arg.startsWith("--"));
+
 function findStylelintTypes() {
   const candidates = [
-    process.argv[2],
+    typesArg,
     resolve(
       repoRoot,
       "tasks/benchmark/stylelint-comparison/node_modules/stylelint/types/stylelint/index.d.ts",
@@ -280,7 +284,23 @@ for (const name of rustNames) {
 lines.push("  [ruleName: string]: RuleSetting | undefined", "}", "");
 
 const output = lines.join("\n");
-writeFileSync(resolve(napiDir, "src-js/rules.d.ts"), output);
-console.log(
-  `Wrote src-js/rules.d.ts: ${rustNames.length} rules (${coreRules.size} typed core rules, Stylelint ${version})`,
-);
+const rulesPath = resolve(napiDir, "src-js/rules.d.ts");
+
+if (check) {
+  const existing = existsSync(rulesPath) ? readFileSync(rulesPath, "utf8") : "";
+  const normalize = (text) => text.replace(/\r\n/g, "\n");
+  if (normalize(existing) !== normalize(output)) {
+    console.error(
+      "src-js/rules.d.ts is out of date. Run `npm run generate:rules` (or `node scripts/generate-rules.mjs`).",
+    );
+    process.exit(1);
+  }
+  console.log(
+    `src-js/rules.d.ts is up to date (${rustNames.length} rules, ${coreRules.size} typed core rules, Stylelint ${version})`,
+  );
+} else {
+  writeFileSync(rulesPath, output);
+  console.log(
+    `Wrote src-js/rules.d.ts: ${rustNames.length} rules (${coreRules.size} typed core rules, Stylelint ${version})`,
+  );
+}

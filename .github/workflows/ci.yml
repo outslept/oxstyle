@@ -412,8 +412,7 @@ jobs:
         working-directory: napi
         run: |
           npm test
-          npm run test:types
-          npm run test:schema
+          npm run verify
       - name: Run system tests
         if: matrix.run_tests
         run: node --test "napi/test/system/**/*.test.*js"
