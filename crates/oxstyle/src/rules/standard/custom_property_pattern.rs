@@ -16,6 +16,7 @@
 
 use oxc_css_parser::Span;
 use regex::Regex;
+use rustc_hash::FxHashMap;
 use serde_json::{Map, Value};
 
 use crate::context::LintContext;
@@ -84,11 +85,20 @@ impl CustomPropertyPattern {
     /// matches the configured pattern after stripping the leading `--`.
     #[inline]
     #[must_use]
-    fn check_prop(&self, property: &str) -> bool {
-        if !property.starts_with("--") || !is_standard_syntax_property(property) {
+    fn check_prop_cached<'a>(
+        &self,
+        property: &'a str,
+        cache: &mut FxHashMap<&'a str, bool>,
+    ) -> bool {
+        if !property.starts_with("--") {
             return true;
         }
-        self.regex.is_match(&property[2..])
+        if let Some(&result) = cache.get(property) {
+            return result;
+        }
+        let result = !is_standard_syntax_property(property) || self.regex.is_match(&property[2..]);
+        cache.insert(property, result);
+        result
     }
 
     /// Recursively walks a parsed value node tree and checks the first argument of `var(...)` calls.
@@ -97,11 +107,12 @@ impl CustomPropertyPattern {
         node: &ValNode<'a>,
         value_start: usize,
         ctx: &mut LintContext<'a>,
+        cache: &mut FxHashMap<&'a str, bool>,
     ) {
         if let ValNode::Function { name, args } = node {
             if name.eq_ignore_ascii_case("var")
                 && let Some(ValNode::Word { value, offset }) = args.first()
-                && !self.check_prop(value)
+                && !self.check_prop_cached(value, cache)
             {
                 let start = (value_start + *offset) as u32;
                 let end = start + value.len() as u32;
@@ -112,7 +123,7 @@ impl CustomPropertyPattern {
                 );
             }
             for arg in args {
-                self.walk_value_node(arg, value_start, ctx);
+                self.walk_value_node(arg, value_start, ctx, cache);
             }
         }
     }
@@ -150,6 +161,7 @@ impl CssRule for CustomPropertyPattern {
 
     fn run_once<'a>(&self, ctx: &mut LintContext<'a>) {
         let mut at_properties: Vec<(&'a str, usize)> = Vec::new();
+        let mut cache: FxHashMap<&'a str, bool> = FxHashMap::default();
         let statements = ctx.custom_property_statements();
         for stmt in statements.iter().copied() {
             match stmt {
@@ -167,10 +179,10 @@ impl CssRule for CustomPropertyPattern {
                 } => {
                     if contains_var_function(value) {
                         for node in &parse_value_nodes(value, 0) {
-                            self.walk_value_node(node, value_start, ctx);
+                            self.walk_value_node(node, value_start, ctx, &mut cache);
                         }
                     }
-                    if !self.check_prop(prop) {
+                    if !self.check_prop_cached(prop, &mut cache) {
                         let start = prop_start as u32;
                         let end = start + prop.len() as u32;
                         ctx.report(
@@ -187,7 +199,7 @@ impl CssRule for CustomPropertyPattern {
         for (params, params_start) in at_properties {
             for node in parse_value_nodes(params, 0) {
                 if let ValNode::Word { value, offset } = node
-                    && !self.check_prop(value)
+                    && !self.check_prop_cached(value, &mut cache)
                 {
                     let start = (params_start + offset) as u32;
                     let end = start + value.len() as u32;

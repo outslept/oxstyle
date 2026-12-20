@@ -3,8 +3,8 @@ use cow_utils::CowUtils;
 use crate::{
     context::LintContext,
     utils::{
-        ValueToken, ValueTokenKind, ident_name, is_custom_property,
-        is_standard_syntax_property, is_standard_syntax_value, tokenize_value,
+        ValueToken, ValueTokenKind, ident_name, is_custom_property, is_standard_syntax_property,
+        is_standard_syntax_value, tokenize_value,
     },
 };
 use oxc_css_parser::{Span, ast::Declaration};

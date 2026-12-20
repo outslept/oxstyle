@@ -4,9 +4,8 @@ use crate::{
     context::LintContext,
     diagnostic::Fix,
     utils::{
-        FLOW_RELATIVE_UNITS, OptionMatcher, ValueTokenKind,
-        is_standard_syntax_value, options_matches, parse_option_matchers,
-        physical_to_flow_relative_unit, tokenize_value,
+        FLOW_RELATIVE_UNITS, OptionMatcher, ValueTokenKind, is_standard_syntax_value,
+        options_matches, parse_option_matchers, physical_to_flow_relative_unit, tokenize_value,
     },
 };
 use oxc_css_parser::Span;

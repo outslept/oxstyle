@@ -4,8 +4,8 @@ use crate::{
     context::LintContext,
     diagnostic::Fix,
     utils::{
-        ident_name, is_standard_syntax_property, is_standard_syntax_value,
-        secondary_str_list, unprefixed,
+        ident_name, is_standard_syntax_property, is_standard_syntax_value, secondary_str_list,
+        unprefixed,
     },
 };
 use oxc_css_parser::{Span, ast::Declaration};

@@ -26,8 +26,7 @@ use crate::{
     diagnostic::Fix,
     utils::{
         FONT_WEIGHT_NON_NUMERIC_KEYWORDS, FONT_WEIGHT_RELATIVE_KEYWORDS, ValueToken,
-        ValueTokenKind, ident_name, is_standard_syntax_value, secondary_has_flag,
-        tokenize_value,
+        ValueTokenKind, ident_name, is_standard_syntax_value, secondary_has_flag, tokenize_value,
     },
 };
 

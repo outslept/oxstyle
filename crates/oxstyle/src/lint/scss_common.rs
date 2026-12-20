@@ -391,6 +391,25 @@ pub fn is_standard_syntax_property_scss(property: &str) -> bool {
 
 /// `parseNestedPropRoot(propertyString).propName.value`.
 pub fn parse_nested_prop_name(property_string: &str) -> Option<String> {
+    let bytes = property_string.as_bytes();
+    let colon = memchr::memchr(b':', bytes)?;
+    if memchr::memchr3(b'{', b'}', b'\\', bytes).is_none()
+        && memchr::memchr2(b'"', b'\'', bytes).is_none()
+    {
+        let raw_value = &property_string[colon + 1..];
+        if !raw_value.is_empty() {
+            let value = raw_value.trim();
+            let ws_before = raw_value.len() - raw_value.trim_start().len();
+            let starts_decl = value
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_digit() || matches!(c, '.' | '$' | '\'' | '"'));
+            if ws_before == 0 && !starts_decl {
+                return None;
+            }
+        }
+        return Some(property_string[..colon].trim().to_string());
+    }
     let chars: Vec<char> = property_string.chars().collect();
     let mut stack = vec!["normal"];
     let mut i = 0;

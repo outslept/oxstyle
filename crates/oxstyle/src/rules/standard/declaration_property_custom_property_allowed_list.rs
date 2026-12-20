@@ -24,9 +24,8 @@ use crate::{
     lint::semantic::{AstKind, AstNode},
     rules::CssRule,
     utils::{
-        OptionMatcher, ValueTokenKind, ident_name, is_custom_property,
-        is_standard_syntax_property, is_standard_syntax_value, parse_property_matcher_entries,
-        tokenize_value,
+        OptionMatcher, ValueTokenKind, ident_name, is_custom_property, is_standard_syntax_property,
+        is_standard_syntax_value, parse_property_matcher_entries, tokenize_value,
     },
 };
 

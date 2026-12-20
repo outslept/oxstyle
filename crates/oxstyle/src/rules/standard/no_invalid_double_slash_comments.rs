@@ -81,6 +81,9 @@ const fn is_ident_byte(b: u8) -> bool {
 )]
 fn double_slash_spans(source: &str, line_comments: &[Span]) -> Vec<Span> {
     let bytes = source.as_bytes();
+    if memchr::memmem::find(bytes, b"//").is_none() {
+        return Vec::new();
+    }
     let len = bytes.len();
     let mut spans = Vec::new();
     let mut i = 0;

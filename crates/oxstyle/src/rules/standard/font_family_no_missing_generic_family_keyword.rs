@@ -22,9 +22,9 @@ use crate::{
     context::LintContext,
     lint::{semantic::AstKind, standard::nearest_container_ancestor},
     utils::{
-        OptionMatcher, ValueToken, ValueTokenKind, ident_name,
-        is_generic_font_family_keyword, is_standard_syntax_value, join_value_token_group,
-        options_matches, parse_option_matchers, split_value_tokens_by_comma, tokenize_value,
+        OptionMatcher, ValueToken, ValueTokenKind, ident_name, is_generic_font_family_keyword,
+        is_standard_syntax_value, join_value_token_group, options_matches, parse_option_matchers,
+        split_value_tokens_by_comma, tokenize_value,
     },
 };
 

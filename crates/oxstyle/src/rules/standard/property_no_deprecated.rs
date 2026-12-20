@@ -24,10 +24,7 @@ use cow_utils::CowUtils;
 use crate::{
     context::LintContext,
     diagnostic::Fix,
-    utils::{
-        OptionMatcher, ValueTokenKind, ident_name, options_matches,
-        parse_option_matchers,
-    },
+    utils::{OptionMatcher, ValueTokenKind, ident_name, options_matches, parse_option_matchers},
 };
 use oxc_css_parser::{Span, ast::Declaration};
 

@@ -20,8 +20,8 @@ use crate::{
     context::LintContext,
     diagnostic::Fix,
     utils::{
-        AUTOPREFIXABLE_PROPERTIES, BASIC_KEYWORDS, OptionMatcher,
-        in_set_ignore_case, options_matches, parse_option_matchers,
+        AUTOPREFIXABLE_PROPERTIES, BASIC_KEYWORDS, OptionMatcher, in_set_ignore_case,
+        options_matches, parse_option_matchers,
     },
 };
 use oxc_css_parser::ast::{Declaration, InterpolableIdent};
@@ -151,7 +151,8 @@ impl PropertyNoVendorPrefix {
         }
 
         if prop == "-webkit-background-size"
-            && !ctx.decl_value_raw(decl)
+            && !ctx
+                .decl_value_raw(decl)
                 .is_some_and(|(value, _)| is_safe_webkit_background_size(value))
         {
             return;

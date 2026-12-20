@@ -30,9 +30,9 @@ use crate::{
         standard::nearest_container_ancestor,
     },
     utils::{
-        FLOW_RELATIVE_PROPERTIES, OptionMatcher, ValueTokenKind, ident_name,
-        is_custom_property, options_matches, parse_option_matchers,
-        physical_shorthand_to_flow_relative_by_axis, physical_to_flow_relative_property,
+        FLOW_RELATIVE_PROPERTIES, OptionMatcher, ValueTokenKind, ident_name, is_custom_property,
+        options_matches, parse_option_matchers, physical_shorthand_to_flow_relative_by_axis,
+        physical_to_flow_relative_property,
     },
 };
 use oxc_css_parser::{Span, ast::Declaration};

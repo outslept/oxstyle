@@ -26,9 +26,8 @@ use crate::{
     context::LintContext,
     diagnostic::Fix,
     utils::{
-        CAMEL_CASE_FUNCTIONS, OptionMatcher, ValueTokenKind,
-        is_standard_syntax_function, is_standard_syntax_value, options_matches,
-        parse_option_matchers,
+        CAMEL_CASE_FUNCTIONS, OptionMatcher, ValueTokenKind, is_standard_syntax_function,
+        is_standard_syntax_value, options_matches, parse_option_matchers,
     },
 };
 

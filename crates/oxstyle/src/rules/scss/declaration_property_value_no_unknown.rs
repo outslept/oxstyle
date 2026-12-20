@@ -13,9 +13,7 @@ use crate::{
             DeclarationPropertyValueNoUnknown, FileState, hidden_declaration, is_length_property,
         },
     },
-    utils::{
-        ValueToken, ValueTokenKind, ident_span, is_math_function, tokenize_value,
-    },
+    utils::{ValueToken, ValueTokenKind, ident_span, is_math_function, tokenize_value},
 };
 use oxc_css_parser::Span;
 

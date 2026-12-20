@@ -17,8 +17,8 @@ use cow_utils::CowUtils;
 use crate::{
     context::LintContext,
     utils::{
-        OptionMatcher, ValueTokenKind, at_rule_prelude_span,
-        options_matches, parse_option_matchers, value_tokens,
+        OptionMatcher, ValueTokenKind, at_rule_prelude_span, options_matches,
+        parse_option_matchers, value_tokens,
     },
 };
 use oxc_css_parser::{
@@ -285,9 +285,7 @@ impl NumberMaxPrecision {
             return;
         }
         let _imp_start = decl.important.as_ref().map(|i| i.span.start);
-        let Some(val_span) =
-            ctx.decl_value_span(decl)
-        else {
+        let Some(val_span) = ctx.decl_value_span(decl) else {
             return;
         };
         self.check_value_span(val_span, ctx);

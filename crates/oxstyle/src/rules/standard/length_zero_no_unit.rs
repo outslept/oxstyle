@@ -339,9 +339,7 @@ impl LengthZeroNoUnit {
             return;
         }
         let _imp_start = decl.important.as_ref().map(|i| i.span.start);
-        let Some(val_span) =
-            ctx.decl_value_span(decl)
-        else {
+        let Some(val_span) = ctx.decl_value_span(decl) else {
             return;
         };
         self.check_span(val_span, prop.eq_ignore_ascii_case("font"), decl.span, ctx);

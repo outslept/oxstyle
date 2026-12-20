@@ -30,8 +30,8 @@ use crate::{
     lint::semantic::{AstKind, AstNode},
     rules::CssRule,
     utils::{
-        COLOR_FUNCTIONS, OptionMatcher, ValueTokenKind, ident_name,
-        is_standard_syntax_value, options_matches, parse_option_matchers,
+        COLOR_FUNCTIONS, OptionMatcher, ValueTokenKind, ident_name, is_standard_syntax_value,
+        options_matches, parse_option_matchers,
     },
 };
 

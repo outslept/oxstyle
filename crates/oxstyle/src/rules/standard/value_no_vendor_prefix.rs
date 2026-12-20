@@ -3,8 +3,8 @@ use cow_utils::CowUtils;
 use crate::{
     context::{Fix, LintContext},
     utils::{
-        OptionMatcher, ValueTokenKind, is_standard_syntax_property,
-        options_matches, parse_option_matchers,
+        OptionMatcher, ValueTokenKind, is_standard_syntax_property, options_matches,
+        parse_option_matchers,
     },
 };
 use oxc_css_parser::{
@@ -224,9 +224,7 @@ impl ValueNoVendorPrefix {
             return;
         }
         let _imp_start = decl.important.as_ref().map(|i| i.span.start);
-        let Some(val_span) =
-            ctx.decl_value_span(decl)
-        else {
+        let Some(val_span) = ctx.decl_value_span(decl) else {
             return;
         };
         let value = ctx.slice(val_span);

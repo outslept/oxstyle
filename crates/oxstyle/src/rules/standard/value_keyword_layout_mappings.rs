@@ -4,8 +4,8 @@ use crate::{
     context::LintContext,
     diagnostic::Fix,
     utils::{
-        OptionMatcher, ValueTokenKind, flow_relative_value_keywords_for_property,
-        ident_name, is_standard_syntax_value, options_matches, parse_option_matchers,
+        OptionMatcher, ValueTokenKind, flow_relative_value_keywords_for_property, ident_name,
+        is_standard_syntax_value, options_matches, parse_option_matchers,
         physical_to_flow_relative_value_keyword,
     },
 };

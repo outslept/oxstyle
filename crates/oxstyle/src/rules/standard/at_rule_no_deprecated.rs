@@ -91,6 +91,26 @@ fn parent_span(ctx: &LintContext<'_>, start: u32) -> Option<Span> {
     Some(parent.span())
 }
 
+fn contains_deprecated_at_rule(source: &str) -> bool {
+    let bytes = source.as_bytes();
+    let mut from = 0usize;
+    while let Some(relative) = memchr::memchr(b'@', &bytes[from..]) {
+        let start = from + relative + 1;
+        let rest = bytes.get(start..).unwrap_or_default();
+        if rest
+            .get(..4)
+            .is_some_and(|name| name.eq_ignore_ascii_case(b"nest"))
+            || rest.get(..8).is_some_and(|name| {
+                name.eq_ignore_ascii_case(b"document") || name.eq_ignore_ascii_case(b"viewport")
+            })
+        {
+            return true;
+        }
+        from = start;
+    }
+    false
+}
+
 impl CssRule for AtRuleNoDeprecated {
     fn from_configuration(primary: Option<&Value>, secondary: Option<&Value>) -> Option<Self> {
         // Stylelint declares no `possible` values for the primary option, so only `true` is valid.
@@ -110,6 +130,9 @@ impl CssRule for AtRuleNoDeprecated {
     }
 
     fn run_once<'a>(&self, ctx: &mut LintContext<'a>) {
+        if !contains_deprecated_at_rule(ctx.source) {
+            return;
+        }
         for_each_standard_at_rule(ctx.source, |at_rule| {
             // Cheap set lookup first; `ignoreAtRules` may run a regex.
             if !in_set_ignore_case(DEPRECATED_AT_KEYWORDS, at_rule.name)

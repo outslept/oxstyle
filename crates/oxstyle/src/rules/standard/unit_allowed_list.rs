@@ -3,8 +3,8 @@ use oxc_css_parser::ast::{AtRule, Declaration};
 use crate::{
     context::LintContext,
     utils::{
-        OptionMatcher, at_rule_prelude_span, for_each_value_token_unit,
-        ident_name, parse_option_matchers, parse_primary_strings_lower, parse_unit_ignore_map,
+        OptionMatcher, at_rule_prelude_span, for_each_value_token_unit, ident_name,
+        parse_option_matchers, parse_primary_strings_lower, parse_unit_ignore_map,
         unit_ignore_map_matches,
     },
 };

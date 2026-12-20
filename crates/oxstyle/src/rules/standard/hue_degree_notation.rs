@@ -405,6 +405,34 @@ impl HueDegreeNotation {
     }
 }
 
+fn may_include_hue_function(source: &str) -> bool {
+    let bytes = source.as_bytes();
+    let mut from = 0usize;
+    while let Some(relative) = memchr::memchr(b'(', &bytes[from..]) {
+        let open = from + relative;
+        let mut start = open;
+        while start > 0 {
+            let byte = bytes[start - 1];
+            if byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_' || byte >= 0x80 {
+                start -= 1;
+            } else {
+                break;
+            }
+        }
+        let name = &bytes[start..open];
+        if name.eq_ignore_ascii_case(b"hsl")
+            || name.eq_ignore_ascii_case(b"hsla")
+            || name.eq_ignore_ascii_case(b"hwb")
+            || name.eq_ignore_ascii_case(b"lch")
+            || name.eq_ignore_ascii_case(b"oklch")
+        {
+            return true;
+        }
+        from = open + 1;
+    }
+    false
+}
+
 impl crate::rules::CssRule for HueDegreeNotation {
     fn from_configuration(
         primary: Option<&serde_json::Value>,
@@ -430,6 +458,9 @@ crate::impl_rule_runner!(HueDegreeNotation, run_once);
 impl HueDegreeNotation {
     fn check_stylesheet<'a>(&self, _stylesheet: &'a Stylesheet<'a>, ctx: &mut LintContext<'a>) {
         let source = ctx.source;
+        if !may_include_hue_function(source) {
+            return;
+        }
         let bytes = source.as_bytes();
         let mut i = 0;
         let mut paren_depth = 0usize;

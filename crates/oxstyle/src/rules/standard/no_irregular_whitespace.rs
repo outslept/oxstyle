@@ -162,12 +162,35 @@ impl crate::rules::CssRule for NoIrregularWhitespace {
 
 crate::impl_rule_runner!(NoIrregularWhitespace, run_once);
 
+#[must_use]
+fn contains_irregular_whitespace(src: &str) -> bool {
+    let bytes = src.as_bytes();
+    if memchr::memchr2(0x0B, 0x0C, bytes).is_some() {
+        return true;
+    }
+    let mut i = 0usize;
+    while i < bytes.len() {
+        while i < bytes.len() && bytes[i] < 0x80 {
+            i += 1;
+        }
+        if i >= bytes.len() {
+            return false;
+        }
+        let Some(ch) = src[i..].chars().next() else {
+            return false;
+        };
+        if is_irregular_whitespace(ch) {
+            return true;
+        }
+        i += ch.len_utf8();
+    }
+    false
+}
+
 impl NoIrregularWhitespace {
     fn check_stylesheet<'a>(&self, _ast: &'a Stylesheet<'a>, ctx: &mut LintContext<'a>) {
         let src = ctx.source;
-        if src.is_ascii() && memchr::memchr2(0x0B, 0x0C, src.as_bytes()).is_none()
-            || !src.chars().any(is_irregular_whitespace)
-        {
+        if !contains_irregular_whitespace(src) {
             return;
         }
 

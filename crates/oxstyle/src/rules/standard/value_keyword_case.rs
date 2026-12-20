@@ -13,9 +13,8 @@ use crate::{
         COUNTER_INCREMENT_KEYWORDS, COUNTER_RESET_KEYWORDS, FONT_FAMILY_KEYWORDS,
         FONT_SHORTHAND_KEYWORDS, GRID_AREA_KEYWORDS, GRID_COLUMN_KEYWORDS, GRID_ROW_KEYWORDS,
         LIST_STYLE_SHORTHAND_KEYWORDS, LIST_STYLE_TYPE_KEYWORDS, OptionMatcher,
-        SYSTEM_COLORS_KEYWORDS, ValueTokenKind, in_set_ignore_case,
-        is_standard_syntax_value, options_matches, parse_option_matchers, sass_variable_value_span,
-        secondary_bool,
+        SYSTEM_COLORS_KEYWORDS, ValueTokenKind, in_set_ignore_case, is_standard_syntax_value,
+        options_matches, parse_option_matchers, sass_variable_value_span, secondary_bool,
     },
 };
 use oxc_css_parser::{
@@ -233,9 +232,7 @@ impl ValueKeywordCase {
             return;
         };
         let _imp_start = decl.important.as_ref().map(|i| i.span.start);
-        let Some(value_span) =
-            ctx.decl_value_span(decl)
-        else {
+        let Some(value_span) = ctx.decl_value_span(decl) else {
             return;
         };
         self.check_value(ident.name, value_span, ctx);

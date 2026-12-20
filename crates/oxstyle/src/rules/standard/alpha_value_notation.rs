@@ -40,8 +40,7 @@ use crate::{
     lint::semantic::{AstKind, AstNode},
     rules::CssRule,
     utils::{
-        OptionMatcher, ident_span, options_matches, parse_option_matchers,
-        sass_variable_value_span,
+        OptionMatcher, ident_span, options_matches, parse_option_matchers, sass_variable_value_span,
     },
 };
 

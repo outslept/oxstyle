@@ -46,12 +46,31 @@ crate::define_oxstyle_rule! {
     pub struct ScssAtExtendNoMissingPlaceholder;
 }
 
+fn contains_extend_at_rule(source: &str) -> bool {
+    let bytes = source.as_bytes();
+    let mut from = 0usize;
+    while let Some(relative) = memchr::memchr(b'@', &bytes[from..]) {
+        let start = from + relative + 1;
+        if bytes
+            .get(start..start + 6)
+            .is_some_and(|name| name.eq_ignore_ascii_case(b"extend"))
+        {
+            return true;
+        }
+        from = start;
+    }
+    false
+}
+
 impl CssRule for ScssAtExtendNoMissingPlaceholder {
     fn from_configuration(primary: Option<&Value>, _secondary: Option<&Value>) -> Option<Self> {
         (primary?.as_bool() == Some(true)).then_some(Self)
     }
 
     fn run_once<'a>(&self, ctx: &mut LintContext<'a>) {
+        if !contains_extend_at_rule(ctx.source) {
+            return;
+        }
         let tree = tree(ctx);
         for (id, _) in tree.nodes.iter().enumerate().skip(1) {
             let Some(rule) = tree.nodes[id].at_rule() else {

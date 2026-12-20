@@ -24,6 +24,7 @@
 //!    - `style(...)`: Skips the custom property name before `:` in container
 //!      style queries (`style(--foo: ...)`), while checking the value after `:`.
 
+use cow_utils::CowUtils;
 use rustc_hash::FxHashSet;
 
 use oxc_css_parser::Span;
@@ -32,6 +33,7 @@ use crate::context::LintContext;
 use crate::rules::CssRule;
 use crate::utils::scan::{CustomPropertyStmt, ValNode, parse_value_nodes};
 use crate::utils::text::strip_important;
+use crate::utils::{ValueTokenKind, value_tokens};
 
 crate::define_oxstyle_rule! {
     /// Flag references to known custom properties that omit `var()`.
@@ -85,69 +87,70 @@ pub fn rejected_message(custom_property: &str) -> String {
 /// CSS properties whose grammar accepts `<dashed-ident>` or `<custom-ident>`
 /// when matched against `--test` by `css-tree`.
 const PROPERTIES_ACCEPTING_DASHED_IDENT: &[&str] = &[
-    "transition",
-    "transition-property",
-    "-webkit-transition",
-    "-webkit-transition-property",
-    "-moz-transition",
-    "-moz-transition-property",
-    "-o-transition",
-    "-o-transition-property",
-    "animation",
-    "animation-name",
-    "-webkit-animation",
-    "-webkit-animation-name",
     "-moz-animation",
     "-moz-animation-name",
+    "-moz-transition",
+    "-moz-transition-property",
     "-o-animation",
     "-o-animation-name",
-    "animation-timeline",
-    "view-transition-name",
-    "view-transition-class",
-    "container",
-    "container-name",
-    "scroll-timeline",
-    "scroll-timeline-name",
-    "view-timeline",
-    "view-timeline-name",
-    "timeline-scope",
-    "position-try",
-    "position-try-fallbacks",
-    "position-anchor",
+    "-o-transition",
+    "-o-transition-property",
+    "-webkit-animation",
+    "-webkit-animation-name",
+    "-webkit-transition",
+    "-webkit-transition-property",
     "anchor-name",
     "anchor-scope",
-    "counter-reset",
+    "animation",
+    "animation-name",
+    "animation-timeline",
+    "color-profile",
+    "container",
+    "container-name",
     "counter-increment",
+    "counter-reset",
     "counter-set",
-    "list-style",
-    "list-style-type",
+    "font-family",
+    "font-palette",
     "grid",
-    "grid-row",
-    "grid-row-start",
-    "grid-row-end",
-    "grid-column",
-    "grid-column-start",
-    "grid-column-end",
     "grid-area",
+    "grid-column",
+    "grid-column-end",
+    "grid-column-start",
+    "grid-row",
+    "grid-row-end",
+    "grid-row-start",
     "grid-template",
     "grid-template-areas",
-    "grid-template-rows",
     "grid-template-columns",
-    "will-change",
-    "font-palette",
-    "font-family",
-    "color-profile",
-    "voice-family",
+    "grid-template-rows",
+    "list-style",
+    "list-style-type",
     "page",
+    "position-anchor",
+    "position-try",
+    "position-try-fallbacks",
+    "scroll-timeline",
+    "scroll-timeline-name",
+    "timeline-scope",
+    "transition",
+    "transition-property",
+    "view-timeline",
+    "view-timeline-name",
+    "view-transition-class",
+    "view-transition-name",
+    "voice-family",
+    "will-change",
 ];
 
 /// Returns `true` if `prop` natively accepts a `<dashed-ident>` or `<custom-ident>`.
 #[inline]
 #[must_use]
 fn is_property_accepting_dashed_ident(prop: &str, ctx: &LintContext<'_>) -> bool {
+    let lower = prop.cow_to_ascii_lowercase();
     if PROPERTIES_ACCEPTING_DASHED_IDENT
-        .iter()
-        .any(|p| p.eq_ignore_ascii_case(prop))
+        .binary_search(&lower.as_ref())
+        .is_ok()
     {
         return true;
     }
@@ -156,6 +159,30 @@ fn is_property_accepting_dashed_ident(prop: &str, ctx: &LintContext<'_>) -> bool
         .is_some_and(|grammar| {
             grammar.contains("<dashed-ident>") || grammar.contains("<custom-ident>")
         })
+}
+
+/// Returns `true` when the value contains a `--*` token outside the first argument
+/// of a `var()` call, so parsing can be skipped for values whose custom properties
+/// are only `var()` names.
+#[must_use]
+fn may_contain_missing_var(value: &str) -> bool {
+    let mut skip_first_var_token = false;
+    let span = Span {
+        start: 0,
+        end: value.len() as u32,
+    };
+    for token in value_tokens(value, span) {
+        if token.kind == ValueTokenKind::Function {
+            let name = token.raw.strip_suffix('(').unwrap_or(token.raw);
+            skip_first_var_token = name.eq_ignore_ascii_case("var");
+            continue;
+        }
+        if token.raw.starts_with("--") && !skip_first_var_token {
+            return true;
+        }
+        skip_first_var_token = false;
+    }
+    false
 }
 
 /// Recursively checks a parsed value node for known custom properties missing `var()`.
@@ -281,7 +308,10 @@ impl CssRule for CustomPropertyNoMissingVarFunction {
                 continue;
             };
             let value = strip_important(value);
-            if !value.contains("--") || is_property_accepting_dashed_ident(prop, ctx) {
+            if !value.contains("--")
+                || !may_contain_missing_var(value)
+                || is_property_accepting_dashed_ident(prop, ctx)
+            {
                 continue;
             }
             for node in &parse_value_nodes(value, 0) {

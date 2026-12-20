@@ -19,7 +19,8 @@ use crate::{
     context::LintContext,
     utils::{
         ANIMATION_NAME_KEYWORDS, ANIMATION_SHORTHAND_KEYWORDS, ValueTokenKind,
-        at_rule_prelude_span, collect_stylesheet_at_rules, collect_stylesheet_declarations, ident_name, is_standard_syntax_value,
+        at_rule_prelude_span, collect_stylesheet_at_rules, collect_stylesheet_declarations,
+        ident_name, is_standard_syntax_value,
     },
 };
 use oxc_css_parser::{Span, ast::Stylesheet};

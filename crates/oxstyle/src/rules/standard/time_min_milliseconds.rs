@@ -5,7 +5,8 @@ use oxc_css_parser::ast::Declaration;
 use crate::{
     context::LintContext,
     utils::{
-        LONGHAND_TIME_PROPERTIES, SHORTHAND_TIME_PROPERTIES, ValueToken, ValueTokenKind, ident_name, is_standard_syntax_value, secondary_has_flag, unprefixed,
+        LONGHAND_TIME_PROPERTIES, SHORTHAND_TIME_PROPERTIES, ValueToken, ValueTokenKind,
+        ident_name, is_standard_syntax_value, secondary_has_flag, unprefixed,
     },
 };
 

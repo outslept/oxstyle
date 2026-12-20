@@ -20,8 +20,7 @@ use crate::{
     lint::semantic::{AstKind, AstNode},
     rules::CssRule,
     utils::{
-        OptionMatcher, ident_name, is_standard_syntax_value, skip_comment,
-        skip_escape, skip_quoted,
+        OptionMatcher, ident_name, is_standard_syntax_value, skip_comment, skip_escape, skip_quoted,
     },
 };
 
