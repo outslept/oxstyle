@@ -1,6 +1,9 @@
 use cow_utils::CowUtils;
 
 use std::borrow::Cow;
+use std::sync::LazyLock;
+
+use rustc_hash::FxHashSet;
 
 use crate::{
     context::{Fix, LintContext},
@@ -84,22 +87,66 @@ impl ValueKeywordCase {
     }
 }
 
-fn is_keyword(property: &str, word: &str) -> bool {
-    let contains = |keywords| in_set_ignore_case(keywords, word);
+struct KeywordSet(FxHashSet<String>);
+
+impl KeywordSet {
+    fn new(words: &[&str]) -> Self {
+        Self(words.iter().map(|word| word.to_ascii_lowercase()).collect())
+    }
+
+    #[inline]
+    fn contains_lower(&self, lowercase_word: &str) -> bool {
+        self.0.contains(lowercase_word)
+    }
+}
+
+macro_rules! keyword_set {
+    ($name:ident, $table:expr) => {
+        static $name: LazyLock<KeywordSet> = LazyLock::new(|| KeywordSet::new($table));
+    };
+}
+
+keyword_set!(SYSTEM_COLORS_SET, SYSTEM_COLORS_KEYWORDS);
+keyword_set!(ANIMATION_SHORTHAND_SET, ANIMATION_SHORTHAND_KEYWORDS);
+keyword_set!(ANIMATION_NAME_SET, ANIMATION_NAME_KEYWORDS);
+keyword_set!(FONT_SHORTHAND_SET, FONT_SHORTHAND_KEYWORDS);
+keyword_set!(FONT_FAMILY_SET, FONT_FAMILY_KEYWORDS);
+keyword_set!(COUNTER_INCREMENT_SET, COUNTER_INCREMENT_KEYWORDS);
+keyword_set!(COUNTER_RESET_SET, COUNTER_RESET_KEYWORDS);
+keyword_set!(GRID_ROW_SET, GRID_ROW_KEYWORDS);
+keyword_set!(GRID_COLUMN_SET, GRID_COLUMN_KEYWORDS);
+keyword_set!(GRID_AREA_SET, GRID_AREA_KEYWORDS);
+keyword_set!(LIST_STYLE_SHORTHAND_SET, LIST_STYLE_SHORTHAND_KEYWORDS);
+keyword_set!(LIST_STYLE_TYPE_SET, LIST_STYLE_TYPE_KEYWORDS);
+
+/// Checks lowercase property keywords against a lookup set. `property` and
+/// `lowercase_word` must both be ASCII lowercase.
+fn is_keyword(property: &str, lowercase_word: &str) -> bool {
     match property {
-        "animation" => contains(ANIMATION_SHORTHAND_KEYWORDS) || contains(ANIMATION_NAME_KEYWORDS),
-        "animation-name" => contains(ANIMATION_NAME_KEYWORDS),
-        "font" => contains(FONT_SHORTHAND_KEYWORDS) || contains(FONT_FAMILY_KEYWORDS),
-        "font-family" => contains(FONT_FAMILY_KEYWORDS),
-        "counter-increment" => contains(COUNTER_INCREMENT_KEYWORDS),
-        "counter-reset" => contains(COUNTER_RESET_KEYWORDS),
-        "grid-row" | "grid-row-start" | "grid-row-end" => contains(GRID_ROW_KEYWORDS),
-        "grid-column" | "grid-column-start" | "grid-column-end" => contains(GRID_COLUMN_KEYWORDS),
-        "grid-area" => contains(GRID_AREA_KEYWORDS),
-        "list-style" => {
-            contains(LIST_STYLE_SHORTHAND_KEYWORDS) || contains(LIST_STYLE_TYPE_KEYWORDS)
+        "animation" => {
+            ANIMATION_SHORTHAND_SET.contains_lower(lowercase_word)
+                || ANIMATION_NAME_SET.contains_lower(lowercase_word)
         }
-        "list-style-type" => contains(LIST_STYLE_TYPE_KEYWORDS),
+        "animation-name" => ANIMATION_NAME_SET.contains_lower(lowercase_word),
+        "font" => {
+            FONT_SHORTHAND_SET.contains_lower(lowercase_word)
+                || FONT_FAMILY_SET.contains_lower(lowercase_word)
+        }
+        "font-family" => FONT_FAMILY_SET.contains_lower(lowercase_word),
+        "counter-increment" => COUNTER_INCREMENT_SET.contains_lower(lowercase_word),
+        "counter-reset" => COUNTER_RESET_SET.contains_lower(lowercase_word),
+        "grid-row" | "grid-row-start" | "grid-row-end" => {
+            GRID_ROW_SET.contains_lower(lowercase_word)
+        }
+        "grid-column" | "grid-column-start" | "grid-column-end" => {
+            GRID_COLUMN_SET.contains_lower(lowercase_word)
+        }
+        "grid-area" => GRID_AREA_SET.contains_lower(lowercase_word),
+        "list-style" => {
+            LIST_STYLE_SHORTHAND_SET.contains_lower(lowercase_word)
+                || LIST_STYLE_TYPE_SET.contains_lower(lowercase_word)
+        }
+        "list-style-type" => LIST_STYLE_TYPE_SET.contains_lower(lowercase_word),
         _ => true,
     }
 }
@@ -258,9 +305,14 @@ impl ValueKeywordCase {
                     let word = ctx.slice(span);
                     if matches!(word, "+" | "-" | "/" | "*" | "%")
                         || !is_standard_syntax_value(word)
-                        || in_set_ignore_case(SYSTEM_COLORS_KEYWORDS, word)
-                        || !is_keyword(&property, word)
-                        || options_matches(&self.ignore_keywords, word)
+                    {
+                        continue;
+                    }
+                    let lowercase_word = word.cow_to_ascii_lowercase();
+                    if SYSTEM_COLORS_SET.contains_lower(lowercase_word.as_ref())
+                        || !is_keyword(&property, lowercase_word.as_ref())
+                        || (!self.ignore_keywords.is_empty()
+                            && options_matches(&self.ignore_keywords, word))
                     {
                         continue;
                     }
@@ -269,13 +321,14 @@ impl ValueKeywordCase {
                             .iter()
                             .find(|keyword| keyword.eq_ignore_ascii_case(word))
                             .map_or_else(
-                                || word.cow_to_lowercase().into_owned(),
-                                |keyword| (*keyword).to_owned(),
+                                || word.cow_to_lowercase(),
+                                |keyword| Cow::Borrowed(*keyword),
                             ),
-                        CaseMode::Lower => word.cow_to_lowercase().into_owned(),
-                        CaseMode::Upper => word.cow_to_uppercase().into_owned(),
+                        CaseMode::Lower => word.cow_to_lowercase(),
+                        CaseMode::Upper => word.cow_to_uppercase(),
                     };
-                    if word != expected {
+                    if word != expected.as_ref() {
+                        let expected = expected.into_owned();
                         let (line, _) = ctx.line_index.line_col(ctx.source, span.start);
                         if ctx.disables.is_suppressed(Self::NAME, line) {
                             continue;
