@@ -121,18 +121,16 @@ impl Utf16Index {
     }
 
     fn offset(&self, byte_offset: usize) -> u32 {
-        let delta = if self.non_ascii.is_empty() {
-            0
-        } else {
-            let index = self
-                .non_ascii
-                .partition_point(|&(end, _)| end <= byte_offset);
-            if index == 0 {
-                0
-            } else {
-                self.non_ascii[index - 1].1
-            }
-        };
+        if self.non_ascii.is_empty() {
+            return u32::try_from(byte_offset).unwrap_or(u32::MAX);
+        }
+        let index = self
+            .non_ascii
+            .partition_point(|&(end, _)| end <= byte_offset);
+        if index == 0 {
+            return u32::try_from(byte_offset).unwrap_or(u32::MAX);
+        }
+        let delta = self.non_ascii[index - 1].1;
         let units = i64::try_from(byte_offset)
             .unwrap_or(i64::MAX)
             .saturating_add(delta);
@@ -283,10 +281,14 @@ pub(crate) fn non_overlapping_edit_info_with_index(
         .node
         .and_then(|node| utf16_span(source, utf16, node))
         .unwrap_or((start, end));
-    if seen_ranges.iter().any(|&(s, e)| from < e && s < to) {
+    // Kept sorted by start (with ends also non-decreasing for accepted non-overlapping
+    // ranges): only the last range starting before `to` can reach `from`.
+    let before = seen_ranges.partition_point(|&(s, _)| s < to);
+    if before > 0 && seen_ranges[before - 1].1 > from {
         return None;
     }
-    seen_ranges.push((start, end));
+    let insert = seen_ranges.partition_point(|&(s, _)| s < start);
+    seen_ranges.insert(insert, (start, end));
     Some((start, end, text))
 }
 

@@ -422,6 +422,8 @@ pub(crate) fn lint_text(
     if warnings.is_empty() {
         return output;
     }
+    output.entries.reserve(warnings.len());
+    output.diagnostics.reserve(warnings.len());
     let index = LineIndex::new(source);
     let bom_units = u32::from(has_bom);
     let mut url_cache: FxHashMap<&'static str, Option<Uri>> = FxHashMap::default();

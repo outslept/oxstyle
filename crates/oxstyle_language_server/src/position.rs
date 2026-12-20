@@ -51,7 +51,16 @@ pub(crate) fn position_from_line_col(
     let line_count = index.line_count().max(1);
     let line = line.clamp(1, line_count);
     let start = line_start(index, source, (line - 1) as u32);
-    let end = line_content_end(source, start);
+    let mut end = if line < line_count {
+        line_start(index, source, line as u32).saturating_sub(1)
+    } else {
+        source.len()
+    };
+    let bytes = source.as_bytes();
+    if end > start && bytes[end - 1] == b'\r' {
+        end -= 1;
+    }
+    end = end.max(start);
     let text = &source[start..end];
     let scalar_offset = column.saturating_sub(1);
     let character = if text.is_ascii() {
