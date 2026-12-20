@@ -13,6 +13,8 @@
 //! 3. **Disallowed preceding constructs**: Any standard style rule or any
 //!    standard at-rule other than `@charset`, `@import`, blockless `@layer`, or
 //!    an `ignoreAtRules` match marks all subsequent `@import` rules as invalid.
+use std::borrow::Cow;
+
 use crate::{
     context::LintContext,
     utils::{
@@ -170,8 +172,8 @@ fn is_standard_syntax_at_rule(at_rule: &AtRule<'_>, source: &str) -> bool {
     if after_name.starts_with("#{") || after_name.starts_with("@{") {
         return false;
     }
-    let trimmed_after_name = strip_comments(after_name);
-    let trimmed_after_name = trimmed_after_name.trim();
+    let stripped_after_name = strip_comments(after_name);
+    let trimmed_after_name = stripped_after_name.trim();
     // Less variable declaration or detached ruleset (`@var: 10px;`, `@detached: {};`)
     if trimmed_after_name.starts_with(':') {
         return false;
@@ -225,13 +227,26 @@ fn is_standard_syntax_rule(rule: &QualifiedRule<'_>, source: &str) -> bool {
 #[inline]
 #[must_use]
 fn has_interpolation(s: &str) -> bool {
-    s.contains("#{") || s.contains("@{") || s.contains("${") || s.contains('$')
+    let bytes = s.as_bytes();
+    if memchr::memchr(b'$', bytes).is_some() {
+        return true;
+    }
+    if memchr::memchr2(b'#', b'@', bytes).is_none() {
+        return false;
+    }
+    memchr::memmem::find(bytes, b"#{").is_some() || memchr::memmem::find(bytes, b"@{").is_some()
 }
 
 /// Strips `/* ... */` and `// ...` comments from `s`, preserving strings.
 #[must_use]
-fn strip_comments(s: &str) -> String {
+fn strip_comments(s: &str) -> Cow<'_, str> {
     let bytes = s.as_bytes();
+    if memchr::memchr(b'/', bytes).is_none()
+        || (memchr::memmem::find(bytes, b"/*").is_none()
+            && memchr::memmem::find(bytes, b"//").is_none())
+    {
+        return Cow::Borrowed(s);
+    }
     let len = bytes.len();
     let mut out = String::with_capacity(len);
     let mut i = 0;
@@ -255,7 +270,7 @@ fn strip_comments(s: &str) -> String {
             }
         }
     }
-    out
+    Cow::Owned(out)
 }
 
 #[cfg(test)]

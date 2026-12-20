@@ -142,6 +142,9 @@ impl LengthZeroNoUnit {
     /// text in the raw fallback). Every fix names it as its node, like Stylelint's
     /// `fix.node`, so edit info is dropped per owner instead of per warning.
     fn check_span(&self, span: Span, is_font: bool, node: Span, ctx: &mut LintContext<'_>) {
+        if !ctx.slice(span).as_bytes().contains(&b'0') {
+            return;
+        }
         let mut ignored_functions = Vec::new();
         let mut skip_font_line_height = false;
         for tok in crate::utils::value_tokens(ctx.source, span) {
@@ -182,6 +185,9 @@ impl LengthZeroNoUnit {
             }
             if let ValueTokenKind::Dimension { num_len } = tok.kind {
                 let num_str = &tok.raw[..num_len];
+                if !num_str.parse::<f64>().is_ok_and(|value| value == 0.0) {
+                    continue;
+                }
                 let unit_str = &tok.raw[num_len..];
                 if !LENGTH_UNITS
                     .iter()
@@ -189,23 +195,16 @@ impl LengthZeroNoUnit {
                 {
                     continue;
                 }
-                if num_str.parse::<f64>().is_ok_and(|value| value == 0.0) {
-                    let unit_span = Span {
-                        start: tok.span.start + num_len as u32,
-                        end: tok.span.end,
-                    };
-                    let fix = if let Some(stripped) = num_str.strip_prefix('.') {
-                        Fix::single(tok.span, stripped)
-                    } else {
-                        Fix::single(unit_span, "")
-                    };
-                    ctx.report_with_fix(
-                        Self::NAME,
-                        unit_span,
-                        REJECTED_MESSAGE,
-                        fix.with_node(node),
-                    );
-                }
+                let unit_span = Span {
+                    start: tok.span.start + num_len as u32,
+                    end: tok.span.end,
+                };
+                let fix = if let Some(stripped) = num_str.strip_prefix('.') {
+                    Fix::single(tok.span, stripped)
+                } else {
+                    Fix::single(unit_span, "")
+                };
+                ctx.report_with_fix(Self::NAME, unit_span, REJECTED_MESSAGE, fix.with_node(node));
             }
         }
     }

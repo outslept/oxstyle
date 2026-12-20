@@ -442,10 +442,44 @@ fn is_standard_at_rule(source: &str, name_end: usize, term: usize, blockless: bo
 }
 
 /// Finds the `{`, `;` or end that terminates the statement starting at `start`.
+const fn scan_statement_special() -> [bool; 256] {
+    let mut table = [false; 256];
+    table[b'/' as usize] = true;
+    table[b'"' as usize] = true;
+    table[b'\'' as usize] = true;
+    table[b'#' as usize] = true;
+    table[b'@' as usize] = true;
+    table[b'(' as usize] = true;
+    table[b')' as usize] = true;
+    table[b'{' as usize] = true;
+    table[b';' as usize] = true;
+    table
+}
+
+static SCAN_STATEMENT_SPECIAL: [bool; 256] = scan_statement_special();
+
+const fn matching_brace_special() -> [bool; 256] {
+    let mut table = [false; 256];
+    table[b'/' as usize] = true;
+    table[b'"' as usize] = true;
+    table[b'\'' as usize] = true;
+    table[b'{' as usize] = true;
+    table[b'}' as usize] = true;
+    table
+}
+
+static MATCHING_BRACE_SPECIAL: [bool; 256] = matching_brace_special();
+
 fn scan_statement(bytes: &[u8], start: usize) -> Terminator {
     let mut pos = start;
     let mut parens: u32 = 0;
     while pos < bytes.len() {
+        while pos < bytes.len() && !SCAN_STATEMENT_SPECIAL[bytes[pos] as usize] {
+            pos += 1;
+        }
+        if pos >= bytes.len() {
+            break;
+        }
         match bytes[pos] {
             b'/' if bytes.get(pos + 1) == Some(&b'*') => pos = skip_block_comment(bytes, pos + 2),
             b'/' if is_line_comment(bytes, pos) => pos = skip_line_comment(bytes, pos + 2),
@@ -474,6 +508,12 @@ fn find_matching_brace(bytes: &[u8], from: usize) -> usize {
     let mut pos = from;
     let mut depth: u32 = 1;
     while pos < bytes.len() {
+        while pos < bytes.len() && !MATCHING_BRACE_SPECIAL[bytes[pos] as usize] {
+            pos += 1;
+        }
+        if pos >= bytes.len() {
+            break;
+        }
         match bytes[pos] {
             b'/' if bytes.get(pos + 1) == Some(&b'*') => pos = skip_block_comment(bytes, pos + 2),
             b'/' if is_line_comment(bytes, pos) => pos = skip_line_comment(bytes, pos + 2),
