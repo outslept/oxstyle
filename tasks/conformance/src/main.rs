@@ -24,7 +24,11 @@
 //! cargo run --release -p oxstyle-conformance -- --clean         # remove cloned upstream repos
 //! ```
 
-#![allow(clippy::print_stdout, clippy::print_stderr)]
+#![expect(
+    clippy::print_stdout,
+    clippy::print_stderr,
+    reason = "the conformance CLI writes its report to stdout and diagnostics to stderr"
+)]
 
 mod corpus;
 mod evaluate;
@@ -144,7 +148,8 @@ fn execute_suite(
 
     let summary_text =
         render_summary_snapshot(&rule_reports, &total, &total_by_syntax, &global_failures);
-    let failures_text = render_failures_snapshot(&rule_reports, &total);
+    let failures_text =
+        (full_run || cli.check).then(|| render_failures_snapshot(&rule_reports, &total));
 
     println!("\n{summary_text}");
 
@@ -186,7 +191,9 @@ fn execute_suite(
             return ExitCode::FAILURE;
         }
         let summary_ok = verify_snapshot_file(&summary_path, &summary_text);
-        let failures_ok = verify_snapshot_file(&failures_path, &failures_text);
+        let failures_ok = failures_text
+            .as_deref()
+            .is_some_and(|text| verify_snapshot_file(&failures_path, text));
         if total.panic > 0 {
             eprintln!(
                 "error: {} case(s) panicked during conformance run",
@@ -213,7 +220,9 @@ fn execute_suite(
             eprintln!("failed to write {}: {err}", summary_path.display());
             return ExitCode::FAILURE;
         }
-        if let Err(err) = fs::write(&failures_path, &failures_text) {
+        if let Some(failures_text) = &failures_text
+            && let Err(err) = fs::write(&failures_path, failures_text)
+        {
             eprintln!("failed to write {}: {err}", failures_path.display());
             return ExitCode::FAILURE;
         }
@@ -251,16 +260,16 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
-    let available = SUITES
-        .iter()
-        .map(|suite| suite.name)
-        .collect::<Vec<_>>()
-        .join(", ");
     if let Some(unknown) = cli
         .suites
         .iter()
         .find(|name| !SUITES.iter().any(|s| s.name == name.as_str()))
     {
+        let available = SUITES
+            .iter()
+            .map(|suite| suite.name)
+            .collect::<Vec<_>>()
+            .join(", ");
         eprintln!("unknown suite `{unknown}`; available: {available}");
         return ExitCode::FAILURE;
     }
@@ -319,7 +328,9 @@ fn main() -> ExitCode {
                         .iter()
                         .any(|prefix| rule_name.starts_with(prefix))
                 } else {
-                    rule_name.starts_with(&format!("{}__", suite.key))
+                    rule_name
+                        .strip_prefix(suite.key)
+                        .is_some_and(|rest| rest.starts_with("__"))
                 }
             })
         });

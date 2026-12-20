@@ -52,7 +52,14 @@ fn panic_payload_message(payload: &(dyn Any + Send)) -> String {
 }
 
 fn message_matches(actual: &str, expected: &str, rule_name: &str) -> bool {
-    if actual == expected || actual == format!("{expected} ({rule_name})") {
+    if actual == expected {
+        return true;
+    }
+    if let Some(rest) = actual.strip_prefix(expected)
+        && let Some(rest) = rest.strip_prefix(" (")
+        && let Some(rest) = rest.strip_suffix(')')
+        && rest == rule_name
+    {
         return true;
     }
     if expected.starts_with('/')
@@ -61,12 +68,14 @@ fn message_matches(actual: &str, expected: &str, rule_name: &str) -> bool {
     {
         let pattern = &expected[1..last_slash];
         let flags = &expected[last_slash + 1..];
-        let full_pattern = if flags.contains('i') {
-            format!("(?i){pattern}")
+        let full_pattern;
+        let regex_pattern = if flags.contains('i') {
+            full_pattern = format!("(?i){pattern}");
+            full_pattern.as_str()
         } else {
-            pattern.to_string()
+            pattern
         };
-        if let Ok(re) = Regex::new(&full_pattern) {
+        if let Ok(re) = Regex::new(regex_pattern) {
             return re.is_match(actual);
         }
     }
@@ -102,13 +111,15 @@ fn parse_error_warning(
         .find(|warning| warning.rule == "CssSyntaxError")
 }
 
-fn rule_warnings(
-    warnings: Vec<oxstyle::diagnostic::StylelintWarning>,
-) -> Vec<oxstyle::diagnostic::StylelintWarning> {
-    warnings
-        .into_iter()
-        .filter(|warning| warning.rule != "CssSyntaxError")
-        .collect()
+fn take_parse_error(
+    warnings: &mut Vec<oxstyle::diagnostic::StylelintWarning>,
+) -> Option<oxstyle::diagnostic::StylelintWarning> {
+    let index = warnings
+        .iter()
+        .position(|warning| warning.rule == "CssSyntaxError")?;
+    let parse_error = warnings.remove(index);
+    warnings.retain(|warning| warning.rule != "CssSyntaxError");
+    Some(parse_error)
 }
 
 fn evaluate_accept_case(
@@ -143,11 +154,12 @@ fn evaluate_accept_case(
     }
     if group.fix {
         let fixed_linted = lint_with(&tc.code, syntax, config, true, false, path);
-        let fixed = fixed_linted.fixed.unwrap_or_else(|| tc.code.clone());
-        if fixed != tc.code {
+        if let Some(fixed) = &fixed_linted.fixed
+            && fixed != &tc.code
+        {
             return CaseOutcome::Failed(
                 FailureKind::Fix,
-                format!("accept code mutated to {:?}", sanitize_code_preview(&fixed)),
+                format!("accept code mutated to {:?}", sanitize_code_preview(fixed)),
             );
         }
         if let Some(err) = parse_error_warning(&fixed_linted.warnings) {
@@ -175,8 +187,8 @@ fn evaluate_reject_case(
         group.compute_edit_info,
         path,
     );
-    let parse_error = parse_error_warning(&linted.warnings).cloned();
-    let warnings = rule_warnings(linted.warnings);
+    let mut warnings = linted.warnings;
+    let parse_error = take_parse_error(&mut warnings);
     if warnings.is_empty()
         && let Some(parse_err) = &parse_error
     {
@@ -196,7 +208,9 @@ fn evaluate_reject_case(
             ),
         );
     }
-    let edit_infos = if group.compute_edit_info {
+    let needs_edit_infos =
+        group.compute_edit_info && tc.warnings.iter().any(|expected| expected.has_fix);
+    let edit_infos = if needs_edit_infos {
         edit_infos(&tc.code, &warnings)
     } else {
         Vec::new()
@@ -240,11 +254,11 @@ fn evaluate_reject_case(
             let actual_edit = edit_infos
                 .get(w_idx)
                 .and_then(|edit| edit.as_ref())
-                .map(|edit| (edit.range[0], edit.range[1], edit.text.clone()));
+                .map(|edit| (edit.range[0], edit.range[1], edit.text.as_str()));
             let expected_edit = expected
                 .edit_info
                 .as_ref()
-                .map(|ei| (ei.range[0], ei.range[1], ei.text.clone()));
+                .map(|ei| (ei.range[0], ei.range[1], ei.text.as_str()));
             if actual_edit != expected_edit {
                 return CaseOutcome::Failed(
                     FailureKind::EditInfo,
@@ -258,30 +272,32 @@ fn evaluate_reject_case(
 
     if group.fix {
         let fixed_linted = lint_with(&tc.code, syntax, config, true, false, path);
-        let fixed = fixed_linted.fixed.unwrap_or_else(|| tc.code.clone());
         if tc.unfixable {
-            if fixed != tc.code {
+            if let Some(fixed) = &fixed_linted.fixed
+                && fixed != &tc.code
+            {
                 return CaseOutcome::Failed(
                     FailureKind::Fix,
                     format!(
                         "unfixable case mutated to {:?}",
-                        sanitize_code_preview(&fixed)
+                        sanitize_code_preview(fixed)
                     ),
                 );
             }
         } else if let Some(expected_fixed) = &tc.fixed {
-            if &fixed != expected_fixed {
+            let fixed = fixed_linted.fixed.as_deref().unwrap_or(tc.code.as_str());
+            if fixed != expected_fixed {
                 return CaseOutcome::Failed(
                     FailureKind::Fix,
                     format!(
                         "expected fixed={:?}, got {:?}",
                         sanitize_code_preview(expected_fixed),
-                        sanitize_code_preview(&fixed)
+                        sanitize_code_preview(fixed)
                     ),
                 );
             }
             if parse_error.is_none() {
-                let after = lint_with(&fixed, syntax, config, false, false, path);
+                let after = lint_with(fixed, syntax, config, false, false, path);
                 if let Some(err) = parse_error_warning(&after.warnings) {
                     return CaseOutcome::Failed(
                         FailureKind::Fix,
@@ -384,7 +400,10 @@ pub(crate) fn run_group(group: &TestGroup, group_idx: usize, report: &mut RuleRe
 
     let active_rules = match rules_result {
         Err(payload) => {
-            let reason = format!("panic building config: {}", panic_payload_message(&payload));
+            let reason = format!(
+                "panic building config: {}",
+                panic_payload_message(&*payload)
+            );
             record_group_level_failure(group, group_idx, slot, FailureKind::Panic, &reason, report);
             return;
         }
@@ -436,7 +455,6 @@ pub(crate) fn run_group(group: &TestGroup, group_idx: usize, report: &mut RuleRe
             report.record_skip_flag(slot);
             continue;
         }
-        let coord = format!("{}[g{group_idx}.accept#{case_idx}]", group.rule_name);
         let outcome = panic::catch_unwind(AssertUnwindSafe(|| {
             evaluate_accept_case(tc, group, syntax, &active_rules)
         }));
@@ -444,10 +462,12 @@ pub(crate) fn run_group(group: &TestGroup, group_idx: usize, report: &mut RuleRe
             Ok(CaseOutcome::StrictPass) => report.record_strict_pass(slot),
             Ok(CaseOutcome::PassWithParseError) => report.record_perr_pass(slot),
             Ok(CaseOutcome::Failed(kind, detail)) => {
+                let coord = format!("{}[g{group_idx}.accept#{case_idx}]", group.rule_name);
                 report.record_failure(slot, kind, coord, &tc.code, detail);
             }
             Err(payload) => {
-                let msg = format!("panic: {}", panic_payload_message(&payload));
+                let coord = format!("{}[g{group_idx}.accept#{case_idx}]", group.rule_name);
+                let msg = format!("panic: {}", panic_payload_message(&*payload));
                 report.record_failure(slot, FailureKind::Panic, coord, &tc.code, msg);
             }
         }
@@ -458,7 +478,6 @@ pub(crate) fn run_group(group: &TestGroup, group_idx: usize, report: &mut RuleRe
             report.record_skip_flag(slot);
             continue;
         }
-        let coord = format!("{}[g{group_idx}.reject#{case_idx}]", group.rule_name);
         let outcome = panic::catch_unwind(AssertUnwindSafe(|| {
             evaluate_reject_case(tc, group, syntax, &active_rules)
         }));
@@ -466,10 +485,12 @@ pub(crate) fn run_group(group: &TestGroup, group_idx: usize, report: &mut RuleRe
             Ok(CaseOutcome::StrictPass) => report.record_strict_pass(slot),
             Ok(CaseOutcome::PassWithParseError) => report.record_perr_pass(slot),
             Ok(CaseOutcome::Failed(kind, detail)) => {
+                let coord = format!("{}[g{group_idx}.reject#{case_idx}]", group.rule_name);
                 report.record_failure(slot, kind, coord, &tc.code, detail);
             }
             Err(payload) => {
-                let msg = format!("panic: {}", panic_payload_message(&payload));
+                let coord = format!("{}[g{group_idx}.reject#{case_idx}]", group.rule_name);
+                let msg = format!("panic: {}", panic_payload_message(&*payload));
                 report.record_failure(slot, FailureKind::Panic, coord, &tc.code, msg);
             }
         }
