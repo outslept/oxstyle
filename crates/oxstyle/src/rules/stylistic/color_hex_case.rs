@@ -19,6 +19,8 @@
 //! 5. The warning span and fix cover the whole `#word`; the message names the original and
 //!    recased spelling.
 
+use cow_utils::CowUtils;
+
 use serde_json::Value;
 
 use super::common::{NodeKind, report_charset_warning, span, tree};
@@ -140,9 +142,9 @@ impl CssRule for StylisticColorHexCase {
                         }
                         let word = &source[start..j];
                         let expected = if self.upper {
-                            word.to_ascii_uppercase()
+                            word.cow_to_ascii_uppercase()
                         } else {
-                            word.to_ascii_lowercase()
+                            word.cow_to_ascii_lowercase()
                         };
                         if word != expected {
                             let sp = span(start, j);

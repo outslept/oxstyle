@@ -14,7 +14,9 @@
 //!      and `Arial, " Arial"` are flagged as duplicates.
 //! 3. **Variables and functions**: Ignores segments containing functions (such as `var(...)`),
 //!    preprocessor variables (`$sass`, `@less`), or non-standard syntax.
-use std::collections::HashSet;
+use cow_utils::CowUtils;
+
+use rustc_hash::FxHashSet;
 
 use oxc_css_parser::{Span, ast::Declaration};
 
@@ -88,8 +90,8 @@ impl FontFamilyNoDuplicateNames {
     fn check_family_group(
         &self,
         group: &[ValueToken<'_>],
-        keywords: &mut HashSet<String>,
-        family_names: &mut HashSet<String>,
+        keywords: &mut FxHashSet<String>,
+        family_names: &mut FxHashSet<String>,
         ctx: &mut LintContext<'_>,
     ) {
         if group.is_empty() {
@@ -136,7 +138,7 @@ impl FontFamilyNoDuplicateNames {
             end: start + raw_len as u32,
         };
         if !is_quoted && is_generic_font_family_keyword(&family) {
-            if !keywords.insert(family.to_ascii_lowercase()) {
+            if !keywords.insert(family.cow_to_ascii_lowercase().into_owned()) {
                 ctx.report(Self::NAME, span, rejected_message(&family));
             }
             return;
@@ -174,8 +176,8 @@ impl FontFamilyNoDuplicateNames {
         let Some(tokens) = font_family_tokens_from_declaration(ctx.source, decl) else {
             return;
         };
-        let mut keywords: HashSet<String> = HashSet::new();
-        let mut family_names: HashSet<String> = HashSet::new();
+        let mut keywords: FxHashSet<String> = FxHashSet::default();
+        let mut family_names: FxHashSet<String> = FxHashSet::default();
         for group in split_value_tokens_by_comma(&tokens) {
             self.check_family_group(group, &mut keywords, &mut family_names, ctx);
         }

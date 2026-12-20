@@ -18,6 +18,8 @@
 //!      component of the `font` shorthand.
 //!    - Preprocessor variables (`$var`, `@var`) and Less detached rulesets.
 
+use cow_utils::CowUtils;
+
 use crate::{
     context::LintContext,
     diagnostic::Fix,
@@ -146,7 +148,7 @@ impl LengthZeroNoUnit {
             match tok.kind {
                 ValueTokenKind::Function => {
                     let raw_name = tok.raw[..tok.raw.len() - 1].trim_start_matches(['$', '@']);
-                    let lower_name = raw_name.to_ascii_lowercase();
+                    let lower_name = raw_name.cow_to_ascii_lowercase();
                     ignored_functions.push(
                         ignored_functions.last().copied().unwrap_or(false)
                             || is_math_function(&lower_name)

@@ -1,5 +1,7 @@
 //! Shared helpers for the built-in `stylelint-stylistic` rules.
 
+use cow_utils::CowUtils;
+
 use oxc_css_parser::Span;
 
 use crate::{
@@ -209,9 +211,9 @@ pub fn whitespace_after_violates(
 #[must_use]
 pub fn recase_ascii(text: &str, upper: bool) -> String {
     if upper {
-        text.to_ascii_uppercase()
+        text.cow_to_ascii_uppercase().into_owned()
     } else {
-        text.to_ascii_lowercase()
+        text.cow_to_ascii_lowercase().into_owned()
     }
 }
 

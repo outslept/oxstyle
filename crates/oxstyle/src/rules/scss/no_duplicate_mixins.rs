@@ -1,6 +1,6 @@
 //! Disallows duplicate mixins (`scss/no-duplicate-mixins`).
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 use serde_json::Value;
 
@@ -53,7 +53,7 @@ impl CssRule for ScssNoDuplicateMixins {
 
     fn run_once<'a>(&self, ctx: &mut LintContext<'a>) {
         let tree = tree(ctx);
-        let mut mixins: HashMap<String, usize> = HashMap::new();
+        let mut mixins: FxHashMap<String, usize> = FxHashMap::default();
         for (id, _) in tree.nodes.iter().enumerate().skip(1) {
             let Some(rule) = tree.nodes[id].at_rule() else {
                 continue;

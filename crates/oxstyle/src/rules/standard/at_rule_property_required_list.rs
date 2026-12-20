@@ -23,6 +23,8 @@
 //! The primary option is an object that maps an at-rule name to a property
 //! name or a list of property names. Anything else disables the rule.
 
+use cow_utils::CowUtils;
+
 use memchr::memchr;
 use serde_json::Value;
 
@@ -147,7 +149,7 @@ fn parse_required_map(primary: &Value) -> Option<Vec<(String, Vec<String>)>> {
     let object = primary.as_object()?;
     let mut map: Vec<(String, Vec<String>)> = Vec::with_capacity(object.len());
     for (key, value) in object {
-        let key = key.to_lowercase();
+        let key = key.cow_to_lowercase().into_owned();
         let index = if let Some(index) = map.iter().position(|(existing, _)| *existing == key) {
             index
         } else {
@@ -169,7 +171,7 @@ fn parse_required_map(primary: &Value) -> Option<Vec<(String, Vec<String>)>> {
 }
 
 fn push_unique(props: &mut Vec<String>, raw: &str) {
-    let lowered = raw.to_lowercase();
+    let lowered = raw.cow_to_lowercase().into_owned();
     if !props.contains(&lowered) {
         props.push(lowered);
     }

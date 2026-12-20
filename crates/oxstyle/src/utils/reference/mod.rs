@@ -12,6 +12,9 @@
     reason = "reference tables mirror Stylelint data; some entries are shared by upcoming rules"
 )]
 
+#[cfg(test)]
+use cow_utils::CowUtils;
+
 /// Concatenates slices of string slices into a single static slice.
 ///
 /// Expands to a fixed-size array whose length is the sum of the inputs and
@@ -326,7 +329,7 @@ mod tests {
     #[test]
     fn no_table_contains_duplicate_entries() {
         for &(name, table) in TABLES {
-            let mut seen = std::collections::HashSet::new();
+            let mut seen = rustc_hash::FxHashSet::default();
             for entry in table {
                 assert!(seen.insert(*entry), "{name}: duplicate {entry:?}");
             }
@@ -372,7 +375,7 @@ mod tests {
         let mixed: Vec<&str> = SVG_TYPE_SELECTORS
             .iter()
             .copied()
-            .filter(|s| *s != s.to_lowercase())
+            .filter(|s| *s != s.cow_to_lowercase().as_ref())
             .collect();
         let flow_units: Vec<&str> = UNITS
             .iter()

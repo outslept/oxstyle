@@ -22,6 +22,8 @@
 //! 5. **Ignored constructs**: Boolean media features (`@media (color)`), unknown media feature
 //!    names, `<general-enclosed>` values (`#foo`, `10%`, `$sm`), and invalid media queries.
 
+use cow_utils::CowUtils;
+
 use oxc_css_parser::{Span, ast::AtRule};
 use serde_json::{Map, Value};
 
@@ -123,7 +125,7 @@ impl MediaFeatureNameValueNoUnknown {
         };
         match first.kind {
             ValueTokenKind::Ident if !first.raw.starts_with(['$', '@']) => {
-                let lower = first.raw.to_ascii_lowercase();
+                let lower = first.raw.cow_to_ascii_lowercase();
                 let keyword = unprefixed(&lower);
                 self.ignore
                     .iter()
@@ -192,7 +194,7 @@ impl MediaFeatureNameValueNoUnknown {
             return;
         };
         for_each_media_feature(ctx.source, prelude, |name, values| {
-            let lower = name.raw.to_ascii_lowercase();
+            let lower = name.raw.cow_to_ascii_lowercase();
             let normalized = unprefixed(&lower);
             if !MEDIA_FEATURE_NAMES.contains(&normalized) {
                 return;

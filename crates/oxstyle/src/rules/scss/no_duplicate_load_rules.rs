@@ -1,6 +1,8 @@
 //! Disallows duplicate load rules (`scss/no-duplicate-load-rules`).
 
-use std::collections::HashMap;
+use cow_utils::CowUtils;
+
+use rustc_hash::FxHashMap;
 
 use serde_json::Value;
 
@@ -46,13 +48,13 @@ impl CssRule for ScssNoDuplicateLoadRules {
 
     fn run_once<'a>(&self, ctx: &mut LintContext<'a>) {
         let tree = tree(ctx);
-        let mut imports: HashMap<String, HashMap<String, Vec<String>>> = HashMap::new();
+        let mut imports: FxHashMap<String, FxHashMap<String, Vec<String>>> = FxHashMap::default();
         for (id, _) in tree.nodes.iter().enumerate().skip(1) {
             let Some(rule) = tree.nodes[id].at_rule() else {
                 continue;
             };
-            let lower = rule.name.to_ascii_lowercase();
-            if !matches!(lower.as_str(), "forward" | "import" | "use") {
+            let lower = rule.name.cow_to_ascii_lowercase();
+            if !matches!(lower.as_ref(), "forward" | "import" | "use") {
                 continue;
             }
             let params = if rule.name != "forward" {
@@ -64,7 +66,7 @@ impl CssRule for ScssNoDuplicateLoadRules {
                 continue;
             };
             let media = media_conditions(rest);
-            let imported_uris = imports.entry(lower.clone()).or_default();
+            let imported_uris = imports.entry(lower.as_ref().to_owned()).or_default();
             let duplicate = if media.is_empty() {
                 imported_uris.contains_key(&uri)
             } else {

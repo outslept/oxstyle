@@ -12,6 +12,7 @@
 //! onto the preceding token, and the guards that refuse fixes which would change how
 //! `url(` parentheses parse or move a trailing comma into an inline comment.
 
+use rustc_hash::FxHashSet;
 use serde_json::Value;
 
 use super::common::{Expectation, line_break, point, report_charset_warning, span, tree};
@@ -779,7 +780,7 @@ pub(super) fn hide_false_inline_comments(text: &str, spans: &[CommentSpan]) -> S
     if !text.contains("//") {
         return text.to_owned();
     }
-    let openings: std::collections::HashSet<usize> = spans.iter().map(|span| span.start).collect();
+    let openings: FxHashSet<usize> = spans.iter().map(|span| span.start).collect();
     let bytes = text.as_bytes();
     let mut out: Option<Vec<u8>> = None;
     let mut index = 0usize;

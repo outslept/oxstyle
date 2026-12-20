@@ -4,11 +4,10 @@
 //! Plain data plus case-insensitive lookups; lookups allocate only when the input
 //! contains upper-case ASCII.
 
-use std::{
-    borrow::Cow,
-    collections::{HashMap, HashSet},
-};
+use std::borrow::Cow;
 
+use cow_utils::CowUtils;
+use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Deserializer};
 
 use crate::{
@@ -80,14 +79,14 @@ pub struct LintOptions {
 /// Rule names the disable-comment reports need, computed once per resolved config.
 #[derive(Debug, Default, Clone)]
 pub struct DisableScope {
-    enabled: HashSet<String>,
-    report_disables: HashSet<String>,
+    enabled: FxHashSet<String>,
+    report_disables: FxHashSet<String>,
 }
 
 impl DisableScope {
     /// `enabled`: every configured rule. `report_disables`: rules with `reportDisables: true`.
     #[must_use]
-    pub fn new(enabled: HashSet<String>, report_disables: HashSet<String>) -> Self {
+    pub fn new(enabled: FxHashSet<String>, report_disables: FxHashSet<String>) -> Self {
         Self {
             enabled,
             report_disables,
@@ -106,11 +105,7 @@ impl DisableScope {
 }
 
 fn lower(text: &str) -> Cow<'_, str> {
-    if text.bytes().any(|byte| byte.is_ascii_uppercase()) {
-        Cow::Owned(text.to_ascii_lowercase())
-    } else {
-        Cow::Borrowed(text)
-    }
+    text.cow_to_ascii_lowercase()
 }
 
 /// Custom at-rule under `languageOptions.syntax.atRules[name]`.
@@ -123,34 +118,34 @@ pub struct AtRuleSyntaxDescriptor {
     /// Prelude syntax definition.
     pub prelude: Option<String>,
     /// Allowed descriptors and their grammars (names lower-cased on load).
-    pub descriptors: HashMap<String, String>,
+    pub descriptors: FxHashMap<String, String>,
 }
 
 /// `languageOptions.syntax`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SyntaxOptions {
     /// Keys lower-cased, without a leading `@`.
-    pub at_rules: HashMap<String, AtRuleSyntaxDescriptor>,
+    pub at_rules: FxHashMap<String, AtRuleSyntaxDescriptor>,
     /// Lower-cased.
-    pub css_wide_keywords: HashSet<String>,
+    pub css_wide_keywords: FxHashSet<String>,
     /// Keys lower-cased.
-    pub properties: HashMap<String, String>,
+    pub properties: FxHashMap<String, String>,
     /// Kept as written.
-    pub types: HashMap<String, String>,
+    pub types: FxHashMap<String, String>,
     /// `category -> units`, both lower-cased and trimmed.
-    pub units: HashMap<String, Vec<String>>,
+    pub units: FxHashMap<String, Vec<String>>,
     /// Union of all categories, for O(1) lookup.
-    pub all_custom_units: HashSet<String>,
+    pub all_custom_units: FxHashSet<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
 struct RawSyntaxOptions {
-    at_rules: HashMap<String, AtRuleSyntaxDescriptor>,
+    at_rules: FxHashMap<String, AtRuleSyntaxDescriptor>,
     css_wide_keywords: Vec<String>,
-    properties: HashMap<String, String>,
-    types: HashMap<String, String>,
-    units: HashMap<String, OneOrMany<String>>,
+    properties: FxHashMap<String, String>,
+    types: FxHashMap<String, String>,
+    units: FxHashMap<String, OneOrMany<String>>,
 }
 
 impl<'de> Deserialize<'de> for SyntaxOptions {
@@ -164,10 +159,12 @@ impl<'de> Deserialize<'de> for SyntaxOptions {
             let descriptors = descriptor
                 .descriptors
                 .into_iter()
-                .map(|(key, grammar)| (key.to_ascii_lowercase(), grammar))
+                .map(|(key, grammar)| (key.cow_to_ascii_lowercase().into_owned(), grammar))
                 .collect();
             out.at_rules.insert(
-                name.trim_start_matches('@').to_ascii_lowercase(),
+                name.trim_start_matches('@')
+                    .cow_to_ascii_lowercase()
+                    .into_owned(),
                 AtRuleSyntaxDescriptor {
                     comment: descriptor.comment,
                     prelude: descriptor.prelude,
@@ -176,24 +173,26 @@ impl<'de> Deserialize<'de> for SyntaxOptions {
             );
         }
         for keyword in raw.css_wide_keywords {
-            out.css_wide_keywords.insert(keyword.to_ascii_lowercase());
+            out.css_wide_keywords
+                .insert(keyword.cow_to_ascii_lowercase().into_owned());
         }
         for (property, grammar) in raw.properties {
             out.properties
-                .insert(property.to_ascii_lowercase(), grammar);
+                .insert(property.cow_to_ascii_lowercase().into_owned(), grammar);
         }
         out.types = raw.types;
         for (category, units) in raw.units {
             let mut normalized = Vec::with_capacity(units.len());
             for unit in units.into_vec() {
-                let unit = unit.trim().to_ascii_lowercase();
+                let unit = unit.trim().cow_to_ascii_lowercase().into_owned();
                 if unit.is_empty() {
                     continue;
                 }
                 out.all_custom_units.insert(unit.clone());
                 normalized.push(unit);
             }
-            out.units.insert(category.to_ascii_lowercase(), normalized);
+            out.units
+                .insert(category.cow_to_ascii_lowercase().into_owned(), normalized);
         }
         Ok(out)
     }
@@ -390,8 +389,8 @@ mod tests {
     #[test]
     fn scope_lookups() {
         let scope = DisableScope::new(
-            ["a".to_owned(), "b".to_owned()].into(),
-            ["a".to_owned()].into(),
+            ["a".to_owned(), "b".to_owned()].into_iter().collect(),
+            ["a".to_owned()].into_iter().collect(),
         );
         assert!(scope.is_enabled("b") && !scope.is_enabled("c"));
         assert!(scope.reports_disables("a") && !scope.reports_disables("b"));

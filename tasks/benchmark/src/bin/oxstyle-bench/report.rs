@@ -1,5 +1,7 @@
 //! Text and JSON reports for system benchmarks.
 
+use cow_utils::CowUtils;
+
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
@@ -80,11 +82,11 @@ fn format_time(ms: f64) -> String {
 
 fn header(title: &str, width: usize) -> String {
     let line = "=".repeat(width);
-    format!("{line}\n  {}\n{line}", title.to_uppercase())
+    format!("{line}\n  {}\n{line}", title.cow_to_uppercase())
 }
 
 fn section(title: &str, width: usize) -> String {
-    format!("  {}\n  {}", title.to_uppercase(), "-".repeat(width))
+    format!("  {}\n  {}", title.cow_to_uppercase(), "-".repeat(width))
 }
 
 fn ordered_sizes(results: &BTreeMap<String, BenchmarkResult>) -> Vec<(&str, &BenchmarkResult)> {

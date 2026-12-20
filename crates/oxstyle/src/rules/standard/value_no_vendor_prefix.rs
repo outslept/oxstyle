@@ -1,3 +1,5 @@
+use cow_utils::CowUtils;
+
 use crate::{
     context::{Fix, LintContext},
     utils::{
@@ -165,7 +167,7 @@ const PREFIXED_FUNCTIONS: &[&str] = &[
 ];
 
 fn vendor_prefix_len(s: &str) -> Option<usize> {
-    let lower = s.to_ascii_lowercase();
+    let lower = s.cow_to_ascii_lowercase();
     for prefix in [
         "-webkit-", "-moz-", "-ms-", "-o-", "-xv-", "-mso-", "-atsc-", "-khtml-",
     ] {

@@ -11,6 +11,8 @@
 //!    `/deep/`, and leading or trailing combinators in a selector container
 //!    (e.g. `> a {}` or `:has(> a)`) per `isStandardSyntaxCombinator`.
 
+use cow_utils::CowUtils;
+
 use crate::{
     context::LintContext,
     utils::{
@@ -268,7 +270,7 @@ where
             continue;
         }
         if b == b'(' {
-            let is_has = source[..i].to_ascii_lowercase().ends_with(":has");
+            let is_has = source[..i].cow_to_ascii_lowercase().ends_with(":has");
             saw_token_in_selector = true;
             let open_paren = i;
             i += 1;

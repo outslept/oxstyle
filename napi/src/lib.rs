@@ -1,3 +1,5 @@
+use cow_utils::CowUtils;
+
 use napi::{
     Env, Error, Result, Status, Task,
     bindgen_prelude::{AsyncTask, Either},
@@ -14,9 +16,9 @@ use oxstyle_report::{
     ParseError as ReportParseError, Report, RuleMetadata, Severity, Terminal,
     Warning as ReportWarning, WarningFix,
 };
+use rustc_hash::FxHashMap;
 use serde_json::{Map, Value};
 use std::{
-    collections::HashMap,
     ffi::OsString,
     path::{Path, PathBuf},
 };
@@ -435,7 +437,7 @@ pub struct LinterResult {
     /// The `color` option value when it was set.
     pub color: Option<bool>,
     /// Metadata for every active rule, keyed by rule name.
-    pub rule_metadata: HashMap<String, RuleMeta>,
+    pub rule_metadata: FxHashMap<String, RuleMeta>,
 }
 
 fn napi_error(error: ProjectError) -> Error {
@@ -455,7 +457,7 @@ fn io_error(error: std::io::Error) -> Error {
 }
 
 fn parse_custom_syntax(name: &str) -> Result<Syntax> {
-    syntax_from_name(&name.trim().to_ascii_lowercase())
+    syntax_from_name(name.trim().cow_to_ascii_lowercase().as_ref())
         .ok_or_else(|| usage_error(UsageError::UnsupportedCustomSyntax(name.to_owned())))
 }
 
@@ -526,7 +528,7 @@ fn napi_result(result: ReportLintResult) -> LintResult {
     }
 }
 
-fn napi_rule_metadata(metadata: HashMap<String, RuleMetadata>) -> HashMap<String, RuleMeta> {
+fn napi_rule_metadata(metadata: FxHashMap<String, RuleMetadata>) -> FxHashMap<String, RuleMeta> {
     metadata
         .into_iter()
         .map(|(name, meta)| {
@@ -944,7 +946,7 @@ pub fn format_lint_report(
         });
     }
 
-    let rule_metadata: HashMap<String, RuleMetadata> = return_value
+    let rule_metadata: FxHashMap<String, RuleMetadata> = return_value
         .get("ruleMetadata")
         .and_then(Value::as_object)
         .map(|metadata| {

@@ -1,5 +1,7 @@
 //! Locating and reading config files.
 
+use cow_utils::CowUtils;
+
 use std::{
     borrow::Cow,
     env, fs,
@@ -279,7 +281,7 @@ fn resolve_package_target(package_dir: &Path, subpath: Option<&str>) -> Option<P
 }
 
 fn resolve_package(lookup: &str, config_dir: &Path, cwd: &Path) -> Option<PathBuf> {
-    let normalized = lookup.replace('\\', "/");
+    let normalized = lookup.cow_replace('\\', "/");
     let (package, subpath) = if let Some(rest) = normalized.strip_prefix('@') {
         let mut parts = rest.splitn(3, '/');
         let scope = parts.next()?;
@@ -1301,7 +1303,10 @@ mod tests {
     #[test]
     fn find_recognises_every_listed_config_name() {
         for name in SEARCH_PLACES {
-            let safe = name.replace(['.', '/'], "-");
+            let safe = name
+                .cow_replace('.', "-")
+                .cow_replace('/', "-")
+                .into_owned();
             let dir = TempDir::new(&format!("name-{safe}"));
             let content = if *name == PACKAGE_JSON {
                 PACKAGE_WITH_CONFIG

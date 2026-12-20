@@ -17,6 +17,8 @@
 //! 5. The warning is zero-width at the leading colon; the fix replaces the whole pseudo name
 //!    span so comments behind it stay untouched.
 
+use cow_utils::CowUtils;
+
 use serde_json::Value;
 
 use super::{
@@ -107,9 +109,9 @@ impl CssRule for StylisticSelectorPseudoElementCase {
                     continue;
                 }
                 let expected = if self.upper {
-                    pseudo.to_ascii_uppercase()
+                    pseudo.cow_to_ascii_uppercase()
                 } else {
-                    pseudo.to_ascii_lowercase()
+                    pseudo.cow_to_ascii_lowercase()
                 };
                 if pseudo == expected {
                     continue;

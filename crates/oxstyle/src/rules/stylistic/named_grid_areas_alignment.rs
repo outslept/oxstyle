@@ -4,7 +4,7 @@
 //! as a row of cells; optional `gap`, `alignQuotes` and `alignColumns` shape the
 //! spacing and table layout without rewriting anything outside the rows.
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 use serde_json::Value;
 
@@ -219,7 +219,7 @@ impl CssRule for StylisticNamedGridAreasAlignment {
                     .collect();
             }
 
-            let mut row_texts: HashMap<usize, String> = HashMap::new();
+            let mut row_texts: FxHashMap<usize, String> = FxHashMap::default();
             for (index, node) in grid_rows.iter().enumerate() {
                 let VKind::String { quote, .. } = &node.kind else {
                     continue;
@@ -232,7 +232,7 @@ impl CssRule for StylisticNamedGridAreasAlignment {
                 let lines = grid_table_lines(declaration_value, &parsed_nodes);
                 column_padding(&lines, declaration_value, &row_texts, self.gap)
             } else {
-                HashMap::new()
+                FxHashMap::default()
             };
 
             // Rebuild the value from top-level parse nodes: rows take their formatted
@@ -805,9 +805,9 @@ fn grid_table_lines(value: &str, nodes: &[VNode]) -> Vec<GridTableLine> {
 fn column_padding(
     lines: &[GridTableLine],
     declaration_value: &str,
-    row_texts: &HashMap<usize, String>,
+    row_texts: &FxHashMap<usize, String>,
     gap: usize,
-) -> HashMap<usize, String> {
+) -> FxHashMap<usize, String> {
     let line_texts: Vec<Vec<(GridColumn, String)>> = lines
         .iter()
         .map(|line| {
@@ -836,7 +836,7 @@ fn column_padding(
         GridColumn::Size,
         GridColumn::Trailing,
     ];
-    let mut widths: HashMap<GridColumn, usize> = HashMap::new();
+    let mut widths: FxHashMap<GridColumn, usize> = FxHashMap::default();
     for tokens in &line_texts {
         for column in columns {
             let text = tokens
@@ -870,7 +870,7 @@ fn column_padding(
         GridColumn::Trailing => trailing_offset,
     };
 
-    let mut writes: HashMap<usize, String> = HashMap::new();
+    let mut writes: FxHashMap<usize, String> = FxHashMap::default();
     for (at, line) in lines.iter().enumerate() {
         let tokens = &line_texts[at];
         let mut written = tokens

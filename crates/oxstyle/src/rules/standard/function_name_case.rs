@@ -17,6 +17,8 @@
 //!    inside `url(...)` arguments, and function names matching
 //!    `ignoreFunctions`.
 
+use cow_utils::CowUtils;
+
 use oxc_css_parser::ast::Declaration;
 use serde_json::{Map, Value};
 
@@ -172,8 +174,11 @@ impl FunctionNameCase {
                 CaseMode::Lower => CAMEL_CASE_FUNCTIONS
                     .iter()
                     .find(|known| known.eq_ignore_ascii_case(name))
-                    .map_or_else(|| name.to_lowercase(), |known| (*known).to_owned()),
-                CaseMode::Upper => name.to_uppercase(),
+                    .map_or_else(
+                        || name.cow_to_lowercase().into_owned(),
+                        |known| (*known).to_owned(),
+                    ),
+                CaseMode::Upper => name.cow_to_uppercase().into_owned(),
             };
 
             if name != expected {

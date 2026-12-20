@@ -5,6 +5,8 @@
 //! selector scanners return zero-based byte ranges relative to the input fragment,
 //! with exclusive ends.
 
+use cow_utils::CowUtils;
+
 use crate::utils::scan::{ValueToken, ValueTokenKind, tokenize_value};
 use crate::utils::text::{skip_comment, skip_quoted};
 use std::borrow::Cow;
@@ -524,7 +526,7 @@ pub fn get_scheme_from_url(url_str: &str) -> Option<String> {
     {
         return None;
     }
-    Some(scheme.to_ascii_lowercase())
+    Some(scheme.cow_to_ascii_lowercase().into_owned())
 }
 
 /// Splits a numeric word token into `(number_literal, unit_suffix)` after stripping
@@ -551,8 +553,9 @@ fn strip_ie_hacks(word: &str) -> Cow<'_, str> {
         .any(|b| matches!(b, b'\\' | b'#' | b'@' | b'{' | b'}'))
     {
         blur_interpolation(word, "")
-            .replace("\\0", "")
-            .replace("\\9", "")
+            .cow_replace("\\0", "")
+            .cow_replace("\\9", "")
+            .into_owned()
             .into()
     } else {
         word.into()

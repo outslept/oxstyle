@@ -1,5 +1,7 @@
 //! Requires single spaces around Sass operators (`scss/operator-no-unspaced`).
 
+use cow_utils::CowUtils;
+
 use serde_json::Value;
 
 use super::common::{NodeKind, Tree, tree};
@@ -256,10 +258,10 @@ fn add_span_masking_urls(
 }
 
 fn is_data_uri(value: &str) -> bool {
-    let lower = value.to_ascii_lowercase();
+    let lower = value.cow_to_ascii_lowercase();
     if let Some(pos) = lower.find("url(") {
         let rest = value[pos + 4..].trim_start_matches([' ', '\t', '\n', '\r', '"', '\'']);
-        if rest.to_ascii_lowercase().starts_with("data:") {
+        if rest.cow_to_ascii_lowercase().starts_with("data:") {
             return true;
         }
     }

@@ -3,7 +3,8 @@
 //! Config loading produces these; rule set construction consumes them. The type lives here so
 //! that `rules` does not depend on `config`.
 
-use std::{collections::HashMap, sync::Arc};
+use rustc_hash::FxHashMap;
+use std::sync::Arc;
 
 use indexmap::IndexMap;
 use serde_json::{Map, Value};
@@ -29,7 +30,7 @@ pub(crate) fn parse_severity(value: &str) -> Option<Severity> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RuleCustomMessage {
     Single(Arc<str>),
-    Keyed(HashMap<String, Arc<str>>),
+    Keyed(FxHashMap<String, Arc<str>>),
 }
 
 impl RuleCustomMessage {
@@ -38,7 +39,7 @@ impl RuleCustomMessage {
             Value::String(text) => Ok(Self::Single(Arc::from(text.as_str()))),
             Value::Object(map) if map.is_empty() => Err("must not be an empty object"),
             Value::Object(map) => {
-                let mut keyed = HashMap::with_capacity(map.len());
+                let mut keyed = FxHashMap::with_capacity_and_hasher(map.len(), Default::default());
                 for (key, value) in map {
                     let text = value.as_str().ok_or("object values must be strings")?;
                     keyed.insert(key.clone(), Arc::from(text));

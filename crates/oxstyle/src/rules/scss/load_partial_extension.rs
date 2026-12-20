@@ -1,5 +1,7 @@
 //! Controls the extension of loaded partials (`scss/load-partial-extension`).
 
+use cow_utils::CowUtils;
+
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -90,7 +92,9 @@ impl CssRule for ScssLoadPartialExtension {
                             .split(',')
                             .next()
                             .unwrap_or("")
-                            .replace(['(', ')'], ""),
+                            .cow_replace('(', "")
+                            .cow_replace(')', "")
+                            .into_owned(),
                     ],
                 )
             } else if rule.name == "include" {
@@ -160,7 +164,7 @@ fn build_remove_extension_fix(
 ) -> Option<crate::diagnostic::Fix> {
     let _ = (params_pos, is_load_css);
     let fixed_item = remove_trailing_scss(path_item, dot_ext)?;
-    let new_params = rule.params.replacen(path_item, &fixed_item, 1);
+    let new_params = rule.params.cow_replacen(path_item, &fixed_item, 1);
     if new_params == rule.params {
         return None;
     }
@@ -184,6 +188,6 @@ fn remove_trailing_scss(item: &str, dot_ext: &str) -> Option<String> {
 }
 
 fn ends_with_media_type(path: &str) -> bool {
-    let lower = path.to_ascii_lowercase();
+    let lower = path.cow_to_ascii_lowercase();
     MEDIA_TYPES.iter().any(|kind| lower.ends_with(kind))
 }

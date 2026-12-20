@@ -13,6 +13,8 @@
 //! 3. **Non-standard syntax exclusions (`isStandardSyntaxValue`)**: If a
 //!    declaration value contains preprocessor variables (`$var`, `@var`) or
 //!    interpolations (`#{...}`, `@{...}`), the declaration is ignored.
+use cow_utils::CowUtils;
+
 use crate::{
     context::LintContext,
     utils::{
@@ -22,7 +24,7 @@ use crate::{
     },
 };
 use oxc_css_parser::{Span, ast::Stylesheet};
-use std::collections::HashSet;
+use rustc_hash::FxHashSet;
 
 /// Formats the diagnostic message for an unknown animation name.
 #[inline]
@@ -114,7 +116,7 @@ impl NoUnknownAnimations {
         let stylesheet = ctx.stylesheet;
         let source = ctx.source;
         let at_rules = collect_stylesheet_at_rules(stylesheet.statements);
-        let mut declared = HashSet::new();
+        let mut declared = FxHashSet::default();
         for at_rule in &at_rules {
             if is_keyframes_at_rule_name(at_rule.name.name)
                 && let Some(sp) = at_rule_prelude_span(source, at_rule)
@@ -177,9 +179,9 @@ impl NoUnknownAnimations {
                             candidates.clear();
                             break;
                         }
-                        let lower = token.raw.to_ascii_lowercase();
-                        if ANIMATION_NAME_KEYWORDS.contains(&lower.as_str())
-                            || ANIMATION_SHORTHAND_KEYWORDS.contains(&lower.as_str())
+                        let lower = token.raw.cow_to_ascii_lowercase();
+                        if ANIMATION_NAME_KEYWORDS.contains(&lower.as_ref())
+                            || ANIMATION_SHORTHAND_KEYWORDS.contains(&lower.as_ref())
                         {
                             continue;
                         }

@@ -19,6 +19,8 @@
 //!    Preprocessor variable declarations (`$var`, `@var`) and non-standard
 //!    declarations are ignored.
 
+use cow_utils::CowUtils;
+
 use crate::{
     context::LintContext,
     diagnostic::Fix,
@@ -184,7 +186,7 @@ impl PropertyNoDeprecated {
             return;
         }
 
-        let normalized = prop.to_ascii_lowercase();
+        let normalized = prop.cow_to_ascii_lowercase();
         let Some(&(_, mapped)) = DEPRECATED_PROPS
             .iter()
             .find(|(name, _)| *name == normalized)

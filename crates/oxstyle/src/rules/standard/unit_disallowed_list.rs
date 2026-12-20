@@ -1,3 +1,5 @@
+use cow_utils::CowUtils;
+
 use crate::lint::standard::is_unicode_range_descriptor_node;
 use oxc_css_parser::{
     Span,
@@ -98,7 +100,7 @@ impl UnitDisallowedList {
     fn check_media_prelude_span<'a>(&self, sp: Span, ctx: &mut LintContext<'a>) {
         let params = ctx.slice(sp);
         for group in media_feature_groups(params) {
-            let name = params[group.name_start..group.name_end].to_ascii_lowercase();
+            let name = params[group.name_start..group.name_end].cow_to_ascii_lowercase();
             let mut dimensions = group.dimensions.into_iter().peekable();
             for (start, end) in group.values {
                 while dimensions.peek().is_some_and(|d| d.0 < start) {

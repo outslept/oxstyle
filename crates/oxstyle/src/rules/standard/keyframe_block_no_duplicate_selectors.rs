@@ -14,7 +14,9 @@
 //!    preprocessor interpolations (such as `#{$bar}`) fail [`is_standard_syntax_selector`] and are
 //!    skipped.
 
-use std::collections::HashSet;
+use cow_utils::CowUtils;
+
+use rustc_hash::FxHashSet;
 
 use oxc_css_parser::{
     Span,
@@ -168,7 +170,7 @@ impl KeyframeBlockNoDuplicateSelectors {
             return;
         };
 
-        let mut seen = HashSet::new();
+        let mut seen = FxHashSet::default();
         walk_keyframe_blocks(block, &mut |frame| {
             let header = ctx.slice_range(frame.span.start, frame.block.span.start);
             let stripped;
@@ -185,7 +187,7 @@ impl KeyframeBlockNoDuplicateSelectors {
             for selector in frame.selectors {
                 let span = selector_span(selector);
                 let raw = ctx.slice(span);
-                if !seen.insert(raw.to_lowercase()) {
+                if !seen.insert(raw.cow_to_lowercase()) {
                     ctx.report(Self::NAME, span, rejected_message(raw));
                 }
             }

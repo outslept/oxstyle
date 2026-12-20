@@ -1,3 +1,5 @@
+use cow_utils::CowUtils;
+
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs;
@@ -190,7 +192,7 @@ pub(crate) fn render_failures_snapshot(rule_reports: &[RuleReport], total: &Tall
 }
 
 fn normalize_newlines(text: &str) -> String {
-    text.replace("\r\n", "\n")
+    text.cow_replace("\r\n", "\n").into_owned()
 }
 
 pub(crate) fn verify_snapshot_file(path: &Path, expected_content: &str) -> bool {

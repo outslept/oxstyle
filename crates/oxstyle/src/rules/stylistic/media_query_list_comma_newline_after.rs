@@ -6,6 +6,8 @@
 //! boundaries, ignore comments, strings, escapes and commas inside `url()` arguments, and
 //! keep fix edits from changing how a bare address or parentheses token is read.
 
+use cow_utils::CowUtils;
+
 use oxc_css_parser::Syntax;
 use serde_json::Value;
 
@@ -697,7 +699,7 @@ fn excluded_function_argument_spans(search: &str) -> Vec<(usize, usize)> {
                 if opens_no_identifier(run) {
                     String::new()
                 } else {
-                    run.to_ascii_lowercase()
+                    run.cow_to_ascii_lowercase().into_owned()
                 }
             } else if index > 0 && bytes[index - 1] == b'%' && run_end != (index as isize - 1) {
                 "%".to_owned()
@@ -1500,7 +1502,7 @@ fn opening_is_call_params(text: &str, open: usize) -> bool {
     let run_names = !name.is_empty()
         && !opens_no_identifier(name)
         && !matches!(
-            name.to_ascii_lowercase().as_str(),
+            name.cow_to_ascii_lowercase().as_ref(),
             "and" | "not" | "only" | "or"
         );
     escape_lengthens || percent_names || run_names

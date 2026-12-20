@@ -1,3 +1,5 @@
+use cow_utils::CowUtils;
+
 use crate::{
     context::LintContext,
     utils::{
@@ -55,7 +57,7 @@ fn is_math_function(token: &ValueToken<'_>) -> bool {
     }
     let name = token.raw.strip_suffix('(').unwrap_or(token.raw);
     matches!(
-        name.to_ascii_lowercase().as_str(),
+        name.cow_to_ascii_lowercase().as_ref(),
         "calc" | "min" | "max" | "clamp"
     )
 }
@@ -65,7 +67,7 @@ fn is_unparsable_function(token: &ValueToken<'_>) -> bool {
         return false;
     }
     let name = token.raw.strip_suffix('(').unwrap_or(token.raw);
-    name.starts_with("--") || matches!(name.to_ascii_lowercase().as_str(), "attr" | "if")
+    name.starts_with("--") || matches!(name.cow_to_ascii_lowercase().as_ref(), "attr" | "if")
 }
 
 fn is_numeric_random(tokens: &[ValueToken<'_>], start: usize) -> bool {

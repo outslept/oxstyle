@@ -1,5 +1,7 @@
 //! Disallows unknown properties in SCSS (`scss/property-no-unknown`).
 
+use cow_utils::CowUtils;
+
 use regex::Regex;
 use serde_json::Value;
 
@@ -139,7 +141,7 @@ impl CssRule for ScssPropertyNoUnknown {
             if crate::rules::standard::property_no_unknown::is_known_property(&prop)
                 || (self.check_prefixed
                     && matches!(
-                        prop.to_ascii_lowercase().as_str(),
+                        prop.cow_to_ascii_lowercase().as_ref(),
                         "-webkit-overflow-scrolling" | "-moz-box-flex" | "-khtml-opacity"
                     ))
             {

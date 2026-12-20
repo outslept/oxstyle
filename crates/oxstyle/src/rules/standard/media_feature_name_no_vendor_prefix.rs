@@ -12,6 +12,8 @@
 //!    Removes the `-webkit-`, `-moz-`, or `-o-` vendor prefix from each matched
 //!    media feature name while preserving the casing of the remaining identifier.
 
+use cow_utils::CowUtils;
+
 use std::sync::OnceLock;
 
 use crate::{
@@ -135,7 +137,10 @@ impl MediaFeatureNameNoVendorPrefix {
             return;
         };
         let params = ctx.slice(params_span);
-        if !params.to_ascii_lowercase().contains("device-pixel-ratio") {
+        if !params
+            .cow_to_ascii_lowercase()
+            .contains("device-pixel-ratio")
+        {
             return;
         }
         let node = ctx.slice_range(at_rule.span.start, at_rule.span.end);

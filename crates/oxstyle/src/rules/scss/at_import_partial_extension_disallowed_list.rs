@@ -1,5 +1,7 @@
 //! Disallowed extensions for imported partial names (`scss/at-import-partial-extension-disallowed-list`).
 
+use cow_utils::CowUtils;
+
 use serde_json::Value;
 
 use super::at_import_partial_extension_allowed_list::partial_extension;
@@ -62,7 +64,7 @@ impl CssRule for ScssAtImportPartialExtensionDisallowedList {
                 let Some((extension, _)) = partial_extension(path) else {
                     continue;
                 };
-                let normalized = extension.to_ascii_lowercase();
+                let normalized = extension.cow_to_ascii_lowercase();
                 let matches = self
                     .disallowed
                     .iter()

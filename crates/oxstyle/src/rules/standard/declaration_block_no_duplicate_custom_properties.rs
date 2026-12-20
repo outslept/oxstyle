@@ -11,7 +11,7 @@
 //!    SCSS (`#{...}`), Less (`@{...}`), or PostCSS/JS (`$(...)`, `${...}`)
 //!    interpolation (`isStandardSyntaxProperty`).
 
-use std::collections::HashSet;
+use rustc_hash::FxHashSet;
 
 use oxc_css_parser::Span;
 use regex::Regex;
@@ -130,7 +130,7 @@ impl DeclarationBlockNoDuplicateCustomProperties {
         block_idx: usize,
         blocks: &[BlockNode<'a>],
         source: &'a str,
-        seen: &mut HashSet<&'a str>,
+        seen: &mut FxHashSet<&'a str>,
         ctx: &mut LintContext<'a>,
     ) {
         let block = &blocks[block_idx];
@@ -276,7 +276,7 @@ impl CssRule for DeclarationBlockNoDuplicateCustomProperties {
             }
         }
 
-        let mut seen: HashSet<&'a str> = HashSet::new();
+        let mut seen: FxHashSet<&'a str> = FxHashSet::default();
         self.check_block(0, &blocks, source, &mut seen, ctx);
     }
 }

@@ -1,6 +1,6 @@
 //! Controls whether `//` comments are inline (`scss/double-slash-comment-inline`).
 
-use std::collections::HashSet;
+use rustc_hash::FxHashSet;
 
 use serde_json::Value;
 
@@ -65,7 +65,7 @@ impl CssRule for ScssDoubleSlashCommentInline {
     fn run_once<'a>(&self, ctx: &mut LintContext<'a>) {
         let tree = tree(ctx);
         let source = tree.source;
-        let mut seen = HashSet::new();
+        let mut seen = FxHashSet::default();
         for (id, _) in tree.nodes.iter().enumerate().skip(1) {
             let NodeKind::Comment { text, kind, .. } = tree.nodes[id].kind else {
                 continue;

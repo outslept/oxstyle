@@ -1,6 +1,6 @@
 //! Disallows `unquote()` around unquoted strings (`scss/function-unquote-no-unquoted-strings-inside`).
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -95,8 +95,8 @@ impl CssRule for ScssFunctionUnquoteNoUnquotedStringsInside {
     }
 }
 
-fn variable_kinds<'a>(tree: &super::common::Tree<'a>) -> HashMap<&'a str, &'static str> {
-    let mut vars = HashMap::new();
+fn variable_kinds<'a>(tree: &super::common::Tree<'a>) -> FxHashMap<&'a str, &'static str> {
+    let mut vars = FxHashMap::default();
     for (id, _) in tree.nodes.iter().enumerate().skip(1) {
         let Some(decl) = tree.nodes[id].decl() else {
             continue;

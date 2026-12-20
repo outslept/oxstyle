@@ -13,6 +13,8 @@
 //!    case-insensitively) are reported. Other angle units (`rad`, `turn`, `grad`), CSS variables
 //!    (`var(--hue)`), channel keywords (`h`), and preprocessor values (`$a`, `#{...}`) are ignored.
 
+use cow_utils::CowUtils;
+
 use oxc_css_parser::{Span, ast::Stylesheet};
 
 use crate::{
@@ -474,14 +476,14 @@ impl HueDegreeNotation {
                             && matches!(bytes[ident_start - 1], b'.' | b'#' | b'$' | b'@');
                         if !preceded_by_qualifier {
                             let fn_name = &source[ident_start..ident_end];
-                            let lower = fn_name.to_ascii_lowercase();
+                            let lower = fn_name.cow_to_ascii_lowercase();
                             if lower == "url"
                                 && let Some(close_paren) = find_matching_paren(source, open_paren)
                             {
                                 i = close_paren + 1;
                                 continue;
                             }
-                            if matches!(lower.as_str(), "hsl" | "hsla" | "hwb" | "lch" | "oklch")
+                            if matches!(lower.as_ref(), "hsl" | "hsla" | "hwb" | "lch" | "oklch")
                                 && let Some(close_paren) = find_matching_paren(source, open_paren)
                             {
                                 self.check_color_function(

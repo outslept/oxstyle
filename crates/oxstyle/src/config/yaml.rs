@@ -4,7 +4,9 @@
 //! module turns that AST into `serde_json::Value` using the YAML 1.2 core schema
 //! for plain scalars and JSON's value types.
 
-use std::collections::HashMap;
+use cow_utils::CowUtils;
+
+use rustc_hash::FxHashMap;
 
 use oxc_yaml_parser::{
     Allocator, Parser, Span,
@@ -30,14 +32,14 @@ pub(super) fn parse_yaml(text: &str) -> Result<Value, String> {
     };
     let mut converter = Converter {
         source: text,
-        anchors: HashMap::new(),
+        anchors: FxHashMap::default(),
     };
     converter.document(document)
 }
 
 struct Converter<'s> {
     source: &'s str,
-    anchors: HashMap<String, Value>,
+    anchors: FxHashMap<String, Value>,
 }
 
 impl Converter<'_> {
@@ -175,7 +177,7 @@ impl Converter<'_> {
         } else {
             inner.to_owned()
         };
-        text.replace("''", "'")
+        text.cow_replace("''", "'").into_owned()
     }
 
     fn double_quoted(&self, span: Span) -> Result<String, String> {
@@ -346,7 +348,7 @@ fn parse_number(text: &str, tag: Option<&str>) -> Option<Value> {
     if tag.is_some() && !forced_int && !forced_float {
         return None;
     }
-    let cleaned = text.replace('_', "");
+    let cleaned = text.cow_replace('_', "");
     if !forced_float && let Some(value) = parse_integer(&cleaned) {
         return Some(value);
     }

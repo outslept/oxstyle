@@ -15,7 +15,7 @@
 //!    `@import` is unconditional or at least one of its normalized conditions
 //!    matches an earlier condition for the same URI.
 
-use std::collections::{HashMap, HashSet};
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::{
     context::LintContext,
@@ -87,7 +87,7 @@ crate::impl_rule_runner!(NoDuplicateAtImportRules, run_once);
 
 impl NoDuplicateAtImportRules {
     fn check_stylesheet<'a>(&self, stylesheet: &'a Stylesheet<'a>, ctx: &mut LintContext<'a>) {
-        let mut seen: HashMap<&'a str, HashSet<String>> = HashMap::new();
+        let mut seen: FxHashMap<&'a str, FxHashSet<String>> = FxHashMap::default();
 
         for stmt in stylesheet.statements {
             let Statement::AtRule(at_rule) = stmt else {

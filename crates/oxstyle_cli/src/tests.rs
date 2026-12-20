@@ -132,10 +132,7 @@ fn cache_flags_parse_and_print_config_errors_match_stylelint() {
 fn only_the_formatters_of_stylelint_are_accepted() {
     for name in ["compact", "json", "string", "tap", "unix", "verbose"] {
         let cli = Cli::try_parse_from(["oxstyle", "--formatter", name]).unwrap();
-        assert_eq!(
-            format!("{:?}", checked_formatter(&cli).unwrap()).to_lowercase(),
-            name
-        );
+        assert!(format!("{:?}", checked_formatter(&cli).unwrap()).eq_ignore_ascii_case(name));
     }
     for name in ["github", "text", "JSON", "nope"] {
         assert!(

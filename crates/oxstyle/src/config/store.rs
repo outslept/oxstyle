@@ -1,9 +1,11 @@
 use std::{
-    collections::{BTreeSet, HashMap, HashSet},
+    collections::BTreeSet,
     fmt,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, OnceLock, PoisonError},
 };
+
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::{load, model::Config, overrides::OverrideSelector};
 use crate::{
@@ -20,7 +22,7 @@ pub struct ConfigStore {
     cli: LintPatch,
     selector: OverrideSelector,
     base: OnceLock<Arc<ResolvedConfig>>,
-    variants: Mutex<HashMap<u64, Slot>>,
+    variants: Mutex<FxHashMap<u64, Slot>>,
 }
 
 /// The configuration that applies to one file (or to stdin).
@@ -92,7 +94,7 @@ impl ConfigStore {
             cli,
             selector,
             base: OnceLock::new(),
-            variants: Mutex::new(HashMap::new()),
+            variants: Mutex::new(FxHashMap::default()),
         }
     }
 
@@ -215,8 +217,8 @@ impl ConfigStore {
 /// Stylelint reads `Object.keys(config.rules)`: a rule set to `null` is still a key, so a
 /// disable comment for it is in scope even though the rule does not run.
 fn disable_scope(rules: &RuleSettings, null_rules: &BTreeSet<String>) -> DisableScope {
-    let enabled: HashSet<String> = rules.keys().chain(null_rules).cloned().collect();
-    let report_disables: HashSet<String> = rules
+    let enabled: FxHashSet<String> = rules.keys().chain(null_rules).cloned().collect();
+    let report_disables: FxHashSet<String> = rules
         .iter()
         .filter(|(_, setting)| setting.meta.report_disables)
         .map(|(name, _)| name.clone())

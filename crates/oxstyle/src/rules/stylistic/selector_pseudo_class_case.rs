@@ -17,6 +17,8 @@
 //! 5. The warning is zero-width at the leading colon; the fix replaces the whole pseudo name
 //!    span so comments and arguments around it stay untouched.
 
+use cow_utils::CowUtils;
+
 use serde_json::Value;
 
 use super::common::{report_charset_warning, span, tree};
@@ -108,9 +110,9 @@ impl CssRule for StylisticSelectorPseudoClassCase {
                     continue;
                 }
                 let expected = if self.upper {
-                    pseudo.to_ascii_uppercase()
+                    pseudo.cow_to_ascii_uppercase()
                 } else {
-                    pseudo.to_ascii_lowercase()
+                    pseudo.cow_to_ascii_lowercase()
                 };
                 if pseudo == expected {
                     continue;
@@ -131,7 +133,7 @@ impl CssRule for StylisticSelectorPseudoClassCase {
 
 /// Whether `pseudo` is a level-one/two pseudo-element spelled with one colon.
 pub(crate) fn is_legacy_pseudo_element(pseudo: &str) -> bool {
-    let lower = pseudo.to_ascii_lowercase();
+    let lower = pseudo.cow_to_ascii_lowercase();
     matches!(
         lower.strip_prefix(':'),
         Some("before" | "after" | "first-line" | "first-letter")

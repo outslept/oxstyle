@@ -1,3 +1,5 @@
+use cow_utils::CowUtils;
+
 use crate::lint::standard::standard_selector_rule;
 use crate::{
     context::LintContext,
@@ -123,16 +125,16 @@ impl SelectorNoDeprecated {
         is_element: bool,
         ctx: &mut LintContext<'_>,
     ) {
-        let lower = text.to_ascii_lowercase();
+        let lower = text.cow_to_ascii_lowercase();
         let (deprecated, remap, colons) = if is_element {
             (
-                DEPRECATED_PSEUDO_ELEMENTS.contains(&lower.as_str()),
+                DEPRECATED_PSEUDO_ELEMENTS.contains(&lower.as_ref()),
                 element_remap(&lower),
                 "::",
             )
         } else {
             (
-                DEPRECATED_PSEUDO_CLASSES.contains(&lower.as_str()),
+                DEPRECATED_PSEUDO_CLASSES.contains(&lower.as_ref()),
                 class_remap(&lower),
                 ":",
             )

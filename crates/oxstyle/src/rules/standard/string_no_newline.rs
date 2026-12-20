@@ -1,3 +1,5 @@
+use cow_utils::CowUtils;
+
 use crate::{
     context::LintContext,
     utils::{is_standard_syntax_selector, options_matches, parse_option_matchers},
@@ -227,7 +229,7 @@ impl StringNoNewline {
         }
         let trimmed = ctx.source.trim_start();
         if trimmed.starts_with('<') && !trimmed.starts_with("<%") {
-            let lower = ctx.source.to_ascii_lowercase();
+            let lower = ctx.source.cow_to_ascii_lowercase();
             let mut search_from = 0usize;
             while let Some(rel_start) = lower[search_from..].find("<style") {
                 let tag_start = search_from + rel_start;

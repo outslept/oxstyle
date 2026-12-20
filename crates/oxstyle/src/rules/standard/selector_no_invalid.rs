@@ -1,3 +1,5 @@
+use cow_utils::CowUtils;
+
 use crate::lint::standard::standard_selector_rule;
 use crate::{
     context::LintContext,
@@ -95,7 +97,7 @@ impl Pseudo<'_> {
     fn formatted(&self) -> String {
         let colons = if self.is_element { "::" } else { ":" };
         let parens = if self.has_arg { "()" } else { "" };
-        format!("{colons}{}{parens}", self.name.to_ascii_lowercase())
+        format!("{colons}{}{parens}", self.name.cow_to_ascii_lowercase())
     }
 }
 
@@ -398,7 +400,7 @@ fn raw_selector_errors(selector: &str, base: u32) -> Vec<(Span, String)> {
     }
 
     // `:nth-child(2n+)` trailing operator before `)`.
-    let lower = selector.to_ascii_lowercase();
+    let lower = selector.cow_to_ascii_lowercase();
     if let Some(open) = lower.find(":nth-child(") {
         let arg_start = open + ":nth-child(".len();
         if let Some(close_rel) = lower[arg_start..].find(')') {

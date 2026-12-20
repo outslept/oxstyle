@@ -1,3 +1,5 @@
+use cow_utils::CowUtils;
+
 use crate::lint::standard::standard_selector_rule;
 use std::borrow::Cow;
 
@@ -148,7 +150,10 @@ impl CssRule for SelectorAttributeQuotes {
             QuoteMode::Always => {
                 let value = unescape(raw);
                 let quoted_text = match &value {
-                    Cow::Owned(v) => v.replace('\\', "\\\\").replace('"', "\\\""),
+                    Cow::Owned(v) => v
+                        .cow_replace('\\', "\\\\")
+                        .cow_replace('"', "\\\"")
+                        .into_owned(),
                     Cow::Borrowed(v) => (*v).to_string(),
                 };
                 ctx.report_with_fix(

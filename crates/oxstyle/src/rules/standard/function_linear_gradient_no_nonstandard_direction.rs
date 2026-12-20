@@ -19,6 +19,8 @@
 //!    first arguments (e.g. `#fff`, `rgba(...)`), and non-standard preprocessor
 //!    values (`$var`, `@var`, `#{...}`).
 
+use cow_utils::CowUtils;
+
 use oxc_css_parser::{Span, ast::Declaration};
 
 use crate::{
@@ -127,8 +129,8 @@ impl FunctionLinearGradientNoNonstandardDirection {
                 continue;
             }
 
-            let name = token.raw.to_ascii_lowercase();
-            let legacy = match name.as_str() {
+            let name = token.raw.cow_to_ascii_lowercase();
+            let legacy = match name.as_ref() {
                 "linear-gradient(" => false,
                 "-webkit-linear-gradient("
                 | "-moz-linear-gradient("
@@ -180,7 +182,7 @@ fn is_nonstandard(arg: &str, legacy: bool) -> bool {
         return false;
     }
 
-    let arg = arg.to_ascii_lowercase();
+    let arg = arg.cow_to_ascii_lowercase();
     if arg.starts_with("var(")
         || arg
             .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
@@ -202,7 +204,7 @@ fn is_nonstandard(arg: &str, legacy: bool) -> bool {
     }
 
     let direction = if legacy {
-        arg.as_str()
+        arg.as_ref()
     } else if let Some(direction) = arg.strip_prefix("to ") {
         direction
     } else {

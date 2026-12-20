@@ -1,6 +1,6 @@
 //! Specifies the order of content within declaration blocks (`order/order`).
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 use regex::Regex;
 use serde_json::{Map, Value};
@@ -81,7 +81,7 @@ struct AtRulePattern {
 
 #[derive(Debug, Clone)]
 struct Config {
-    keywords: HashMap<String, u32>,
+    keywords: FxHashMap<String, u32>,
     rule_patterns: Vec<RulePattern>,
     at_rule_patterns: Vec<AtRulePattern>,
     unspecified: Unspecified,
@@ -117,7 +117,7 @@ crate::impl_rule_runner!(Order, run_once);
 
 fn parse_config(primary: &Value, secondary: Option<&Map<String, Value>>) -> Option<Config> {
     let items = primary.as_array()?;
-    let mut keywords = HashMap::new();
+    let mut keywords = FxHashMap::default();
     let mut rule_patterns = Vec::new();
     let mut at_rule_patterns = Vec::new();
     let mut position = 0u32;

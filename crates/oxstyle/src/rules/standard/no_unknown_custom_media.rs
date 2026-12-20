@@ -16,7 +16,7 @@ use crate::{
     utils::{ValueTokenKind, at_rule_prelude_span, collect_stylesheet_at_rules},
 };
 use oxc_css_parser::{Span, ast::Stylesheet};
-use std::collections::HashSet;
+use rustc_hash::FxHashSet;
 
 /// Formats the diagnostic message for an unknown custom media query name.
 #[inline]
@@ -103,7 +103,7 @@ impl NoUnknownCustomMedia {
         let stylesheet = ctx.stylesheet;
         let source = ctx.source;
         let at_rules = collect_stylesheet_at_rules(stylesheet.statements);
-        let mut declared = HashSet::new();
+        let mut declared = FxHashSet::default();
         for at_rule in &at_rules {
             if at_rule
                 .name

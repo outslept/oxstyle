@@ -1,5 +1,7 @@
 //! File discovery: path/glob resolution, ignore matching, directory walking.
 
+use cow_utils::CowUtils;
+
 use std::{
     collections::BTreeSet,
     fs, io,
@@ -122,7 +124,7 @@ impl FilePattern {
             .to_str()
             .ok_or_else(|| WalkError::Usage(format!("Invalid glob: {}", path.display())))?;
         let pattern = if cfg!(windows) {
-            pattern.replace('\\', "/")
+            pattern.cow_replace('\\', "/").into_owned()
         } else {
             pattern.to_owned()
         };
@@ -277,7 +279,8 @@ mod tests {
                     path.strip_prefix(&self.0)
                         .unwrap()
                         .to_string_lossy()
-                        .replace('\\', "/")
+                        .cow_replace('\\', "/")
+                        .into_owned()
                 })
                 .collect()
         }

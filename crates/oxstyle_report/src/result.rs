@@ -1,6 +1,7 @@
 //! The canonical owned result model shared by every reporting frontend.
 
-use std::{collections::HashMap, fmt, path::Path};
+use rustc_hash::FxHashMap;
+use std::{fmt, path::Path};
 
 use oxstyle::{Linted, RunFile, RunRule};
 use serde::{Serialize, Serializer};
@@ -210,7 +211,7 @@ pub struct LintResult {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Report {
     pub results: Vec<LintResult>,
-    pub rule_metadata: HashMap<String, RuleMetadata>,
+    pub rule_metadata: FxHashMap<String, RuleMetadata>,
 }
 
 impl Report {
@@ -232,7 +233,7 @@ impl Report {
     ) -> Self {
         let files = files.into_iter();
         let mut results = Vec::with_capacity(files.size_hint().0);
-        let mut rule_metadata: HashMap<String, RuleMetadata> = HashMap::new();
+        let mut rule_metadata: FxHashMap<String, RuleMetadata> = FxHashMap::default();
         for file in files {
             let (result, rules) = from_run_file(file, include_config_issues);
             for rule in rules {
@@ -261,7 +262,7 @@ impl Report {
     pub fn from_results(results: Vec<LintResult>) -> Self {
         Self {
             results,
-            rule_metadata: HashMap::new(),
+            rule_metadata: FxHashMap::default(),
         }
     }
 
@@ -365,7 +366,8 @@ fn from_run_file(file: RunFile, include_config_issues: bool) -> (LintResult, Vec
     } else {
         Vec::new()
     };
-    let custom_urls: Option<HashMap<&str, &str>> = if rules.iter().any(|rule| rule.url.is_some()) {
+    let custom_urls: Option<FxHashMap<&str, &str>> = if rules.iter().any(|rule| rule.url.is_some())
+    {
         Some(
             rules
                 .iter()

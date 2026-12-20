@@ -1,5 +1,7 @@
 //! Deterministic synthetic workspace generation for system benchmarks.
 
+use cow_utils::CowUtils;
+
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -275,8 +277,8 @@ pub fn generate_workspace(
             let extension = extensions[index % extensions.len()];
             let name = format!("tokens-{index}");
             let path = tokens_dir.join(format!("{name}{extension}"));
-            let content = REFERENCE_FILE_TEMPLATE.replace("{{name}}", &name);
-            fs::write(&path, content)
+            let content = REFERENCE_FILE_TEMPLATE.cow_replace("{{name}}", &name);
+            fs::write(&path, content.as_ref())
                 .map_err(|error| format!("failed to write {}: {error}", path.display()))?;
             files.push(path);
         }
@@ -299,7 +301,7 @@ pub fn generate_workspace(
             let extension = extensions[random.index(extensions.len())];
             let template = CSS_TEMPLATES[random.index(CSS_TEMPLATES.len())];
             let path = directory.join(format!("{name}{extension}"));
-            fs::write(&path, template.replace("{{name}}", &name))
+            fs::write(&path, template.cow_replace("{{name}}", &name).as_ref())
                 .map_err(|error| format!("failed to write {}: {error}", path.display()))?;
             files.push(path);
         }

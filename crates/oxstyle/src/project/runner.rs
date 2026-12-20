@@ -3,6 +3,8 @@
 //! Stylesheets are linted whole; embedded markup files (Vue, Svelte, Astro, HTML)
 //! are split into `<style>` sections and positions are mapped back to the file.
 
+use cow_utils::CowUtils;
+
 use super::file_kind::FileKind;
 pub use super::fix::FixMode;
 use super::fix::{FixRun, fix_with, non_overlapping_edit_info};
@@ -499,7 +501,7 @@ fn make_section<'a>(
 }
 
 fn syntax_for_lang(lang: &str) -> Option<Syntax> {
-    match lang.trim().to_ascii_lowercase().as_str() {
+    match lang.trim().cow_to_ascii_lowercase().as_ref() {
         "css" | "postcss" | "pcss" => Some(Syntax::Css),
         "scss" => Some(Syntax::Scss),
         "sass" => Some(Syntax::Sass),

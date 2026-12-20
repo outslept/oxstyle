@@ -1,3 +1,5 @@
+use cow_utils::CowUtils;
+
 use crate::context::LintContext;
 use crate::lint::semantic::{AstKind, AstNode};
 use crate::lint::standard::standard_selector_rule;
@@ -325,10 +327,10 @@ impl CssRule for SelectorTypeNoUnknown {
                 continue;
             }
 
-            let lower = name.to_lowercase();
-            if HTML_TYPE_SELECTORS.contains(&lower.as_str())
+            let lower = name.cow_to_lowercase();
+            if HTML_TYPE_SELECTORS.contains(&lower.as_ref())
                 || matches!(
-                    lower.as_str(),
+                    lower.as_ref(),
                     "fencedframe"
                         | "listbox"
                         | "model"
@@ -339,7 +341,7 @@ impl CssRule for SelectorTypeNoUnknown {
                         | "install"
                 )
                 || SVG_TYPE_SELECTORS.contains(&name)
-                || MATHML_TYPE_SELECTORS.contains(&lower.as_str())
+                || MATHML_TYPE_SELECTORS.contains(&lower.as_ref())
             {
                 continue;
             }

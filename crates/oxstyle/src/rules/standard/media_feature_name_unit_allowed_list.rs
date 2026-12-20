@@ -16,6 +16,8 @@
 //!      keyword values (e.g., `@media (grid: 0)`, `@media (video-dynamic-range: high)`).
 //!    - Invalid media queries and CSS comments.
 
+use cow_utils::CowUtils;
+
 use oxc_css_parser::{Span, ast::AtRule};
 
 use crate::{
@@ -74,11 +76,11 @@ impl MediaFeatureNameUnitAllowedList {
         for (key, value) in object {
             let mut units = Vec::new();
             match value {
-                serde_json::Value::String(s) => units.push(s.to_ascii_lowercase()),
+                serde_json::Value::String(s) => units.push(s.cow_to_ascii_lowercase().into_owned()),
                 serde_json::Value::Array(items) => {
                     for item in items {
                         if let Some(s) = item.as_str() {
-                            units.push(s.to_ascii_lowercase());
+                            units.push(s.cow_to_ascii_lowercase().into_owned());
                         }
                     }
                 }

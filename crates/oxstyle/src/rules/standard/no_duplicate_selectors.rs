@@ -15,8 +15,8 @@
 //!    (e.g., `input, textarea {} textarea {}`).
 //! 4. **Excluded Constructs**: Skips `@keyframes` blocks and non-standard
 //!    preprocessor rules (`isStandardSyntaxRule`).
+use rustc_hash::FxHashMap;
 use std::borrow::Cow;
-use std::collections::HashMap;
 use std::fmt::Write as _;
 
 use crate::{
@@ -127,7 +127,7 @@ impl CssRule for NoDuplicateSelectors {
             stylesheet.statements,
             &[],
             false,
-            &mut HashMap::new(),
+            &mut FxHashMap::default(),
             &allocator,
             self,
             ctx,
@@ -378,7 +378,7 @@ fn check_selector_list(
     list: &SelectorList<'_>,
     parents: &[String],
     has_non_standard_ancestor: bool,
-    seen: &mut HashMap<String, usize>,
+    seen: &mut FxHashMap<String, usize>,
     allocator: &Allocator,
     rule: &NoDuplicateSelectors,
     ctx: &mut LintContext<'_>,
@@ -434,7 +434,7 @@ fn check_selector_list(
     }
 
     let report_combined = |normalized: &mut Vec<String>,
-                           seen: &mut HashMap<String, usize>,
+                           seen: &mut FxHashMap<String, usize>,
                            ctx: &mut LintContext<'_>| {
         normalized.sort_unstable();
         normalized.dedup();
@@ -470,7 +470,7 @@ fn check_selector_list(
             .iter()
             .map(|selector| normalize_selector(selector, allocator))
             .collect();
-        let mut in_list: HashMap<&str, usize> = HashMap::new();
+        let mut in_list: FxHashMap<&str, usize> = FxHashMap::default();
         for (index, normalized_selector) in normalized.iter().enumerate() {
             if options_matches(&rule.ignore_selectors, normalized_selector) {
                 continue;
@@ -501,7 +501,7 @@ fn check_selector_list(
     }
 
     let expanded = build_expanded(&selectors);
-    let mut in_list = HashMap::new();
+    let mut in_list = FxHashMap::default();
     for (index, selector) in selectors.iter().enumerate() {
         let selector_span = list.selectors[index].span;
         let normalized = normalize_selector(selector, allocator);
@@ -541,7 +541,7 @@ fn check_statements(
     statements: &[Statement<'_>],
     parents: &[String],
     has_non_standard_ancestor: bool,
-    seen: &mut HashMap<String, usize>,
+    seen: &mut FxHashMap<String, usize>,
     allocator: &Allocator,
     rule: &NoDuplicateSelectors,
     ctx: &mut LintContext<'_>,
@@ -585,7 +585,7 @@ fn check_statements(
                     continue;
                 }
                 if let Some(block) = &at_rule.block {
-                    let mut scoped_seen = HashMap::new();
+                    let mut scoped_seen = FxHashMap::default();
                     check_statements(
                         block.statements,
                         parents,

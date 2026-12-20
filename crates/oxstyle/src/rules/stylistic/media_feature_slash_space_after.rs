@@ -6,6 +6,8 @@
 //! variables/calls. Warnings start at the solidus. This module also hosts the shared
 //! slash checker used by `media-feature-slash-space-before`.
 
+use cow_utils::CowUtils;
+
 use oxc_css_parser::Syntax;
 use serde_json::Value;
 
@@ -101,11 +103,11 @@ fn is_standard_media_value(value: &str) -> bool {
 
 /// Math functions whose `/` is division, not a ratio separator (vendor prefix stripped).
 fn is_math_function(name: &str) -> bool {
-    let lower = name.to_ascii_lowercase();
+    let lower = name.cow_to_ascii_lowercase();
     let stripped = if let Some(rest) = lower.strip_prefix('-') {
-        rest.find('-').map_or(lower.as_str(), |p| &lower[p + 2..])
+        rest.find('-').map_or(lower.as_ref(), |p| &lower[p + 2..])
     } else {
-        lower.as_str()
+        lower.as_ref()
     };
     matches!(
         stripped,
@@ -283,7 +285,7 @@ fn reads_slash_as_operator(syntax: Syntax, left: Option<&VpNode>, right: Option<
         };
         match &node.kind {
             VpKind::Function(func) => {
-                !matches!(func.name.to_ascii_lowercase().as_str(), "env" | "var")
+                !matches!(func.name.cow_to_ascii_lowercase().as_ref(), "env" | "var")
             }
             VpKind::Word { value } => {
                 let stripped = value.strip_prefix(['-', '+', '*', '/']).unwrap_or(value);

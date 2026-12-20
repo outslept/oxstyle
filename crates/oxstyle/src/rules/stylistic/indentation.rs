@@ -17,6 +17,8 @@
 //! positions still address the original source. `@charset` reports the shared hint before
 //! the rule's own warnings.
 
+use cow_utils::CowUtils;
+
 use oxc_css_parser::Syntax;
 use serde_json::Value;
 
@@ -1064,7 +1066,7 @@ fn check_selector(
             let after = &text[newline + 1..];
             if after
                 .trim_start()
-                .to_ascii_lowercase()
+                .cow_to_ascii_lowercase()
                 .starts_with("!important")
             {
                 check_end = selector_start + newline;

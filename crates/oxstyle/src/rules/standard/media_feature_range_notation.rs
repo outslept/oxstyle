@@ -16,6 +16,8 @@
 //!    (`@media (pointer: fine)`), `<general-enclosed>` expressions (`@media (1px: width)`), and
 //!    invalid media queries.
 
+use cow_utils::CowUtils;
+
 use oxc_css_parser::{Span, ast::AtRule};
 
 use crate::{
@@ -120,7 +122,7 @@ impl MediaFeatureRangeNotation {
                 exact_operator,
             } => (name_tok, false, exact_operator),
         };
-        let feature_name = name_tok.raw.to_ascii_lowercase();
+        let feature_name = name_tok.raw.cow_to_ascii_lowercase();
         let unprefixed = feature_name
             .strip_prefix("min-")
             .or_else(|| feature_name.strip_prefix("max-"))
@@ -340,7 +342,7 @@ impl MediaFeatureRangeNotation {
         let params = ctx.slice(p_span);
         // Upstream prefilter, skipped when `except: ["exact-value"]` is enabled.
         if !self.except_exact_value {
-            let lower = params.to_ascii_lowercase();
+            let lower = params.cow_to_ascii_lowercase();
             let relevant = match self.mode {
                 MediaRangeMode::Prefix => params.contains(['<', '>']),
                 MediaRangeMode::Context => lower.contains("min-") || lower.contains("max-"),

@@ -13,7 +13,7 @@
 //!    multi-selector parents in `:is(...)`.
 //! 4. **At-Rule Context Isolation (`findAtRuleContext`)**: Evaluates each at-rule block in its
 //!    own specificity comparison context.
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 use oxc_css_parser::{
     Allocator, ParserBuilder,
@@ -172,7 +172,7 @@ struct Entry {
     line: usize,
 }
 
-type Seen = HashMap<String, Vec<Entry>>;
+type Seen = FxHashMap<String, Vec<Entry>>;
 
 impl CssRule for NoDescendingSpecificity {
     fn from_configuration(primary: Option<&Value>, secondary: Option<&Value>) -> Option<Self> {
@@ -192,7 +192,7 @@ impl CssRule for NoDescendingSpecificity {
         let AstKind::Stylesheet(stylesheet) = node.kind() else {
             return;
         };
-        self.check_statements(stylesheet.statements, &mut Seen::new(), None, ctx);
+        self.check_statements(stylesheet.statements, &mut Seen::default(), None, ctx);
     }
 }
 
@@ -287,7 +287,7 @@ impl NoDescendingSpecificity {
                     if let Some(block) = &rule.block {
                         self.check_statements(
                             block.statements,
-                            &mut Seen::new(),
+                            &mut Seen::default(),
                             parent_selectors,
                             ctx,
                         );

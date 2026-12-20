@@ -1,5 +1,7 @@
 //! Allowed extensions for imported partial names (`scss/at-import-partial-extension-allowed-list`).
 
+use cow_utils::CowUtils;
+
 use serde_json::Value;
 
 use super::common::tree;
@@ -61,7 +63,7 @@ impl CssRule for ScssAtImportPartialExtensionAllowedList {
                 let Some((extension, _)) = partial_extension(path) else {
                     continue;
                 };
-                if options_matches(&self.allowed, &extension.to_ascii_lowercase()) {
+                if options_matches(&self.allowed, &extension.cow_to_ascii_lowercase()) {
                     continue;
                 }
                 ctx.report(

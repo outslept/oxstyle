@@ -5,6 +5,8 @@
 //! `min-`/`max-` forms are split into base and prefixed tables so callers can
 //! normalize input once.
 
+use cow_utils::CowUtils;
+
 /// Deprecated at-rule names without the leading `@`.
 ///
 /// The names are accepted for compatibility and are included in [`AT_KEYWORDS`].
@@ -401,7 +403,7 @@ pub const VIEWPORT_DESCRIPTORS: &[&str] = &[
 /// include the leading `@`. Only the vendor-prefixed viewport spellings listed
 /// in this module are recognized; arbitrary vendor prefixes are not stripped.
 pub fn at_rule_descriptors(at_rule_name: &str) -> Option<&'static [&'static str]> {
-    match at_rule_name.to_ascii_lowercase().as_str() {
+    match at_rule_name.cow_to_ascii_lowercase().as_ref() {
         "color-profile" => Some(COLOR_PROFILE_DESCRIPTORS),
         "counter-style" => Some(COUNTER_STYLE_DESCRIPTORS),
         "font-face" => Some(FONT_FACE_DESCRIPTORS),

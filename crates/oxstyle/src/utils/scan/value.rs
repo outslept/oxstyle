@@ -1,5 +1,7 @@
 //! Value tokenizer and value-level scanners (functions, URLs, units, ratios, font families).
 
+use cow_utils::CowUtils;
+
 use super::skip::*;
 use crate::utils::{
     decl_value_span,
@@ -808,7 +810,7 @@ pub fn for_each_value_token_unit<'a>(
                         || (!ignore_functions.is_empty()
                             && crate::utils::options_matches(
                                 ignore_functions,
-                                &raw_name.to_ascii_lowercase(),
+                                &raw_name.cow_to_ascii_lowercase(),
                             ));
                     if skip {
                         skip_from = Some(depth);

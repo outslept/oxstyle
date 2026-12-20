@@ -3,6 +3,8 @@
 //! [`PatternMatcher`] treats bare patterns as regular expressions; [`OptionMatcher`]
 //! treats bare strings as literals. The JSON accessors do not coerce value types.
 
+use cow_utils::CowUtils;
+
 use oxc_css_parser::{Span, ast::Declaration};
 use regex::Regex;
 use serde_json::{Map, Value};
@@ -251,8 +253,10 @@ pub fn parse_string_set_map(
     };
     obj.iter()
         .filter_map(|(key, value)| {
-            let set: Vec<String> = strings(value).map(str::to_ascii_lowercase).collect();
-            (!set.is_empty()).then(|| (key.to_ascii_lowercase(), set))
+            let set: Vec<String> = strings(value)
+                .map(|text| text.cow_to_ascii_lowercase().into_owned())
+                .collect();
+            (!set.is_empty()).then(|| (key.cow_to_ascii_lowercase().into_owned(), set))
         })
         .collect()
 }
@@ -300,10 +304,13 @@ pub fn parse_primary_strings(value: &serde_json::Value) -> Vec<String> {
 #[must_use]
 pub fn parse_primary_strings_lower(value: &serde_json::Value) -> Vec<String> {
     match value {
-        serde_json::Value::String(s) => vec![s.to_ascii_lowercase()],
+        serde_json::Value::String(s) => vec![s.cow_to_ascii_lowercase().into_owned()],
         serde_json::Value::Array(items) => items
             .iter()
-            .filter_map(|v| v.as_str().map(str::to_ascii_lowercase))
+            .filter_map(|v| {
+                v.as_str()
+                    .map(|text| text.cow_to_ascii_lowercase().into_owned())
+            })
             .collect(),
         _ => Vec::new(),
     }
@@ -337,7 +344,7 @@ pub fn parse_unit_ignore_map(
             }
             _ => {}
         }
-        out.push((unit.to_ascii_lowercase(), matchers));
+        out.push((unit.cow_to_ascii_lowercase().into_owned(), matchers));
     }
     out
 }
@@ -364,11 +371,11 @@ pub fn parse_property_unit_entries(
     for (key, value) in object {
         let mut units = Vec::new();
         match value {
-            serde_json::Value::String(s) => units.push(s.to_ascii_lowercase()),
+            serde_json::Value::String(s) => units.push(s.cow_to_ascii_lowercase().into_owned()),
             serde_json::Value::Array(items) => {
                 for item in items {
                     let s = item.as_str()?;
-                    units.push(s.to_ascii_lowercase());
+                    units.push(s.cow_to_ascii_lowercase().into_owned());
                 }
             }
             _ => return None,

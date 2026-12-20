@@ -1,3 +1,5 @@
+use cow_utils::CowUtils;
+
 use crate::{
     context::LintContext,
     diagnostic::Fix,
@@ -188,7 +190,8 @@ fn parse_nodes(value: &str) -> Vec<Node<'_>> {
 fn can_condense<'a>(values: &[&'a str]) -> Vec<&'a str> {
     let get = |i: usize| values.get(i).copied().unwrap_or("");
     let (top, right, bottom, left) = (get(0), get(1), get(2), get(3));
-    let [t, r, b, l] = [top, right, bottom, left].map(str::to_ascii_lowercase);
+    let [t, r, b, l] =
+        [top, right, bottom, left].map(|value| value.cow_to_ascii_lowercase().into_owned());
     let one = t == r && ((t == b && (b == l || l.is_empty())) || (b.is_empty() && l.is_empty()));
     let two = (t == b && r == l) || (t == b && l.is_empty() && t != r);
     let condensed = if one {
@@ -305,7 +308,7 @@ impl ShorthandPropertyNoRedundantValues {
         {
             return;
         }
-        let lower = prop.to_ascii_lowercase();
+        let lower = prop.cow_to_ascii_lowercase();
         let normalized = unprefixed(&lower);
         if !SUPPORTED_SHORTHANDS.contains(&normalized) {
             return;

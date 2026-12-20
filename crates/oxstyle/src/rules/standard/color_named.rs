@@ -13,6 +13,8 @@
 //! 4. **Ignored**: comments, strings, preprocessor variables and interpolations, parenthesized
 //!    lists/maps, and functions skipped by `ignore: ["inside-function"]` or `ignoreFunctions`.
 
+use cow_utils::CowUtils;
+
 use memchr::memchr2;
 use oxc_css_parser::Span;
 use serde_json::Value;
@@ -358,9 +360,9 @@ fn parse_color_string(input: &str) -> Option<Rgba> {
     if !s.ends_with(')') {
         return None;
     }
-    let func_name = s[..open_paren].to_ascii_lowercase();
+    let func_name = s[..open_paren].cow_to_ascii_lowercase();
     let args = s[open_paren + 1..s.len() - 1].trim();
-    match func_name.as_str() {
+    match func_name.as_ref() {
         "rgb" | "rgba" => parse_rgb_function(args),
         "hsl" | "hsla" => parse_hsl_function(args),
         "hwb" => parse_hwb_function(args),
@@ -514,7 +516,7 @@ fn parse_alpha_value(alpha_opt: Option<&str>) -> Option<f64> {
 /// Parses a CSS angle token (`deg`, `grad`, `rad`, `turn`, or unitless degrees) into `[0.0, 360.0)`.
 #[must_use]
 fn parse_angle_degrees(s: &str) -> Option<f64> {
-    let s = s.trim().to_ascii_lowercase();
+    let s = s.trim().cow_to_ascii_lowercase();
     let (num_str, factor) = if let Some(v) = s.strip_suffix("deg") {
         (v, 1.0)
     } else if let Some(v) = s.strip_suffix("grad") {
@@ -524,7 +526,7 @@ fn parse_angle_degrees(s: &str) -> Option<f64> {
     } else if let Some(v) = s.strip_suffix("turn") {
         (v, 360.0)
     } else {
-        (s.as_str(), 1.0)
+        (s.as_ref(), 1.0)
     };
     if !is_css_number(num_str) {
         return None;

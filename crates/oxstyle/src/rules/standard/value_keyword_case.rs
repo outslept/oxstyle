@@ -1,3 +1,5 @@
+use cow_utils::CowUtils;
+
 use std::borrow::Cow;
 
 use crate::{
@@ -218,7 +220,7 @@ impl ValueKeywordCase {
         if value.contains('#') || !is_standard_syntax_value(value) {
             return;
         }
-        let property = prop.to_ascii_lowercase();
+        let property = prop.cow_to_ascii_lowercase();
         let mut depth = 0usize;
         let mut skipped_at = None;
         let mut fixed_in_decl = false;
@@ -266,9 +268,12 @@ impl ValueKeywordCase {
                         CaseMode::Lower if self.camel_case_svg_keywords => CAMEL_CASE_KEYWORDS
                             .iter()
                             .find(|keyword| keyword.eq_ignore_ascii_case(word))
-                            .map_or_else(|| word.to_lowercase(), |keyword| (*keyword).to_owned()),
-                        CaseMode::Lower => word.to_lowercase(),
-                        CaseMode::Upper => word.to_uppercase(),
+                            .map_or_else(
+                                || word.cow_to_lowercase().into_owned(),
+                                |keyword| (*keyword).to_owned(),
+                            ),
+                        CaseMode::Lower => word.cow_to_lowercase().into_owned(),
+                        CaseMode::Upper => word.cow_to_uppercase().into_owned(),
                     };
                     if word != expected {
                         let (line, _) = ctx.line_index.line_col(ctx.source, span.start);

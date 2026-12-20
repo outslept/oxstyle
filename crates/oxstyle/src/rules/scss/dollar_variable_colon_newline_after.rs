@@ -1,5 +1,7 @@
 //! Requires a newline after the colon in Sass variables (`scss/dollar-variable-colon-newline-after`).
 
+use cow_utils::CowUtils;
+
 use serde_json::Value;
 
 use super::common::{newline, tree};
@@ -102,7 +104,10 @@ impl CssRule for ScssDollarVariableColonNewlineAfter {
                         })
                         .unwrap_or_default()
                 } else {
-                    tree.nodes[id].before.replacen(newline, "", 1)
+                    tree.nodes[id]
+                        .before
+                        .cow_replacen(newline, "", 1)
+                        .into_owned()
                 };
                 let new_between = format!("{}:{newline}{prefix}", &decl.between[..colon_rel]);
                 let span = oxc_css_parser::Span {

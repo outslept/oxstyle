@@ -19,7 +19,7 @@
 //! - The JavaScript location comparator is inconsistent for an `undefined`
 //!   column; this port orders totally. The two differ only on inputs Stylelint
 //!   never produces.
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::path::Path;
 
 use crate::Formatter;
@@ -42,7 +42,7 @@ pub(crate) struct Context<'a> {
     pub(crate) process_cwd: &'a Path,
     pub(crate) color: ColorChoice,
     pub(crate) terminal: Terminal,
-    pub(crate) rule_metadata: &'a HashMap<String, RuleMetadata>,
+    pub(crate) rule_metadata: &'a FxHashMap<String, RuleMetadata>,
 }
 
 /// Whether colour is enabled for a terminal, honouring an explicit CLI choice.
@@ -58,7 +58,7 @@ impl<'a> Context<'a> {
         cwd: &'a Path,
         process_cwd: &'a Path,
         terminal: Terminal,
-        rule_metadata: &'a HashMap<String, RuleMetadata>,
+        rule_metadata: &'a FxHashMap<String, RuleMetadata>,
     ) -> Self {
         Self {
             cwd,
@@ -141,7 +141,7 @@ mod tests {
 
     fn context<'a>(
         terminal: Terminal,
-        rule_metadata: &'a HashMap<String, RuleMetadata>,
+        rule_metadata: &'a FxHashMap<String, RuleMetadata>,
     ) -> Context<'a> {
         Context {
             cwd: Path::new("."),
@@ -424,7 +424,7 @@ mod tests {
 
     #[test]
     fn string_report_shares_one_summary_and_pads_the_message_column() {
-        let metadata = HashMap::new();
+        let metadata = FxHashMap::default();
         let ctx = context(terminal(), &metadata);
         let report = string_report(
             &[
@@ -467,7 +467,7 @@ mod tests {
 
     #[test]
     fn string_report_pads_shorter_messages_to_the_widest_text() {
-        let metadata = HashMap::new();
+        let metadata = FxHashMap::default();
         let ctx = context(terminal(), &metadata);
         let report = string_report(
             &[entry(
@@ -495,7 +495,7 @@ mod tests {
 
     #[test]
     fn string_report_prints_invalid_options_and_deprecations() {
-        let metadata = HashMap::new();
+        let metadata = FxHashMap::default();
         let ctx = context(terminal(), &metadata);
         let mut entry = entry("a.css", Vec::new());
         entry.errored = false;
@@ -514,7 +514,7 @@ mod tests {
 
     #[test]
     fn string_report_counts_only_strict_fixable_rules() {
-        let mut metadata = HashMap::new();
+        let mut metadata = FxHashMap::default();
         metadata.insert(
             "no-foo".to_owned(),
             RuleMetadata::new("no-foo", Fixable::Yes),
@@ -558,7 +558,7 @@ mod tests {
 
     #[test]
     fn string_report_omits_the_fixable_line_without_rule_metadata() {
-        let metadata = HashMap::new();
+        let metadata = FxHashMap::default();
         let ctx = context(terminal(), &metadata);
         let report = string_report(
             &[entry(
@@ -581,7 +581,7 @@ mod tests {
 
     #[test]
     fn string_report_removes_the_rule_name_from_the_message() {
-        let metadata = HashMap::new();
+        let metadata = FxHashMap::default();
         let ctx = context(terminal(), &metadata);
         let report = string_report(
             &[entry(
@@ -608,7 +608,7 @@ mod tests {
 
     #[test]
     fn string_report_uses_ascii_symbols_without_unicode() {
-        let metadata = HashMap::new();
+        let metadata = FxHashMap::default();
         let mut plain = terminal();
         plain.unicode = false;
         let ctx = context(plain, &metadata);
@@ -633,7 +633,7 @@ mod tests {
 
     #[test]
     fn string_report_keeps_non_ascii_text_unwrapped_when_it_fits() {
-        let metadata = HashMap::new();
+        let metadata = FxHashMap::default();
         let ctx = context(terminal(), &metadata);
         let report = string_report(
             &[entry(
@@ -656,7 +656,7 @@ mod tests {
 
     #[test]
     fn verbose_report_groups_by_severity_then_by_rule() {
-        let metadata = HashMap::new();
+        let metadata = FxHashMap::default();
         let ctx = context(terminal(), &metadata);
         let report = verbose_report(
             &[
@@ -687,7 +687,7 @@ mod tests {
 
     #[test]
     fn verbose_report_marks_ignored_sources() {
-        let metadata = HashMap::new();
+        let metadata = FxHashMap::default();
         let ctx = context(terminal(), &metadata);
         let mut ignored = entry("b.css", Vec::new());
         ignored.errored = false;
@@ -700,7 +700,7 @@ mod tests {
 
     #[test]
     fn verbose_report_skips_zero_fixed_counts() {
-        let metadata = HashMap::new();
+        let metadata = FxHashMap::default();
         let ctx = context(terminal(), &metadata);
         let report = verbose_report(
             &[LintResult {
@@ -728,7 +728,7 @@ mod tests {
 
     #[test]
     fn verbose_report_annotates_truthy_fixable_rules() {
-        let mut metadata = HashMap::new();
+        let mut metadata = FxHashMap::default();
         metadata.insert(
             "no-foo".to_owned(),
             RuleMetadata {
@@ -759,7 +759,7 @@ mod tests {
 
     #[test]
     fn verbose_report_sums_fixed_counts_across_sources() {
-        let metadata = HashMap::new();
+        let metadata = FxHashMap::default();
         let ctx = context(terminal(), &metadata);
         let report = verbose_report(
             &[
@@ -923,7 +923,7 @@ mod tests {
             text: 50,
             rule: 5,
         };
-        let metadata = HashMap::new();
+        let metadata = FxHashMap::default();
         let ctx = context(terminal(), &metadata);
         assert_eq!(message_width(&widths, &ctx), 50, "a non-TTY never wraps");
 
@@ -986,7 +986,7 @@ mod tests {
 
     #[test]
     fn log_from_falls_back_to_the_process_directory_for_an_empty_cwd() {
-        let metadata = HashMap::new();
+        let metadata = FxHashMap::default();
         let mut ctx = context(terminal(), &metadata);
         ctx.cwd = Path::new("");
         ctx.process_cwd = Path::new("/work");
@@ -1034,7 +1034,7 @@ mod tests {
 
     #[test]
     fn the_formatters_match_the_output_of_stylelint_for_every_case() {
-        use std::collections::{BTreeMap, HashMap};
+        use std::collections::BTreeMap;
 
         use serde_json::Value;
 
@@ -1044,7 +1044,7 @@ mod tests {
 
         struct Prepared {
             entries: Vec<LintResult>,
-            metadata: HashMap<String, RuleMetadata>,
+            metadata: FxHashMap<String, RuleMetadata>,
         }
 
         fn optional_number(value: &Value, key: &str) -> Option<usize> {
@@ -1071,7 +1071,7 @@ mod tests {
         fn prepare(case: &Value) -> Prepared {
             let mut prepared = Prepared {
                 entries: Vec::new(),
-                metadata: HashMap::new(),
+                metadata: FxHashMap::default(),
             };
             for result in case["results"].as_array().expect("results") {
                 let warnings = result["warnings"]
@@ -1182,7 +1182,7 @@ mod tests {
         let outputs = recorded["outputs"].as_array().expect("outputs");
         assert_eq!(outputs.len(), cases.len() * variants.len() * 6);
 
-        let prepared: HashMap<&str, Prepared> = cases
+        let prepared: FxHashMap<&str, Prepared> = cases
             .iter()
             .map(|case| (case["name"].as_str().expect("case name"), prepare(case)))
             .collect();
@@ -1194,7 +1194,7 @@ mod tests {
             let name = output["formatter"].as_str().expect("formatter");
             let variant = &output["variant"];
             let platform = variant["platform"].as_str().expect("platform");
-            let env: HashMap<&str, &str> = variant["env"]
+            let env: FxHashMap<&str, &str> = variant["env"]
                 .as_object()
                 .expect("env")
                 .iter()
@@ -1289,7 +1289,7 @@ mod tests {
     }
     #[test]
     fn non_error_warning_severities_panic_differs_from_stylelint_they_throw() {
-        let metadata = HashMap::new();
+        let metadata = FxHashMap::default();
         let ctx = context(terminal(), &metadata);
         for severity in [
             Severity::Info,
@@ -1343,7 +1343,7 @@ mod tests {
             text: 100,
             rule: 5,
         };
-        let metadata = HashMap::new();
+        let metadata = FxHashMap::default();
         let mut ctx = context(terminal(), &metadata);
         ctx.terminal.stdout_is_tty = true;
         ctx.terminal.columns = 0;
@@ -1524,7 +1524,7 @@ mod tests {
                 vec![warning(Some(1), Some(1), "r", severity, "Unexpected foo")],
             )
         };
-        let metadata = HashMap::new();
+        let metadata = FxHashMap::default();
         let ctx = context(terminal(), &metadata);
         let panic_text = |result: std::thread::Result<String>| {
             let payload = result.expect_err("expected a panic");
@@ -1633,7 +1633,7 @@ mod tests {
 
     #[test]
     fn string_report_deduplicates_invalid_options_and_deprecations() {
-        let metadata = HashMap::new();
+        let metadata = FxHashMap::default();
         let ctx = context(terminal(), &metadata);
         let mut first = entry("a.css", Vec::new());
         first.errored = false;
@@ -1671,7 +1671,7 @@ mod tests {
 
     #[test]
     fn verbose_report_colours_an_ignored_file_with_warnings_yellow() {
-        let metadata = HashMap::new();
+        let metadata = FxHashMap::default();
         let mut ctx = context(terminal(), &metadata);
         ctx.color = ColorChoice::Always;
         let mut ignored = entry(

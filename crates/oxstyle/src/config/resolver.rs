@@ -6,13 +6,13 @@
 //! resolution through [`ConfigStore`].
 
 use std::{
-    collections::HashMap,
     error::Error,
     fmt,
     path::{Path, PathBuf},
 };
 
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
+use rustc_hash::FxHashMap;
 use serde_json::Value;
 
 use super::{ConfigError, ConfigStore, load, model::Config};
@@ -209,7 +209,7 @@ struct ConfigLookup {
     explicit: Option<PathBuf>,
     fallback: Option<PathBuf>,
     /// Directory -> config path. Filled for a whole chain of directories at once.
-    cache: HashMap<PathBuf, Option<PathBuf>>,
+    cache: FxHashMap<PathBuf, Option<PathBuf>>,
 }
 
 impl ConfigLookup {
@@ -223,7 +223,7 @@ impl ConfigLookup {
         Self {
             explicit,
             fallback,
-            cache: HashMap::new(),
+            cache: FxHashMap::default(),
         }
     }
 
@@ -260,7 +260,7 @@ pub struct ConfigPool {
     cwd: PathBuf,
     config_basedir: Option<PathBuf>,
     configs: Vec<LoadedConfig>,
-    index_of: HashMap<PathBuf, usize>,
+    index_of: FxHashMap<PathBuf, usize>,
 }
 
 impl ConfigPool {
@@ -280,7 +280,7 @@ impl ConfigPool {
             cwd: cwd.to_path_buf(),
             config_basedir: config_basedir.map(Path::to_path_buf),
             configs: Vec::new(),
-            index_of: HashMap::new(),
+            index_of: FxHashMap::default(),
         }
     }
 

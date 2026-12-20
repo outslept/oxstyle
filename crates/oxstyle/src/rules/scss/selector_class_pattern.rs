@@ -1,5 +1,7 @@
 //! Specifies a pattern for class selectors (`scss/selector-class-pattern`).
 
+use cow_utils::CowUtils;
+
 use serde_json::Value;
 
 use super::common::{NodeKind, Tree, tree};
@@ -198,7 +200,7 @@ fn resolve_selectors(tree: &Tree<'_>, id: usize, selector: &str) -> Vec<String> 
             if part.contains('&') {
                 for parent_part in parent_selector.split(',') {
                     let replacement = parent_part.trim();
-                    next.push(part.replace('&', replacement));
+                    next.push(part.cow_replace('&', replacement).into_owned());
                 }
             } else {
                 next.push(part.clone());

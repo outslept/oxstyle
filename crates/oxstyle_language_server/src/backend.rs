@@ -1,14 +1,17 @@
 //! Tower language-server backend implementing the oxstyle LSP surface.
 
+use cow_utils::CowUtils;
+
 use std::{
     borrow::Cow,
-    collections::{BTreeSet, HashMap, HashSet},
+    collections::BTreeSet,
     path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
 };
 
 use oxstyle::{diagnostic::LineIndex, runner::FixMode};
+use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tower_lsp_server::{
@@ -72,14 +75,14 @@ struct ServerState {
     folders: Vec<PathBuf>,
     global_settings: Arc<Settings>,
     supports_configuration: bool,
-    settings_cache: HashMap<Uri, Arc<Settings>>,
-    documents: HashMap<Uri, Document>,
-    workspaces: HashMap<Uri, CachedWorkspace>,
-    published: HashSet<Uri>,
-    warned_empty_config: HashSet<PathBuf>,
-    warned_invalid_settings: HashSet<Uri>,
+    settings_cache: FxHashMap<Uri, Arc<Settings>>,
+    documents: FxHashMap<Uri, Document>,
+    workspaces: FxHashMap<Uri, CachedWorkspace>,
+    published: FxHashSet<Uri>,
+    warned_empty_config: FxHashSet<PathBuf>,
+    warned_invalid_settings: FxHashSet<Uri>,
     format_dynamic: bool,
-    format_registrations: HashMap<Uri, String>,
+    format_registrations: FxHashMap<Uri, String>,
     format_counter: u64,
     client_info: Option<ClientInfo>,
     show_document_support: bool,
@@ -102,14 +105,14 @@ impl Backend {
                 folders: Vec::new(),
                 global_settings: Arc::new(Settings::default()),
                 supports_configuration: false,
-                settings_cache: HashMap::new(),
-                documents: HashMap::new(),
-                workspaces: HashMap::new(),
-                published: HashSet::new(),
-                warned_empty_config: HashSet::new(),
-                warned_invalid_settings: HashSet::new(),
+                settings_cache: FxHashMap::default(),
+                documents: FxHashMap::default(),
+                workspaces: FxHashMap::default(),
+                published: FxHashSet::default(),
+                warned_empty_config: FxHashSet::default(),
+                warned_invalid_settings: FxHashSet::default(),
                 format_dynamic: false,
-                format_registrations: HashMap::new(),
+                format_registrations: FxHashMap::default(),
                 format_counter: 0,
                 client_info: None,
                 show_document_support: false,
@@ -217,7 +220,7 @@ impl Backend {
         state.format_registrations.insert(uri.clone(), id.clone());
         let scheme = uri.scheme().to_owned();
         let path = uri_to_file_path(uri)
-            .map(|path| path.to_string_lossy().replace('\\', "/"))
+            .map(|path| path.to_string_lossy().cow_replace('\\', "/").into_owned())
             .unwrap_or_else(|| uri.path().to_owned());
         let pattern: String = path
             .chars()
@@ -323,7 +326,7 @@ impl Backend {
                     message,
                     Some(vec![tower_lsp_server::gen_lsp_types::MessageActionItem {
                         title: "Open Settings".to_owned(),
-                        properties: HashMap::new(),
+                        properties: Default::default(),
                     }]),
                 )
                 .await
@@ -1230,7 +1233,7 @@ impl LanguageServer for Backend {
         if !settings.validates(&doc.language_id) {
             return Ok(Some(Vec::new()));
         }
-        let only: Option<HashSet<&str>> = params
+        let only: Option<FxHashSet<&str>> = params
             .context
             .only
             .as_ref()
@@ -1293,9 +1296,9 @@ impl LanguageServer for Backend {
             let location = settings.disable_rule_location();
             let eol = line_ending();
             let source_index = LineIndex::new(source);
-            let mut seen_line: HashSet<(&str, u32)> = HashSet::new();
-            let mut seen_file: HashSet<&str> = HashSet::new();
-            let mut seen_docs: HashSet<&str> = HashSet::new();
+            let mut seen_line: FxHashSet<(&str, u32)> = FxHashSet::default();
+            let mut seen_file: FxHashSet<&str> = FxHashSet::default();
+            let mut seen_docs: FxHashSet<&str> = FxHashSet::default();
             for diagnostic in &params.context.diagnostics {
                 if diagnostic.source.as_deref() != Some("oxstyle") {
                     continue;

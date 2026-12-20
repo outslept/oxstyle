@@ -1,4 +1,6 @@
-use std::collections::{HashMap, HashSet};
+use cow_utils::CowUtils;
+
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use oxc_css_parser::{
     Span, Syntax,
@@ -60,8 +62,8 @@ crate::define_oxstyle_rule! {
     pub struct DeclarationPropertyValueNoUnknown {
         /// Property matchers paired with value matchers to ignore.
         ignore_properties: Vec<(OptionMatcher, Vec<OptionMatcher>)>,
-        properties_syntax: HashMap<String, String>,
-        types_syntax: HashMap<String, String>,
+        properties_syntax: FxHashMap<String, String>,
+        types_syntax: FxHashMap<String, String>,
         pub(crate) rule_name: &'static str,
         pub(crate) unexpected_prefix: bool,
     }
@@ -84,7 +86,7 @@ impl DeclarationPropertyValueNoUnknown {
             .and_then(|s| s.get("ignoreProperties"))
             .and_then(parse_property_matcher_entries)
             .unwrap_or_default();
-        let parse_syntax_map = |key: &str| -> HashMap<String, String> {
+        let parse_syntax_map = |key: &str| -> FxHashMap<String, String> {
             secondary
                 .and_then(|s| s.get(key))
                 .and_then(Value::as_object)
@@ -111,7 +113,8 @@ impl DeclarationPropertyValueNoUnknown {
     fn rejected(&self, prop: &str, value: &str, var_fns: &[&str], syntax: Option<&str>) -> String {
         let text = rejected_message(prop, value, var_fns, syntax);
         if self.unexpected_prefix {
-            text.replacen("Unknown value", "Unexpected unknown value", 1)
+            text.cow_replacen("Unknown value", "Unexpected unknown value", 1)
+                .into_owned()
         } else {
             text
         }
@@ -252,7 +255,7 @@ fn is_global_keyword(value: &str) -> bool {
 fn is_length(
     token: &ValueToken<'_>,
     percentage: bool,
-    custom_units: Option<&HashSet<String>>,
+    custom_units: Option<&FxHashSet<String>>,
 ) -> bool {
     match token.kind {
         ValueTokenKind::Number => {
@@ -264,7 +267,7 @@ fn is_length(
             token.raw[..num_len].parse::<f64>().is_ok()
                 && (in_set_ignore_case(UNITS, unit)
                     || custom_units
-                        .is_some_and(|units| units.contains(&*unit.to_ascii_lowercase())))
+                        .is_some_and(|units| units.contains(&*unit.cow_to_ascii_lowercase())))
         }
         _ => false,
     }
@@ -297,7 +300,7 @@ fn known_length_property(
     prop: &str,
     value: &str,
     tokens: &[ValueToken<'_>],
-    custom_units: Option<&HashSet<String>>,
+    custom_units: Option<&FxHashSet<String>>,
 ) -> Option<bool> {
     let (max_values, auto) = match prop {
         "width"
@@ -551,7 +554,7 @@ fn known_value(
     prop: &str,
     value: &str,
     tokens: &[ValueToken<'_>],
-    custom_units: Option<&HashSet<String>>,
+    custom_units: Option<&FxHashSet<String>>,
 ) -> Option<bool> {
     if let Some(valid) = known_length_property(prop, value, tokens, custom_units) {
         return Some(valid);
@@ -902,8 +905,8 @@ fn parse_registered_syntax(syntax: &str) -> Option<Vec<SyntaxTerm>> {
 
 fn custom_function_argument(
     raw: &str,
-    secondary_types: &HashMap<String, String>,
-    language_types: &HashMap<String, String>,
+    secondary_types: &FxHashMap<String, String>,
+    language_types: &FxHashMap<String, String>,
 ) -> Option<String> {
     for key in secondary_types.keys().chain(language_types.keys()) {
         if !key.ends_with("()") {
@@ -951,8 +954,8 @@ fn split_grammar_alternatives(grammar: &str) -> Vec<&str> {
 fn matches_custom_grammar(
     grammar: &str,
     raw: &str,
-    secondary_types: &HashMap<String, String>,
-    language_types: &HashMap<String, String>,
+    secondary_types: &FxHashMap<String, String>,
+    language_types: &FxHashMap<String, String>,
     depth: usize,
 ) -> bool {
     if depth > 16 {
@@ -1080,7 +1083,7 @@ fn matches_syntax_term_kind(
     kind: &SyntaxTermKind,
     raw: &str,
     tokens: &[ValueToken<'_>],
-    custom_units: Option<&HashSet<String>>,
+    custom_units: Option<&FxHashSet<String>>,
 ) -> bool {
     match kind {
         SyntaxTermKind::Keyword(kw) => tokens.len() == 1 && tokens[0].raw == kw,
@@ -1143,7 +1146,7 @@ fn matches_syntax_term_kind(
 fn matches_registered_syntax(
     reg: &RegisteredProperty,
     value: &str,
-    custom_units: Option<&HashSet<String>>,
+    custom_units: Option<&FxHashSet<String>>,
 ) -> bool {
     let trimmed = value.trim();
     if trimmed.is_empty() {
@@ -1177,16 +1180,16 @@ fn matches_registered_syntax(
 
 /// Extracted `@property` registrations and custom property values for a stylesheet.
 struct StylesheetCustomProperties {
-    typed: HashMap<String, RegisteredProperty>,
-    substitutable: HashMap<String, Vec<String>>,
-    represented_syntaxes: HashMap<String, String>,
+    typed: FxHashMap<String, RegisteredProperty>,
+    substitutable: FxHashMap<String, Vec<String>>,
+    represented_syntaxes: FxHashMap<String, String>,
 }
 
 /// Scans `source` for `@property` registrations and `--*` custom property declarations.
 fn collect_stylesheet_custom_properties(source: &str) -> StylesheetCustomProperties {
-    let mut typed: HashMap<String, RegisteredProperty> = HashMap::new();
-    let mut initial_values: HashMap<String, String> = HashMap::new();
-    let mut declared_values: HashMap<String, Vec<String>> = HashMap::new();
+    let mut typed: FxHashMap<String, RegisteredProperty> = FxHashMap::default();
+    let mut initial_values: FxHashMap<String, String> = FxHashMap::default();
+    let mut declared_values: FxHashMap<String, Vec<String>> = FxHashMap::default();
     let bytes = source.as_bytes();
     let len = bytes.len();
     let mut i = 0usize;
@@ -1290,9 +1293,9 @@ fn collect_stylesheet_custom_properties(source: &str) -> StylesheetCustomPropert
         }
     }
     // Merge initial_values before declared_values in source order, then filter & reverse.
-    let mut all_names: HashSet<String> = declared_values.keys().cloned().collect();
+    let mut all_names: FxHashSet<String> = declared_values.keys().cloned().collect();
     all_names.extend(initial_values.keys().cloned());
-    let mut substitutable: HashMap<String, Vec<String>> = HashMap::new();
+    let mut substitutable: FxHashMap<String, Vec<String>> = FxHashMap::default();
     for name in all_names {
         let mut vals = Vec::new();
         if let Some(init) = initial_values.get(&name) {
@@ -1313,7 +1316,7 @@ fn collect_stylesheet_custom_properties(source: &str) -> StylesheetCustomPropert
             substitutable.insert(name, vals);
         }
     }
-    let mut represented_syntaxes: HashMap<String, String> = HashMap::new();
+    let mut represented_syntaxes: FxHashMap<String, String> = FxHashMap::default();
     for (name, reg) in &typed {
         if substitutable.get(name).is_some_and(|v| !v.is_empty()) {
             continue;
@@ -1337,7 +1340,7 @@ fn process_statement(
     in_property_rule: bool,
     property_syntax: &mut Option<(String, Vec<SyntaxTerm>)>,
     property_initial: &mut Option<String>,
-    declared_values: &mut HashMap<String, Vec<String>>,
+    declared_values: &mut FxHashMap<String, Vec<String>>,
 ) {
     let stmt = stmt.trim();
     let Some(colon_pos) = stmt.find(':') else {
@@ -1426,8 +1429,8 @@ fn find_var_calls(value: &str) -> Vec<(usize, usize, String)> {
 /// returning `None` if cyclic or unresolvable.
 fn resolve_custom_property_values(
     name: &str,
-    substitutable: &HashMap<String, Vec<String>>,
-    visited: &mut HashSet<String>,
+    substitutable: &FxHashMap<String, Vec<String>>,
+    visited: &mut FxHashSet<String>,
 ) -> Option<Vec<String>> {
     if !visited.insert(name.to_string()) {
         return None;
@@ -1455,7 +1458,7 @@ fn get_substituted_value(
     substitutions: &[VarCall],
     start: usize,
     end: usize,
-    represented_syntaxes: Option<&HashMap<String, String>>,
+    represented_syntaxes: Option<&FxHashMap<String, String>>,
 ) -> String {
     let mut out = String::new();
     let mut cursor = start;
@@ -1525,7 +1528,7 @@ fn find_string_mismatch(
     prop_lower: &str,
     value: &str,
     reg_prop: Option<&RegisteredProperty>,
-    custom_units: Option<&HashSet<String>>,
+    custom_units: Option<&FxHashSet<String>>,
 ) -> Option<(usize, usize)> {
     if let Some(reg) = reg_prop {
         if matches_registered_syntax(reg, value, custom_units) {
@@ -1550,7 +1553,7 @@ fn find_string_mismatch(
                     .raw
                     .strip_suffix('(')
                     .unwrap_or(tokens[i].raw)
-                    .to_ascii_lowercase();
+                    .cow_to_ascii_lowercase();
                 let mut depth = 1usize;
                 let mut j = i + 1;
                 while j < tokens.len() && depth > 0 {
@@ -1575,7 +1578,7 @@ fn find_string_mismatch(
                     return Some((fn_start, fn_end));
                 }
                 if color
-                    && matches!(fn_name.as_str(), "rgb" | "rgba")
+                    && matches!(fn_name.as_ref(), "rgb" | "rgba")
                     && inner
                         .iter()
                         .any(|t| matches!(t.kind, ValueTokenKind::Dimension { .. }))
@@ -1613,7 +1616,7 @@ fn check_var_substitutions<'a>(
     prop_lower: &str,
     value: &'a str,
     custom_props: &StylesheetCustomProperties,
-    custom_units: Option<&HashSet<String>>,
+    custom_units: Option<&FxHashSet<String>>,
 ) -> Option<((usize, usize), Vec<&'a str>, String)> {
     let raw_calls = find_var_calls(value);
     if raw_calls.is_empty() {
@@ -1626,7 +1629,7 @@ fn check_var_substitutions<'a>(
         if !name.starts_with("--") || name.len() <= 2 {
             return None;
         }
-        let mut visited = HashSet::new();
+        let mut visited = FxHashSet::default();
         let candidates =
             resolve_custom_property_values(&name, &custom_props.substitutable, &mut visited)?;
         call_candidates.push((start, end, name, candidates));
@@ -1940,8 +1943,8 @@ impl DeclarationPropertyValueNoUnknown {
         let custom_units_ref = custom_units.as_ref();
         let lower_owned;
         let lower = if prop.bytes().any(|byte| byte.is_ascii_uppercase()) {
-            lower_owned = prop.to_ascii_lowercase();
-            lower_owned.as_str()
+            lower_owned = prop.cow_to_ascii_lowercase();
+            lower_owned.as_ref()
         } else {
             prop
         };

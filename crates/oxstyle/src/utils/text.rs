@@ -2,6 +2,8 @@
 //! extraction, and normalization. Offsets are zero-based UTF-8 byte offsets;
 //! range ends are exclusive.
 
+use cow_utils::CowUtils;
+
 use std::borrow::Cow;
 
 use memchr::memchr;
@@ -590,7 +592,10 @@ pub fn is_single_line_string(input: &str) -> bool {
 #[inline]
 #[must_use]
 pub fn normalize_pseudo_name(value: &str) -> String {
-    value.trim_start_matches(':').to_ascii_lowercase()
+    value
+        .trim_start_matches(':')
+        .cow_to_ascii_lowercase()
+        .into_owned()
 }
 
 /// Collapses contiguous runs of CSS whitespace in a selector combinator into a single ASCII space.

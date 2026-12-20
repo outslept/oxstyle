@@ -1,3 +1,5 @@
+use cow_utils::CowUtils;
+
 use crate::{
     context::LintContext,
     diagnostic::Fix,
@@ -139,14 +141,14 @@ impl UnitLayoutMappings {
             if options_matches(&self.ignore_units, unit) {
                 continue;
             }
-            let lower = unit.to_ascii_lowercase();
+            let lower = unit.cow_to_ascii_lowercase();
             let unit_span = Span {
                 start: span.start + num_len as u32,
                 end: span.end,
             };
             match self.mode {
                 LayoutMode::Physical => {
-                    if FLOW_RELATIVE_UNITS.contains(&lower.as_str()) {
+                    if FLOW_RELATIVE_UNITS.contains(&lower.as_ref()) {
                         ctx.report(
                             Self::NAME,
                             unit_span,

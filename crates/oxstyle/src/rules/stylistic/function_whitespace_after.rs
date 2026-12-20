@@ -8,6 +8,8 @@
 //! name no call, and under `"never"` preserves operator signs that belong to arithmetic
 //! instead of a following number (with Sass/Less keeping every spaced sign).
 
+use cow_utils::CowUtils;
+
 use serde_json::Value;
 
 use super::common::{point, report_charset_warning, span, tree};
@@ -143,7 +145,7 @@ fn read_name(text: &str, run_start: Option<usize>, run_end: isize, index: usize)
     if opens_no_identifier(run) {
         String::new()
     } else {
-        run.to_lowercase()
+        run.cow_to_lowercase().into_owned()
     }
 }
 

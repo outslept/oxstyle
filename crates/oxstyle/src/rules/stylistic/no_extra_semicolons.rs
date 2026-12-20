@@ -1,6 +1,6 @@
 //! `@stylistic/no-extra-semicolons` - disallow extra semicolons.
 
-use std::collections::HashSet;
+use rustc_hash::FxHashSet;
 
 use serde_json::Value;
 
@@ -36,7 +36,7 @@ impl CssRule for StylisticNoExtraSemicolons {
         let tree = tree(ctx);
         let source = tree.source;
         let is_less = ctx.syntax == oxc_css_parser::Syntax::Less;
-        let mut legit: HashSet<usize> = HashSet::new();
+        let mut legit: FxHashSet<usize> = FxHashSet::default();
         for id in 1..tree.nodes.len() {
             let node = &tree.nodes[id];
             if node.is_declaration()
@@ -441,7 +441,7 @@ fn scan_semis(
     source: &str,
     start: usize,
     end: usize,
-    legit: &HashSet<usize>,
+    legit: &FxHashSet<usize>,
     out: &mut impl FnMut(usize),
 ) {
     let bytes = source.as_bytes();

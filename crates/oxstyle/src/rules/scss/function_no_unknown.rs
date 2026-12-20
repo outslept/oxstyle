@@ -1,5 +1,7 @@
 //! Disallows unknown functions while allowing Sass functions (`scss/function-no-unknown`).
 
+use cow_utils::CowUtils;
+
 use regex::Regex;
 use serde_json::Value;
 
@@ -112,8 +114,8 @@ fn is_known(name: &str) -> bool {
     if ALL_FUNCTIONS.binary_search(&name).is_ok() {
         return true;
     }
-    let lower = name.to_ascii_lowercase();
-    ALL_FUNCTIONS.binary_search(&lower.as_str()).is_ok()
+    let lower = name.cow_to_ascii_lowercase();
+    ALL_FUNCTIONS.binary_search(&lower.as_ref()).is_ok()
 }
 
 fn local_functions(tree: &super::common::Tree<'_>) -> Vec<Regex> {

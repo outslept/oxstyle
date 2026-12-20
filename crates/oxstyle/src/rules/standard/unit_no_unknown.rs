@@ -1,3 +1,5 @@
+use cow_utils::CowUtils;
+
 use crate::lint::standard::is_unicode_range_descriptor_node;
 use crate::{
     context::LintContext,
@@ -125,7 +127,7 @@ fn starts_number(bytes: &[u8], i: usize, end: usize) -> bool {
 
 fn is_resolution_media_feature(name: &str) -> bool {
     matches!(
-        name.to_ascii_lowercase().as_str(),
+        name.cow_to_ascii_lowercase().as_ref(),
         "resolution" | "min-resolution" | "max-resolution"
     )
 }
@@ -288,12 +290,12 @@ impl UnitNoUnknown {
                     if options_matches(&self.ignore_units, unit_raw) {
                         continue;
                     }
-                    let unit_lower = unit_raw.to_ascii_lowercase();
+                    let unit_lower = unit_raw.cow_to_ascii_lowercase();
                     let allow_x = base_allow_x || stack.iter().any(|f| f.allow_x);
                     if unit_lower == "x" && allow_x {
                         continue;
                     }
-                    if KNOWN_UNITS.contains(&unit_lower.as_str())
+                    if KNOWN_UNITS.contains(&unit_lower.as_ref())
                         || (unit_lower != "x" && ctx.language().is_custom_unit(&unit_lower))
                     {
                         continue;
@@ -318,7 +320,7 @@ impl UnitNoUnknown {
                 }
                 if i < end && bytes[i] == b'(' {
                     let name = &src[start..i];
-                    let name_lower = name.to_ascii_lowercase();
+                    let name_lower = name.cow_to_ascii_lowercase();
                     i += 1;
                     let ignored =
                         name_lower == "url" || options_matches(&self.ignore_functions, name);
@@ -353,9 +355,9 @@ impl UnitNoUnknown {
             let allow_x = is_resolution_media_feature(name);
             for (_, end, unit_start) in group.dimensions {
                 let unit = &params[unit_start..end];
-                let lower = unit.to_ascii_lowercase();
+                let lower = unit.cow_to_ascii_lowercase();
                 if options_matches(&self.ignore_units, unit)
-                    || KNOWN_UNITS.contains(&lower.as_str())
+                    || KNOWN_UNITS.contains(&lower.as_ref())
                     || (lower != "x" && ctx.language().is_custom_unit(&lower))
                     || (lower == "x" && allow_x)
                 {

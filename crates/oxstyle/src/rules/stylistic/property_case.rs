@@ -13,6 +13,8 @@
 //! 4. Fixes recase ASCII letters only; non-ASCII code points stay unchanged, matching
 //!    the upstream fix expectations.
 
+use cow_utils::CowUtils;
+
 use serde_json::Value;
 
 use super::common::{NodeKind, report_charset_warning, tree};
@@ -127,9 +129,9 @@ impl CssRule for StylisticPropertyCase {
                 continue;
             }
             let expected = if self.upper {
-                prop.to_ascii_uppercase()
+                prop.cow_to_ascii_uppercase()
             } else {
-                prop.to_ascii_lowercase()
+                prop.cow_to_ascii_lowercase()
             };
             if prop == expected {
                 continue;

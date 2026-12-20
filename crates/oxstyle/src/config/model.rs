@@ -1,5 +1,7 @@
 //! Configuration data. No parsing or merging logic lives here.
 
+use cow_utils::CowUtils;
+
 use std::{
     collections::BTreeSet,
     error::Error,
@@ -478,7 +480,8 @@ pub(super) fn absolutize_glob(pattern: &str, base_dir: &Path) -> String {
     };
     let mut text = normalize_lexical(&joined)
         .to_string_lossy()
-        .replace('\\', "/");
+        .cow_replace('\\', "/")
+        .into_owned();
     if negated {
         text.insert(0, '!');
     }

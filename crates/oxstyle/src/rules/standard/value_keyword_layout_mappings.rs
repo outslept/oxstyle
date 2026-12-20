@@ -1,3 +1,5 @@
+use cow_utils::CowUtils;
+
 use crate::{
     context::LintContext,
     diagnostic::Fix,
@@ -180,7 +182,7 @@ impl ValueKeywordLayoutMappings {
         if options_matches(&self.ignore_properties, prop) {
             return;
         }
-        let prop_lower = prop.to_ascii_lowercase();
+        let prop_lower = prop.cow_to_ascii_lowercase();
         let Some(flow_list) = flow_relative_value_keywords_for_property(&prop_lower) else {
             return;
         };
@@ -207,9 +209,9 @@ impl ValueKeywordLayoutMappings {
             if !is_standard_syntax_value(keyword) {
                 continue;
             }
-            let lower = keyword.to_ascii_lowercase();
+            let lower = keyword.cow_to_ascii_lowercase();
             let is_disallowed = if self.physical {
-                flow_list.contains(&lower.as_str())
+                flow_list.contains(&lower.as_ref())
             } else {
                 physical_to_flow_relative_value_keyword(&prop_lower, &lower).is_some()
             };

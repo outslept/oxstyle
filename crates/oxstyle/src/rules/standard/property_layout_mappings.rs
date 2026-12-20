@@ -20,6 +20,8 @@
 //!    autofixes for both single properties and multi-value shorthands (unless a
 //!    shorthand contains `var()`).
 
+use cow_utils::CowUtils;
+
 use crate::{
     context::LintContext,
     diagnostic::Fix,
@@ -192,9 +194,9 @@ impl PropertyLayoutMappings {
             if options_matches(&self.ignore, raw) {
                 continue;
             }
-            let lower = raw.to_ascii_lowercase();
+            let lower = raw.cow_to_ascii_lowercase();
             if self.physical {
-                if FLOW_RELATIVE_PROPERTIES.contains(&lower.as_str()) {
+                if FLOW_RELATIVE_PROPERTIES.contains(&lower.as_ref()) {
                     self.report_rejected(ctx, tok.span, raw);
                 }
             } else if physical_to_flow_relative_property(&lower).is_some() {
@@ -307,9 +309,9 @@ impl PropertyLayoutMappings {
         if !ctx.is_standard_declaration(decl) || options_matches(&self.ignore, prop) {
             return;
         }
-        let lower = prop.to_ascii_lowercase();
+        let lower = prop.cow_to_ascii_lowercase();
         if matches!(
-            lower.as_str(),
+            lower.as_ref(),
             "transition" | "transition-property" | "will-change"
         ) {
             self.check_references(decl, ctx);
@@ -321,7 +323,7 @@ impl PropertyLayoutMappings {
 
         let name_span = decl.name.span();
         if self.physical {
-            if !FLOW_RELATIVE_PROPERTIES.contains(&lower.as_str()) || is_in_page_at_rule(ctx, node)
+            if !FLOW_RELATIVE_PROPERTIES.contains(&lower.as_ref()) || is_in_page_at_rule(ctx, node)
             {
                 return;
             }
@@ -458,11 +460,11 @@ fn directional_property(
             return Some(default_logical.to_string());
         }
         let swapped = if default_logical.contains("inline") {
-            default_logical.replacen("inline", "block", 1)
+            default_logical.cow_replacen("inline", "block", 1)
         } else {
-            default_logical.replacen("block", "inline", 1)
+            default_logical.cow_replacen("block", "inline", 1)
         };
-        return Some(swapped);
+        return Some(swapped.into_owned());
     }
 
     let physical_side = [
@@ -493,7 +495,11 @@ fn directional_property(
 
     for needle in ["inline-start", "inline-end", "block-start", "block-end"] {
         if default_logical.contains(needle) {
-            return Some(default_logical.replacen(needle, logical_pos, 1));
+            return Some(
+                default_logical
+                    .cow_replacen(needle, logical_pos, 1)
+                    .into_owned(),
+            );
         }
     }
     Some(default_logical.to_string())

@@ -1,6 +1,6 @@
 //! Disallows duplicate Sass variables (`scss/no-duplicate-dollar-variables`).
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 use serde_json::{Map, Value};
 
@@ -73,7 +73,7 @@ impl CssRule for ScssNoDuplicateDollarVariables {
 
     fn run_once<'a>(&self, ctx: &mut LintContext<'a>) {
         let tree = tree(ctx);
-        let mut scopes: HashMap<(Vec<usize>, String), VarData> = HashMap::new();
+        let mut scopes: FxHashMap<(Vec<usize>, String), VarData> = FxHashMap::default();
         for (id, _) in tree.nodes.iter().enumerate().skip(1) {
             let NodeKind::Declaration { prop, value, .. } = tree.nodes[id].kind else {
                 continue;

@@ -13,6 +13,8 @@ mod rule;
 mod runner;
 mod workspace;
 
+use cow_utils::CowUtils;
+
 use std::{
     collections::BTreeMap,
     fs,
@@ -210,7 +212,7 @@ fn run_system(args: SystemArgs) -> Result<(), String> {
     );
     let mut all_results: ResultsByMode = BTreeMap::new();
     for mode in modes {
-        println!("\n{} mode...", mode.as_str().to_uppercase());
+        println!("\n{} mode...", mode.as_str().cow_to_uppercase());
         let mut mode_results = BTreeMap::new();
         for workspace in &workspaces {
             println!("  {} workspace", workspace.config.name);

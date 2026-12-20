@@ -5,6 +5,8 @@
 //! not lookup. Lookups compare exact spellings and do not trim whitespace, fold
 //! Unicode case, or decode CSS escapes; case handling is documented per item.
 
+use cow_utils::CowUtils;
+
 use super::in_set;
 
 /// HTML element names classified as deprecated or obsolete.
@@ -591,7 +593,7 @@ pub fn is_custom_element(selector: &str) -> bool {
     if !bytes.first().is_some_and(u8::is_ascii_lowercase) || !bytes.contains(&b'-') {
         return false;
     }
-    selector.to_lowercase() == selector && !in_set(HYPHEN_CONTAINING_TYPE_SELECTORS, selector)
+    selector.cow_to_lowercase() == selector && !in_set(HYPHEN_CONTAINING_TYPE_SELECTORS, selector)
 }
 
 /// Legacy pseudo-element names that also work with a single colon.

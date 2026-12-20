@@ -1,3 +1,5 @@
+use cow_utils::CowUtils;
+
 use oxc_css_parser::{Span, ast::Declaration};
 use serde_json::{Map, Value};
 
@@ -180,7 +182,7 @@ impl ValueTypeCustomPropertyRequiredList {
         Self {
             types: strings(primary)
                 .into_iter()
-                .map(|value| value.to_ascii_lowercase())
+                .map(|value| value.cow_to_ascii_lowercase().into_owned())
                 .collect(),
             ignore_functions: TypedIgnores::parse(secondary, "ignoreFunctions"),
             ignore_properties: TypedIgnores::parse(secondary, "ignoreProperties"),

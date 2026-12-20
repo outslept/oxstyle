@@ -1,5 +1,7 @@
 //! Child-process execution and statistics for system benchmarks.
 
+use cow_utils::CowUtils;
+
 use std::{
     path::{Path, PathBuf},
     process::{Command, Stdio},
@@ -179,7 +181,10 @@ fn oxstyle_binary() -> Result<PathBuf, String> {
 }
 
 fn workspace_pattern(workspace: &Path) -> String {
-    let base = workspace.to_string_lossy().replace('\\', "/");
+    let base = workspace
+        .to_string_lossy()
+        .cow_replace('\\', "/")
+        .into_owned();
     format!("{base}/src/**/*.{{css,scss,less,sass}}")
 }
 
@@ -375,7 +380,7 @@ pub fn run_benchmark(
     logger(&format!(
         "  Running {} iterations ({} mode)...",
         options.iterations,
-        options.mode.as_str().to_uppercase()
+        options.mode.as_str().cow_to_uppercase()
     ));
     let mut results = Vec::with_capacity(options.iterations);
     for index in 0..options.iterations {

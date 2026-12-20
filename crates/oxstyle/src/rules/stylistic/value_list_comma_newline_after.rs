@@ -14,6 +14,8 @@
 //! nameless parenthesized groups and Sass division operands (quoted `url()` arguments are
 //! still walked), and applies the same fix guards.
 
+use cow_utils::CowUtils;
+
 use oxc_css_parser::Syntax;
 use serde_json::Value;
 
@@ -687,15 +689,15 @@ fn edit_keeps_escaped_character(text: &str, start: usize, end: usize, written: &
 
 /// Math functions divide inside their arguments and are not separator-solidus sites.
 fn is_math_function_name(name: &str) -> bool {
-    let lower = name.to_ascii_lowercase();
+    let lower = name.cow_to_ascii_lowercase();
     let stripped = if let Some(rest) = lower.strip_prefix('-') {
         if let Some(pos) = rest.find('-') {
             &rest[pos + 1..]
         } else {
-            lower.as_str()
+            lower.as_ref()
         }
     } else {
-        lower.as_str()
+        lower.as_ref()
     };
     matches!(
         stripped,
@@ -813,7 +815,7 @@ fn scss_left_is_operand(text: &str, parse_bytes: &[u8], slash: usize, level_star
                     if name.is_empty() {
                         return true;
                     }
-                    let lower = name.to_ascii_lowercase();
+                    let lower = name.cow_to_ascii_lowercase();
                     return lower != "var" && lower != "env" && lower != "url";
                 }
             }
@@ -868,7 +870,7 @@ fn scss_right_is_operand(text: &str, parse_bytes: &[u8], slash: usize, level_end
             }
         }
         if j < level_end && parse_bytes[j] == b'(' {
-            let name = text[i..j].to_ascii_lowercase();
+            let name = text[i..j].cow_to_ascii_lowercase();
             return name != "var" && name != "env";
         }
     }
@@ -976,7 +978,7 @@ fn collect_slashes(
         if j < level_end && bytes[j] == b'(' {
             let open = j;
             let close = find_matching_close_paren(parse_text, scan, open, level_end);
-            let name_lower = word.to_ascii_lowercase();
+            let name_lower = word.cow_to_ascii_lowercase();
             let is_ignored =
                 matches_any(ignore_functions, word) || matches_any(ignore_functions, &name_lower);
             // Math functions divide inside their arguments; ignored and interpolated calls are

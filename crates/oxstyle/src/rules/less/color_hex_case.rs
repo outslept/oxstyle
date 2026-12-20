@@ -1,6 +1,8 @@
 //! Specifies lowercase or uppercase hexadecimal colors in Less variables
 //! (`less/color-hex-case`).
 
+use cow_utils::CowUtils;
+
 use serde_json::Value;
 
 use super::common::{hex_words_in_value, is_standard_syntax_at_rule, is_valid_variable, tree};
@@ -71,9 +73,9 @@ impl CssRule for LessColorHexCase {
                     continue;
                 };
                 let expected = if self.upper {
-                    hex.to_ascii_uppercase()
+                    hex.cow_to_ascii_uppercase()
                 } else {
-                    hex.to_ascii_lowercase()
+                    hex.cow_to_ascii_lowercase()
                 };
                 if hex == expected {
                     continue;

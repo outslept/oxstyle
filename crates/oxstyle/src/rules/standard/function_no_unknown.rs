@@ -13,6 +13,8 @@
 //!    (`-webkit-*`, `-moz-*`, etc.), SCSS module-namespaced functions
 //!    (`color.adjust()`, `math.div()`), and raw `url(...)` arguments.
 
+use cow_utils::CowUtils;
+
 use crate::{
     context::LintContext,
     utils::{
@@ -237,8 +239,8 @@ pub(crate) fn is_known_function(name: &str) -> bool {
     if name.bytes().all(|b| !b.is_ascii_uppercase()) {
         KNOWN_FUNCTIONS.binary_search(&name).is_ok()
     } else {
-        let lower = name.to_ascii_lowercase();
-        KNOWN_FUNCTIONS.binary_search(&lower.as_str()).is_ok()
+        let lower = name.cow_to_ascii_lowercase();
+        KNOWN_FUNCTIONS.binary_search(&lower.as_ref()).is_ok()
     }
 }
 

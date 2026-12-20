@@ -2,6 +2,8 @@
 
 #[cfg(test)]
 use std::borrow::Cow;
+
+use cow_utils::CowUtils;
 use std::env;
 
 use icu_properties::{CodePointMapData, props::GeneralCategory};
@@ -210,8 +212,8 @@ fn supports_color_depth(is_windows: bool, get: &dyn Fn(&str) -> Option<String>) 
         if term.contains("truecolor") || term.starts_with("xterm-256") {
             return true;
         }
-        let lowered = term.to_lowercase();
-        if TERM_ENVS.contains(&lowered.as_str()) || term_supports_color(&lowered) {
+        let lowered = term.cow_to_lowercase();
+        if TERM_ENVS.contains(&lowered.as_ref()) || term_supports_color(&lowered) {
             return true;
         }
     }

@@ -18,6 +18,8 @@
 //!    to non-color functions (e.g., `--foo(background)`), and values matching
 //!    `ignoreKeywords`.
 
+use cow_utils::CowUtils;
+
 use std::borrow::Cow;
 
 use serde_json::Value;
@@ -126,11 +128,7 @@ enum Keywords {
 #[inline]
 #[must_use]
 fn keywords_for(prop: &str) -> Option<Keywords> {
-    let prop_lower: Cow<'_, str> = if prop.bytes().any(|b| b.is_ascii_uppercase()) {
-        Cow::Owned(prop.to_ascii_lowercase())
-    } else {
-        Cow::Borrowed(prop)
-    };
+    let prop_lower: Cow<'_, str> = prop.cow_to_ascii_lowercase();
     let name = prop_lower.as_ref();
     Some(match name {
         "appearance" => Keywords::Replace(APPEARANCE),

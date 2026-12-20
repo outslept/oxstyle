@@ -1,8 +1,8 @@
 //! Specifies the order of properties within declaration blocks
 //! (`order/properties-order`).
 
+use rustc_hash::FxHashMap;
 use std::borrow::Cow;
-use std::collections::HashMap;
 
 use serde_json::{Map, Value};
 
@@ -87,7 +87,7 @@ struct OrderData {
 
 #[derive(Debug, Clone)]
 struct Config {
-    order_map: HashMap<String, OrderData>,
+    order_map: FxHashMap<String, OrderData>,
     groups: Vec<Group>,
     flat_order: Vec<String>,
     unspecified: Unspecified,
@@ -133,7 +133,7 @@ fn parse_empty_line_before(value: Option<&Value>) -> Option<Option<EmptyLineBefo
 fn parse_config(primary: &Value, secondary: Option<&Map<String, Value>>) -> Option<Config> {
     let items = primary.as_array()?;
     let mut groups = Vec::new();
-    let mut order_map = HashMap::new();
+    let mut order_map = FxHashMap::default();
     let mut flat_order = Vec::new();
     let mut expected_position = 0u32;
     let mut separated_group = 1usize;

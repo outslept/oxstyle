@@ -6,10 +6,9 @@
 //!
 //! The `oxstyle-` and Stylelint-compatible `stylelint-` spellings are both accepted by
 //! default; a custom `configurationComment` replaces the pair rather than adding to it.
-use std::{
-    cell::RefCell,
-    collections::{HashMap, HashSet},
-};
+use std::cell::RefCell;
+
+use rustc_hash::{FxHashMap, FxHashSet};
 
 #[cfg(test)]
 use serde_json::Value;
@@ -425,7 +424,7 @@ pub(crate) fn needless_disables(
 ) -> Vec<DisableReport> {
     let all_ranges = ranges_of(table, RULE_NAME_ALL).unwrap_or_default();
 
-    let mut useful: HashMap<u32, HashSet<&str>> = HashMap::new();
+    let mut useful: FxHashMap<u32, FxHashSet<&str>> = FxHashMap::default();
     for warning in warnings {
         let rule = warning.rule.as_str();
         let own = ranges_of(table, rule).unwrap_or_default();
@@ -438,7 +437,7 @@ pub(crate) fn needless_disables(
         }
     }
 
-    let all_anchors: HashSet<u32> = all_ranges.iter().map(|range| range.anchor).collect();
+    let all_anchors: FxHashSet<u32> = all_ranges.iter().map(|range| range.anchor).collect();
     let mut out = Vec::new();
     for (rule, ranges) in table {
         let rule = rule.as_str();
@@ -510,7 +509,7 @@ pub(crate) fn descriptionless_disables(
     table: &RangeTable,
     setting: &DisableReportSetting,
 ) -> Vec<DisableReport> {
-    let mut already_reported: HashSet<u32> = HashSet::new();
+    let mut already_reported: FxHashSet<u32> = FxHashSet::default();
     let mut out = Vec::new();
     for (rule, ranges) in table {
         let rule = rule.as_str();
@@ -564,7 +563,7 @@ pub(crate) fn unscoped_disables(
     let mut out = Vec::new();
     if has_exceptions && !setting.enabled {
         // Only comments that actually suppressed a problem of an excepted rule.
-        let mut already_reported: HashSet<u32> = HashSet::new();
+        let mut already_reported: FxHashSet<u32> = FxHashSet::default();
         for warning in warnings {
             if !setting.excepts(&warning.rule) {
                 continue;

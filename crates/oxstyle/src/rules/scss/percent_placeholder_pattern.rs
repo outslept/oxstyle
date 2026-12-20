@@ -1,5 +1,7 @@
 //! Specifies a pattern for placeholder selectors (`scss/percent-placeholder-pattern`).
 
+use cow_utils::CowUtils;
+
 use serde_json::Value;
 
 use super::common::{NodeKind, Tree, tree};
@@ -65,7 +67,7 @@ impl CssRule for ScssPercentPlaceholderPattern {
             } else {
                 vec![selector.to_string()]
             };
-            let mut seen = std::collections::HashSet::new();
+            let mut seen = rustc_hash::FxHashSet::default();
             for resolved in selectors {
                 for placeholder in placeholder_names(&resolved) {
                     if self.matcher.is_match(placeholder) || !seen.insert(placeholder.to_string()) {
@@ -139,7 +141,7 @@ fn resolve_nested_selectors(tree: &Tree<'_>, id: usize, selector: &str) -> Vec<S
         for part in &resolved {
             if part.contains('&') {
                 for parent_part in &parent_parts {
-                    next.push(part.replace('&', parent_part));
+                    next.push(part.cow_replace('&', parent_part).into_owned());
                 }
             } else {
                 next.push(part.clone());

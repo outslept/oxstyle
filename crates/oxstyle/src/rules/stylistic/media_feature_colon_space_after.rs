@@ -10,6 +10,8 @@
 //! media-feature rules: search copies, comment/escape scans, function-argument spans,
 //! PostCSS-compatible at-rule params, and a small `postcss-value-parser` port.
 
+use cow_utils::CowUtils;
+
 use oxc_css_parser::Syntax;
 use serde_json::Value;
 
@@ -991,7 +993,7 @@ pub(super) fn function_argument_spans(text: &str) -> Vec<(usize, usize, String)>
                     if opens_no_identifier(run) {
                         String::new()
                     } else {
-                        run.to_lowercase()
+                        run.cow_to_lowercase().into_owned()
                     }
                 }
             };

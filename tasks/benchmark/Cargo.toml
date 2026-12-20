@@ -36,6 +36,7 @@ path = "src/bin/oxstyle-bench/main.rs"
 
 [dependencies]
 clap = { workspace = true }
+cow-utils = { workspace = true }
 criterion2 = { workspace = true }
 oxstyle = { workspace = true }
 serde = { workspace = true }

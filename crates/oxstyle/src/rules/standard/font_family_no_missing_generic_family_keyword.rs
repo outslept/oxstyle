@@ -14,6 +14,8 @@
 //!      `menu`, `message-box`, `small-caption`, `status-bar`).
 //!    - Declarations whose last comma-separated item is a variable (`var(...)`, `$sass`,
 //!      `namespace.$sass`, `@less`) or non-standard syntax.
+use cow_utils::CowUtils;
+
 use oxc_css_parser::{Span, ast::Declaration};
 
 use crate::{
@@ -277,7 +279,7 @@ fn skip_shorthand_prefix_tokens<'a, 'b>(group: &'b [ValueToken<'a>]) -> &'b [Val
             break;
         }
         let raw = tok.raw;
-        let lower = raw.to_ascii_lowercase();
+        let lower = raw.cow_to_ascii_lowercase();
         // Check for `/line-height` attached or standalone
         if raw == "/" || raw.starts_with('/') {
             idx += if raw == "/" { 2 } else { 1 };
@@ -295,9 +297,9 @@ fn skip_shorthand_prefix_tokens<'a, 'b>(group: &'b [ValueToken<'a>]) -> &'b [Val
         let next_is_slash = group
             .get(idx + 1)
             .is_some_and(|next| next.raw == "/" || next.raw.starts_with('/'));
-        let is_shorthand_kw = FONT_SHORTHAND_KEYWORDS.contains(&lower.as_str());
+        let is_shorthand_kw = FONT_SHORTHAND_KEYWORDS.contains(&lower.as_ref());
         let is_font_size =
-            FONT_SIZE_KEYWORDS.contains(&lower.as_str()) || is_number_or_dimension(raw);
+            FONT_SIZE_KEYWORDS.contains(&lower.as_ref()) || is_number_or_dimension(raw);
         if is_shorthand_kw {
             // If this is the sole remaining keyword (e.g. `font-family: math`, `font: inherit`,
             // or `font: math math` on the second `math`) and not followed by `/`, keep it as the family!

@@ -12,6 +12,8 @@
 //!    nesting and applies per-function precision overrides (inheriting the
 //!    enclosing function's precision when a nested function has no override).
 
+use cow_utils::CowUtils;
+
 use crate::{
     context::LintContext,
     utils::{
@@ -180,7 +182,7 @@ impl NumberMaxPrecision {
             match tok.kind {
                 ValueTokenKind::Function => {
                     let raw_name = tok.raw[..tok.raw.len() - 1].trim_start_matches(['$', '@']);
-                    let lower_name = raw_name.to_ascii_lowercase();
+                    let lower_name = raw_name.cow_to_ascii_lowercase();
                     let inherited = functions.last().copied().unwrap_or((false, self.max));
                     let ignored = inherited.0 || lower_name == "url";
                     let precision = if ignored {

@@ -17,6 +17,7 @@ categories = ["command-line-utilities", "development-tools", "web-programming"]
 workspace = true
 
 [dependencies]
+cow-utils = { workspace = true }
 globset = { workspace = true }
 ignore = { workspace = true }
 indexmap = "2.14.2"
@@ -26,5 +27,6 @@ oxc-yaml-parser = { workspace = true }
 rayon = { workspace = true }
 regex = { workspace = true }
 regress = "0.12.0"
+rustc-hash = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

@@ -24,7 +24,7 @@
 //!    - `style(...)`: Skips the custom property name before `:` in container
 //!      style queries (`style(--foo: ...)`), while checking the value after `:`.
 
-use std::collections::HashSet;
+use rustc_hash::FxHashSet;
 
 use oxc_css_parser::Span;
 
@@ -171,7 +171,7 @@ struct DeclRecord<'a> {
 fn check_node<'a>(
     node: &ValNode<'a>,
     value_start: usize,
-    known: &HashSet<&'a str>,
+    known: &FxHashSet<&'a str>,
     rule_name: &'static str,
     ctx: &mut LintContext<'a>,
 ) {
@@ -254,7 +254,7 @@ impl CssRule for CustomPropertyNoMissingVarFunction {
     }
 
     fn run_once<'a>(&self, ctx: &mut LintContext<'a>) {
-        let mut known_custom_properties: HashSet<&'a str> = HashSet::new();
+        let mut known_custom_properties: FxHashSet<&'a str> = FxHashSet::default();
         let mut decls: Vec<DeclRecord<'a>> = Vec::new();
 
         for_each_declaration_and_at_property(ctx.source, |stmt| match stmt {

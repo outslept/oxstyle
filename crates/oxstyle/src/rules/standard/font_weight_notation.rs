@@ -17,6 +17,8 @@
 //! 4. **Variables and functions**: Ignores preprocessor variables (`$sass`, `@less`), custom
 //!    properties, and tokens inside function calls (such as `var(--w, normal)`).
 
+use cow_utils::CowUtils;
+
 use oxc_css_parser::ast::Declaration;
 
 use crate::{
@@ -238,7 +240,7 @@ impl FontWeightNotation {
 
         let has_other = (0..tokens.len()).any(|index| {
             is_possible_font_weight_node(&tokens, index) && {
-                let lower = tokens[index].raw.to_ascii_lowercase();
+                let lower = tokens[index].raw.cow_to_ascii_lowercase();
                 lower != "normal" && (is_numbery(&lower) || is_non_numeric_keyword(&lower))
             }
         });
@@ -274,12 +276,12 @@ impl FontWeightNotation {
             || weight.starts_with('$')
             || weight.starts_with('@')
             || weight.starts_with("--")
-            || weight.to_ascii_lowercase().starts_with("var(")
+            || weight.cow_to_ascii_lowercase().starts_with("var(")
         {
             return false;
         }
 
-        let lower = weight.to_ascii_lowercase();
+        let lower = weight.cow_to_ascii_lowercase();
         if self.ignore_relative && is_relative_keyword(&lower) {
             return false;
         }

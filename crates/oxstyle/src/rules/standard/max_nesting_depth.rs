@@ -20,6 +20,8 @@
 //!    Ignores blockless at-rules (e.g., `@include foo;`) and SCSS nested property
 //!    blocks (`margin: { bottom: 0; }`).
 
+use cow_utils::CowUtils;
+
 use crate::{
     context::LintContext,
     lint::semantic::{AstKind, AstNode},
@@ -312,7 +314,7 @@ impl MaxNestingDepth {
             return;
         }
         if ctx.source.contains("@import ") && !options_matches(&self.ignore_at_rules, "import") {
-            let sanitized = ctx.source.replace("@import ", "@custom ");
+            let sanitized = ctx.source.cow_replace("@import ", "@custom ");
             let allocator = oxc_css_parser::Allocator::default();
             if let Ok(parsed) = oxc_css_parser::ParserBuilder::new(&allocator, &sanitized)
                 .build()

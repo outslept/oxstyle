@@ -1,6 +1,6 @@
 //! Disallows divided nested property groups (`scss/declaration-nested-properties-no-divided-groups`).
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 use serde_json::Value;
 
@@ -61,7 +61,7 @@ impl CssRule for ScssDeclarationNestedPropertiesNoDividedGroups {
             if !tree.nodes[container].is_rule() && !tree.nodes[container].is_at_rule() {
                 continue;
             }
-            let mut groups: HashMap<String, Vec<usize>> = HashMap::new();
+            let mut groups: FxHashMap<String, Vec<usize>> = FxHashMap::default();
             let mut order: Vec<String> = Vec::new();
             for &child_id in &tree.nodes[container].children {
                 let name = match tree.nodes[child_id].kind {

@@ -1,5 +1,7 @@
 //! Disallows redundant nesting for single-child blocks (`scss/block-no-redundant-nesting`).
 
+use cow_utils::CowUtils;
+
 use serde_json::Value;
 
 use super::common::{NodeKind, Tree, tree};
@@ -128,7 +130,7 @@ fn flattened_rule(tree: &Tree<'_>, id: usize) -> Option<(oxc_css_parser::Span, S
             return None;
         };
         selector = if nested_selector.contains('&') {
-            nested_selector.replace('&', &selector)
+            nested_selector.cow_replace('&', &selector).into_owned()
         } else {
             format!("{selector} {nested_selector}")
         };

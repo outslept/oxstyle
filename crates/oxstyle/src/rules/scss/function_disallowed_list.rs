@@ -1,5 +1,7 @@
 //! Disallows configured functions (`scss/function-disallowed-list`).
 
+use cow_utils::CowUtils;
+
 use serde_json::Value;
 
 use super::common::{function_calls, tree};
@@ -57,7 +59,7 @@ impl CssRule for ScssFunctionDisallowedList {
                 (decl.value, decl.value_span, false)
             } else if let Some(rule) = tree.nodes[id].at_rule() {
                 let skip = matches!(
-                    rule.name.to_ascii_lowercase().as_str(),
+                    rule.name.cow_to_ascii_lowercase().as_ref(),
                     "function" | "include" | "mixin"
                 );
                 (rule.params, rule.params_span, skip)
@@ -75,7 +77,10 @@ impl CssRule for ScssFunctionDisallowedList {
                 }
                 if call.name.is_empty()
                     || (crate::rules::standard::function_no_unknown::is_known_function(call.name)
-                        && !matches!(call.name.to_ascii_lowercase().as_str(), "random" | "regexp"))
+                        && !matches!(
+                            call.name.cow_to_ascii_lowercase().as_ref(),
+                            "random" | "regexp"
+                        ))
                 {
                     continue;
                 }

@@ -19,7 +19,7 @@ use crate::{
     utils::{ValueTokenKind, at_rule_prelude_span, decl_value_span, tokenize_value},
 };
 use oxc_css_parser::ast::{Statement, Stylesheet};
-use std::collections::HashSet;
+use rustc_hash::FxHashSet;
 
 crate::define_oxstyle_rule! {
     /// Report `var()` references to undeclared custom properties without a fallback.
@@ -85,7 +85,7 @@ impl NoUnknownCustomProperties {
     fn check_stylesheet<'a>(&self, _ast: &'a Stylesheet<'a>, ctx: &mut LintContext<'a>) {
         let stylesheet = ctx.stylesheet;
         let source = ctx.source;
-        let mut declared = HashSet::new();
+        let mut declared = FxHashSet::default();
         collect_statements(stylesheet.statements, source, &mut declared);
         check_statements(stylesheet.statements, &declared, ctx);
     }
@@ -95,7 +95,7 @@ impl NoUnknownCustomProperties {
 fn collect_statements<'a>(
     statements: &'a [Statement<'a>],
     source: &'a str,
-    declared: &mut HashSet<&'a str>,
+    declared: &mut FxHashSet<&'a str>,
 ) {
     for statement in statements {
         match statement {
@@ -141,7 +141,7 @@ fn collect_statements<'a>(
 /// Recursively checks all `var(...)` calls across declarations in the stylesheet.
 fn check_statements<'a>(
     statements: &'a [Statement<'a>],
-    declared: &HashSet<&'a str>,
+    declared: &FxHashSet<&'a str>,
     ctx: &mut LintContext<'a>,
 ) {
     let source = ctx.source;

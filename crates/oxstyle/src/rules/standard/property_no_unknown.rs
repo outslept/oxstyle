@@ -17,6 +17,8 @@
 //!    SCSS nested properties (`border: { style: solid; }`), Less property
 //!    merges (`transform+`, `transform+_`), and Less detached rulesets.
 
+use cow_utils::CowUtils;
+
 use crate::{
     context::LintContext,
     lint::{
@@ -37,7 +39,7 @@ use serde_json::{Map, Value};
 /// Whether `property` is a known standard CSS property (case-insensitive).
 #[must_use]
 pub(crate) fn is_known_property(property: &str) -> bool {
-    KNOWN_PROPERTIES.contains(&property.to_ascii_lowercase().as_str())
+    KNOWN_PROPERTIES.contains(&property.cow_to_ascii_lowercase().as_ref())
 }
 
 /// Formats the diagnostic message for an unknown property name.
@@ -637,8 +639,8 @@ fn is_descriptor_declaration(ctx: &LintContext<'_>, node: &AstNode<'_>) -> bool 
         match ancestor.kind() {
             AstKind::QualifiedRule(_) | AstKind::KeyframeBlock(_) => return false,
             AstKind::AtRule(at_rule) => {
-                let name_lower = at_rule.name.name.to_ascii_lowercase();
-                if !NESTING_SUPPORTED_AT_KEYWORDS.contains(&name_lower.as_str()) {
+                let name_lower = at_rule.name.name.cow_to_ascii_lowercase();
+                if !NESTING_SUPPORTED_AT_KEYWORDS.contains(&name_lower.as_ref()) {
                     return true;
                 }
             }
@@ -725,12 +727,12 @@ impl PropertyNoUnknown {
             return;
         }
 
-        let lower = prop.to_ascii_lowercase();
-        if KNOWN_PROPERTIES.contains(&lower.as_str())
+        let lower = prop.cow_to_ascii_lowercase();
+        if KNOWN_PROPERTIES.contains(&lower.as_ref())
             || (self.check_prefixed
-                && (KNOWN_PREFIXED_PROPERTIES.contains(&lower.as_str())
+                && (KNOWN_PREFIXED_PROPERTIES.contains(&lower.as_ref())
                     || crate::utils::PREVIOUSLY_KNOWN_PREFIXED_PROPERTIES
-                        .contains(&lower.as_str())))
+                        .contains(&lower.as_ref())))
         {
             return;
         }

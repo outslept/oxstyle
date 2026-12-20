@@ -1,5 +1,7 @@
 //! `@stylistic/declaration-block-trailing-semicolon` - require or disallow a trailing semicolon.
 
+use cow_utils::CowUtils;
+
 use serde_json::Value;
 
 use super::common::{Node, Tree, point, span, tree};
@@ -837,8 +839,8 @@ fn less_leaf_kind(node: &Node<'_>, source: &str) -> LessLeafKind {
         if at_rule.is_variable {
             return LessLeafKind::AtRule;
         }
-        let lower = at_rule.name.to_ascii_lowercase();
-        if matches!(lower.as_str(), "extend" | "layer" | "import" | "plugin") {
+        let lower = at_rule.name.cow_to_ascii_lowercase();
+        if matches!(lower.as_ref(), "extend" | "layer" | "import" | "plugin") {
             return LessLeafKind::AtRule;
         }
         return LessLeafKind::AtRule;

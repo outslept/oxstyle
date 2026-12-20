@@ -4,6 +4,8 @@
 //! normalize their input before comparing, except [`AUTOPREFIXABLE_PROPERTIES`],
 //! which is stored unprefixed because property lookup strips the prefix first.
 
+use cow_utils::CowUtils;
+
 use super::in_set_ignore_case;
 
 /// Vendor-prefixed at-rule names that Autoprefixer may emit, stored with `@`.
@@ -290,7 +292,7 @@ pub fn is_autoprefixable_at_rule_name(name: &str) -> bool {
     }
     let mut buf = String::with_capacity(name.len() + 1);
     buf.push('@');
-    buf.push_str(&name.to_ascii_lowercase());
+    buf.push_str(&name.cow_to_ascii_lowercase());
     in_set_ignore_case(AUTOPREFIXABLE_AT_RULES, &buf)
 }
 
@@ -309,7 +311,7 @@ pub fn is_autoprefixable_selector(identifier: &str) -> bool {
 /// of the name.
 pub fn is_autoprefixable_media_feature_name(media_feature: &str) -> bool {
     media_feature
-        .to_ascii_lowercase()
+        .cow_to_ascii_lowercase()
         .contains("device-pixel-ratio")
 }
 

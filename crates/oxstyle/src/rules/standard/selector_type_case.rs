@@ -1,3 +1,5 @@
+use cow_utils::CowUtils;
+
 use crate::context::LintContext;
 use crate::diagnostic::Fix;
 use crate::lint::semantic::{AstKind, AstNode};
@@ -160,8 +162,8 @@ impl CssRule for SelectorTypeCase {
                 continue;
             }
             let expected = match self.mode {
-                Case::Lower => text.to_lowercase(),
-                Case::Upper => text.to_uppercase(),
+                Case::Lower => text.cow_to_lowercase().into_owned(),
+                Case::Upper => text.cow_to_uppercase().into_owned(),
             };
             if text == expected {
                 continue;

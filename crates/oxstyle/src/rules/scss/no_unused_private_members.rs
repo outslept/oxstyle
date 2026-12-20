@@ -1,5 +1,7 @@
 //! Disallows unused private Sass members (`scss/no-unused-private-members`).
 
+use cow_utils::CowUtils;
+
 use regex::Regex;
 use serde_json::Value;
 
@@ -169,7 +171,7 @@ impl CssRule for ScssNoUnusedPrivateMembers {
 }
 
 fn normalize(value: &str) -> String {
-    value.replace('_', "-")
+    value.cow_replace('_', "-").into_owned()
 }
 
 crate::impl_rule_runner!(ScssNoUnusedPrivateMembers, run_once);

@@ -1,5 +1,7 @@
 //! Requires or disallows empty lines before Sass variables (`scss/dollar-variable-empty-line-before`).
 
+use cow_utils::CowUtils;
+
 use serde_json::Value;
 
 use super::common::tree;
@@ -157,7 +159,7 @@ pub(super) fn remove_empty_before(before: &str, newline: &str) -> String {
     };
     let pair = format!("{newline}{newline}");
     while out.contains(&pair) {
-        out = out.replacen(&pair, newline, 1);
+        out = out.cow_replacen(&pair, newline, 1).into_owned();
     }
     out
 }

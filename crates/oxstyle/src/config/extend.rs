@@ -9,6 +9,8 @@
 //! configs and matching overrides contribute both their own fields and their
 //! `extends` list.
 
+use cow_utils::CowUtils;
+
 use std::path::{Component, Path, PathBuf};
 
 use serde_json::{Map, Value};
@@ -316,7 +318,7 @@ fn relative_path(base: &Path, target: &Path) -> String {
     let base_components: Vec<_> = base.components().collect();
     let target_components: Vec<_> = target.components().collect();
     if base_components.first() != target_components.first() {
-        return target.to_string_lossy().replace('\\', "/");
+        return target.to_string_lossy().cow_replace('\\', "/").into_owned();
     }
     let common = base_components
         .iter()
@@ -330,7 +332,10 @@ fn relative_path(base: &Path, target: &Path) -> String {
     for component in &target_components[common..] {
         relative.push(component.as_os_str());
     }
-    let text = relative.to_string_lossy().replace('\\', "/");
+    let text = relative
+        .to_string_lossy()
+        .cow_replace('\\', "/")
+        .into_owned();
     if text.is_empty() {
         ".".to_owned()
     } else {

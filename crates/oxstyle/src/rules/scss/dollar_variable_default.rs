@@ -1,5 +1,7 @@
 //! Requires `!default` on Sass variables (`scss/dollar-variable-default`).
 
+use cow_utils::CowUtils;
+
 use serde_json::Value;
 
 use super::common::tree;
@@ -66,7 +68,7 @@ impl CssRule for ScssDollarVariableDefault {
             if self.ignore_local && !tree.parent_is_root(id) {
                 continue;
             }
-            if value.to_ascii_lowercase().contains("!default") {
+            if value.cow_to_ascii_lowercase().contains("!default") {
                 continue;
             }
             ctx.report(

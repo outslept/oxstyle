@@ -2,6 +2,7 @@
 //! (`scss/dollar-variable-no-missing-interpolation`).
 
 use regex::Regex;
+use rustc_hash::FxHashSet;
 use serde_json::Value;
 
 use super::common::{NodeKind, Tree, tree};
@@ -88,7 +89,7 @@ impl CssRule for ScssDollarVariableNoMissingInterpolation {
             }
             all_vars.push(prop.to_string());
         }
-        let mut reported = std::collections::HashSet::new();
+        let mut reported = FxHashSet::default();
         for (id, _) in tree.nodes.iter().enumerate().skip(1) {
             match tree.nodes[id].kind {
                 NodeKind::Declaration {
@@ -299,7 +300,7 @@ fn check_value(
     node_name: &str,
     value: &str,
     value_span: oxc_css_parser::Span,
-    reported: &mut std::collections::HashSet<usize>,
+    reported: &mut FxHashSet<usize>,
     _string_valued: &[String],
     _all_vars: &[String],
     var_ref: &Regex,

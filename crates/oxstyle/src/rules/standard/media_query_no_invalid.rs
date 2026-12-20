@@ -15,6 +15,8 @@
 //!    - Discrete media features (not in `rangeTypeMediaFeatureNames`) used in range contexts
 //!      (`discrete features can only be used in plain and boolean queries`).
 
+use cow_utils::CowUtils;
+
 use oxc_css_parser::{Span, ast::Stylesheet};
 
 use crate::{
@@ -437,17 +439,17 @@ impl MediaQueryNoInvalid {
                 }
             }
             FeatureKind::Range { name } => {
-                let name_lower = name.to_ascii_lowercase();
+                let name_lower = name.cow_to_ascii_lowercase();
                 if name_lower.starts_with("--") {
                     self.report_invalid(ctx, p_span, p_str, Some(REASON_CUSTOM));
                 } else if name_lower.starts_with("min-") || name_lower.starts_with("max-") {
                     self.report_invalid(ctx, p_span, p_str, Some(REASON_MIN_MAX_IN_RANGE));
-                } else if !RANGE_TYPE_MEDIA_FEATURE_NAMES.contains(&name_lower.as_str()) {
+                } else if !RANGE_TYPE_MEDIA_FEATURE_NAMES.contains(&name_lower.as_ref()) {
                     self.report_invalid(ctx, p_span, p_str, Some(REASON_DISCRETE));
                 }
             }
             FeatureKind::Boolean { name } => {
-                let name_lower = name.to_ascii_lowercase();
+                let name_lower = name.cow_to_ascii_lowercase();
                 if name_lower.starts_with("min-") || name_lower.starts_with("max-") {
                     self.report_invalid(ctx, p_span, p_str, Some(REASON_MIN_MAX_IN_BOOLEAN));
                 }
@@ -714,8 +716,8 @@ fn trim_bounds(src: &str, mut start: usize, mut end: usize) -> (usize, usize) {
 
 /// Returns `true` if `name` is a syntactically valid `<media-type>` identifier.
 fn is_valid_media_type(name: &str) -> bool {
-    let lower = name.to_ascii_lowercase();
-    if matches!(lower.as_str(), "only" | "not" | "and" | "or" | "layer") {
+    let lower = name.cow_to_ascii_lowercase();
+    if matches!(lower.as_ref(), "only" | "not" | "and" | "or" | "layer") {
         return false;
     }
     name.bytes()

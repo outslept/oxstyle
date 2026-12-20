@@ -1,3 +1,5 @@
+use cow_utils::CowUtils;
+
 use oxc_css_parser::ast::Declaration;
 
 use crate::{
@@ -127,16 +129,17 @@ impl TimeMinMilliseconds {
         let Some(prop) = ident_name(&decl.name) else {
             return;
         };
-        let property = unprefixed(&prop.to_ascii_lowercase()).to_ascii_lowercase();
-        let is_longhand = LONGHAND_TIME_PROPERTIES.contains(&property.as_str());
-        let is_shorthand = SHORTHAND_TIME_PROPERTIES.contains(&property.as_str());
+        let prop_lower = prop.cow_to_ascii_lowercase();
+        let property = unprefixed(&prop_lower).cow_to_ascii_lowercase();
+        let is_longhand = LONGHAND_TIME_PROPERTIES.contains(&property.as_ref());
+        let is_shorthand = SHORTHAND_TIME_PROPERTIES.contains(&property.as_ref());
         if !is_longhand && !is_shorthand {
             return;
         }
         let Some(value_span) = decl_value_span(ctx.source, decl) else {
             return;
         };
-        let delay_ignored = self.ignore_delay && DELAY_PROPERTIES.contains(&property.as_str());
+        let delay_ignored = self.ignore_delay && DELAY_PROPERTIES.contains(&property.as_ref());
         let mut time_value_count = 0usize;
         for token in crate::utils::value_tokens(ctx.source, value_span) {
             let dimension = get_dimension(&token);

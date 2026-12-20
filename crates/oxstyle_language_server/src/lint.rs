@@ -1,7 +1,8 @@
 //! Mapping between language-server operations and the `oxstyle` engine.
 
+use cow_utils::CowUtils;
+
 use std::{
-    collections::HashMap,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -15,6 +16,7 @@ use oxstyle::{
     runner::FixMode,
 };
 use oxstyle_report::{Fixable, RuleMetadata, WarningFix};
+use rustc_hash::FxHashMap;
 use tower_lsp_server::gen_lsp_types::{
     Code, CodeDescription, Diagnostic, DiagnosticSeverity, Message, Range, Uri,
 };
@@ -135,7 +137,9 @@ impl CachedWorkspace {
         let mut notices = Vec::new();
         let folder_text = folder.to_string_lossy();
         let resolve = |value: &str| {
-            let value = value.replace("${workspaceFolder}", &folder_text);
+            let value = value
+                .cow_replace("${workspaceFolder}", &folder_text)
+                .into_owned();
             let path = PathBuf::from(value);
             if path.is_absolute() {
                 path
@@ -420,7 +424,7 @@ pub(crate) fn lint_text(
     }
     let index = LineIndex::new(source);
     let bom_units = u32::from(has_bom);
-    let mut url_cache: HashMap<&'static str, Option<Uri>> = HashMap::new();
+    let mut url_cache: FxHashMap<&'static str, Option<Uri>> = FxHashMap::default();
     let mut edit_infos = edit_infos.into_iter();
     for warning in warnings {
         let fix = edit_infos.next().flatten().map(|info| WarningFix {

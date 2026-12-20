@@ -1,7 +1,9 @@
 //! Shared container/child model and sorting helpers for the `stylelint-order` rules.
 
+use cow_utils::CowUtils;
+
+use rustc_hash::FxHashMap;
 use std::borrow::Cow;
-use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use oxc_css_parser::{
@@ -671,7 +673,7 @@ pub fn vendor_unprefixed(prop: &str) -> &str {
     crate::utils::unprefixed(prop)
 }
 
-static SHORTHANDS: LazyLock<HashMap<&'static str, &'static [&'static str]>> =
+static SHORTHANDS: LazyLock<FxHashMap<&'static str, &'static [&'static str]>> =
     LazyLock::new(|| SHORTHAND_DATA.iter().copied().collect());
 
 /// Whether `a` is a shorthand whose longhands include `b`.
@@ -697,11 +699,7 @@ pub fn is_shorthand(a: &str, b: &str) -> bool {
 /// ASCII-lowercases `value`, borrowing it when it is already lowercase.
 #[inline]
 pub fn ascii_lowercase_cow(value: &str) -> Cow<'_, str> {
-    if value.bytes().any(|byte| byte.is_ascii_uppercase()) {
-        Cow::Owned(value.to_ascii_lowercase())
-    } else {
-        Cow::Borrowed(value)
-    }
+    value.cow_to_ascii_lowercase()
 }
 
 /// `vendor.unprefixed(prop).toLowerCase()` with the `osx-` hack used by order rules.
@@ -843,7 +841,7 @@ pub fn is_allowed_to_process(container: &Container<'_>) -> bool {
 pub fn is_allowed_ignoring_interpolation(container: &Container<'_>) -> bool {
     if let Some(name) = container.at_rule_name
         && matches!(
-            name.to_ascii_lowercase().as_str(),
+            name.cow_to_ascii_lowercase().as_ref(),
             "function" | "if" | "else" | "for" | "each" | "while"
         )
     {
@@ -980,10 +978,10 @@ pub fn sort_properties<'a>(
     if !is_allowed_ignoring_interpolation(container) || !is_allowed_to_process(container) {
         return None;
     }
-    let expected_order: Option<HashMap<&str, usize>> = match mode {
+    let expected_order: Option<FxHashMap<&str, usize>> = match mode {
         PropertySortMode::Alphabetical => None,
         PropertySortMode::Ordered { flat_order, .. } => {
-            let mut map = HashMap::with_capacity(flat_order.len());
+            let mut map = FxHashMap::with_capacity_and_hasher(flat_order.len(), Default::default());
             for (index, property) in flat_order.iter().enumerate() {
                 map.insert(property.as_str(), index);
             }

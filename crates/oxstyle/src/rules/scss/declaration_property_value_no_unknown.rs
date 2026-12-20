@@ -1,5 +1,7 @@
 //! Disallows unknown property values in SCSS (`scss/declaration-property-value-no-unknown`).
 
+use cow_utils::CowUtils;
+
 use serde_json::Value;
 
 use crate::{
@@ -135,7 +137,7 @@ impl ScssDeclarationPropertyValueNoUnknown {
             && may_contain_math_function(value)
             && let Some(span) = value_span
         {
-            let property_is_length = is_length_property(&property.to_ascii_lowercase());
+            let property_is_length = is_length_property(&property.cow_to_ascii_lowercase());
             if let Some(expression_span) =
                 find_invalid_math_expression(ctx.source, span, property_is_length)
             {
@@ -212,7 +214,7 @@ fn nested_property_name(node: &AstNode<'_>, prop: &str, ctx: &LintContext<'_>) -
         if selector.starts_with("--") {
             break;
         }
-        let prefix = selector.replacen(':', "", 1);
+        let prefix = selector.cow_replacen(':', "", 1);
         compound = format!("{prefix}-{compound}");
         current = ancestors.next().and_then(parent_candidate);
     }
@@ -554,7 +556,7 @@ fn combine_mul(left: CalcExpr, right: CalcExpr, op: &str) -> CalcExpr {
 }
 
 fn evaluate_math_function(name: &str, args: &[CalcExpr], function_span: Span) -> CalcExpr {
-    let lower = name.to_ascii_lowercase();
+    let lower = name.cow_to_ascii_lowercase();
     if lower == "calc" {
         let Some(first) = args.first() else {
             return unknown_at(function_span);
@@ -565,7 +567,7 @@ fn evaluate_math_function(name: &str, args: &[CalcExpr], function_span: Span) ->
             result_span: first.span,
         };
     }
-    if matches!(lower.as_str(), "min" | "max" | "clamp") {
+    if matches!(lower.as_ref(), "min" | "max" | "clamp") {
         let ty = args.first().map(|arg| arg.ty).filter(|first| {
             matches!(
                 first,

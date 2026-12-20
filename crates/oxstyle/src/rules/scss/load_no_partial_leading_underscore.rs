@@ -1,6 +1,8 @@
 //! Disallows leading underscores in imported partial names
 //! (`scss/load-no-partial-leading-underscore`).
 
+use cow_utils::CowUtils;
+
 use serde_json::Value;
 
 use super::at_import_partial_extension_allowed_list::strip_quotes;
@@ -67,7 +69,9 @@ impl CssRule for ScssLoadNoPartialLeadingUnderscore {
                     if rule.params.contains("load-css")
                         && let Some(args) = first_parenthesized(rule.params)
                     {
-                        let arg = args.split(',').next().unwrap_or("").replace(['(', ')'], "");
+                        let arg = args.split(',').next().unwrap_or("");
+                        let arg = arg.cow_replace('(', "").into_owned();
+                        let arg = arg.cow_replace(')', "").into_owned();
                         check_path(ctx, &tree, id, &arg);
                     }
                 }

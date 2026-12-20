@@ -20,7 +20,9 @@
 //!    vendor prefix group (e.g. `-webkit-transition` overrides
 //!    `-webkit-transition-property`, but `transition` does not).
 
-use std::collections::HashMap;
+use cow_utils::CowUtils;
+
+use rustc_hash::FxHashMap;
 
 use oxc_css_parser::ast::{InterpolableIdent, Statement};
 
@@ -91,7 +93,10 @@ impl CssRule for DeclarationBlockNoShorthandPropertyOverrides {
 
         // Maps lowercase full property name (e.g. `-webkit-transition-property`)
         // to the most recently seen raw property name in the current block.
-        let mut declarations = HashMap::<String, &'a str>::with_capacity(block.statements.len());
+        let mut declarations = FxHashMap::<String, &'a str>::with_capacity_and_hasher(
+            block.statements.len(),
+            Default::default(),
+        );
         let mut lookup_buf = String::new();
 
         for statement in block.statements {
@@ -109,7 +114,7 @@ impl CssRule for DeclarationBlockNoShorthandPropertyOverrides {
                 continue;
             }
 
-            let lower = raw.to_ascii_lowercase();
+            let lower = raw.cow_to_ascii_lowercase();
             let prefix = vendor_prefix(&lower).unwrap_or_default();
             let property = &lower[prefix.len()..];
 
@@ -148,7 +153,7 @@ impl CssRule for DeclarationBlockNoShorthandPropertyOverrides {
                 }
             }
 
-            declarations.insert(lower, raw);
+            declarations.insert(lower.into_owned(), raw);
         }
     }
 }

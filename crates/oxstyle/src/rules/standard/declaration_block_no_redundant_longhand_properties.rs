@@ -20,8 +20,11 @@
 //!    (such as `background` with `background-size` or `grid-template` with
 //!    `repeat()`).
 
+use cow_utils::CowUtils;
+
 use crate::lint::standard::is_descriptor_declaration_node;
-use std::{collections::HashMap, sync::OnceLock};
+use rustc_hash::FxHashMap;
+use std::sync::OnceLock;
 
 use oxc_css_parser::{
     Span,
@@ -122,10 +125,10 @@ struct Membership {
 }
 
 /// Returns the static lookup table mapping each unprefixed longhand property to its parent shorthands.
-fn memberships() -> &'static HashMap<&'static str, Vec<Membership>> {
-    static MEMBERSHIPS: OnceLock<HashMap<&'static str, Vec<Membership>>> = OnceLock::new();
+fn memberships() -> &'static FxHashMap<&'static str, Vec<Membership>> {
+    static MEMBERSHIPS: OnceLock<FxHashMap<&'static str, Vec<Membership>>> = OnceLock::new();
     MEMBERSHIPS.get_or_init(|| {
-        let mut by_longhand = HashMap::<_, Vec<_>>::new();
+        let mut by_longhand = FxHashMap::<_, Vec<_>>::default();
         for &shorthand in SHORTHAND_PROPERTIES {
             let longhands = longhand_sub_properties_of_shorthand(shorthand).unwrap_or_default();
             for (slot, &longhand) in longhands.iter().enumerate() {
@@ -296,7 +299,7 @@ fn resolve_shorthand_value(
     name: &str,
     shorthand: &str,
     ordered: &[&str],
-    values: &HashMap<&str, String>,
+    values: &FxHashMap<&str, String>,
 ) -> Option<String> {
     let get = |p: &str| values.get(p).map(String::as_str).filter(|v| !v.is_empty());
     match name {
@@ -425,12 +428,12 @@ fn shorthand_fix(
     {
         return None;
     }
-    let mut values = HashMap::new();
+    let mut values = FxHashMap::default();
     for part in parts {
         let InterpolableIdent::Literal(ident) = &part.decl.name else {
             return None;
         };
-        let lower = ident.span.slice(ctx.source).to_ascii_lowercase();
+        let lower = ident.span.slice(ctx.source).cow_to_ascii_lowercase();
         let prefix = vendor_prefix(&lower).unwrap_or_default().len();
         let property = ordered.iter().find(|p| **p == &lower[prefix..])?;
         values.insert(*property, clean_value(part.value));
@@ -480,7 +483,7 @@ impl CssRule for DeclarationBlockNoRedundantLonghandProperties {
             return;
         }
         let descriptor_block = is_descriptor_declaration_node(ctx, node);
-        let mut groups = HashMap::<String, Group<'a>>::new();
+        let mut groups = FxHashMap::<String, Group<'a>>::default();
         for (index, statement) in block.statements.iter().enumerate() {
             let Statement::Declaration(decl) = statement else {
                 continue;
@@ -498,7 +501,11 @@ impl CssRule for DeclarationBlockNoRedundantLonghandProperties {
             let Some((value, _)) = decl_value_raw(ctx.source, decl) else {
                 continue;
             };
-            let lower = ident.span.slice(ctx.source).to_ascii_lowercase();
+            let lower = ident
+                .span
+                .slice(ctx.source)
+                .cow_to_ascii_lowercase()
+                .into_owned();
             let prefix = vendor_prefix(&lower).unwrap_or_default();
             let property = &lower[prefix.len()..];
             let is_wide = is_css_wide_keyword(value);
