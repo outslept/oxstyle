@@ -1,4 +1,8 @@
 //! Best-effort peak working-set measurement for benchmark child processes.
+//!
+//! The Windows path is the only `unsafe` code in the benchmark tooling: it declares
+//! Win32 `GetProcessMemoryInfo` directly so the benchmark binary does not need a
+//! Windows bindings dependency. Core crates keep `unsafe_code = deny`.
 
 use std::process::Child;
 
@@ -21,6 +25,8 @@ fn peak_working_set(child: &Child) -> u64 {
         peak_pagefile_usage: usize,
     }
 
+    // SAFETY: the signature matches Win32 `GetProcessMemoryInfo`; callers pass a live
+    // process handle and a valid `ProcessMemoryCounters` buffer sized in `cb`.
     #[link(name = "psapi")]
     unsafe extern "system" {
         fn GetProcessMemoryInfo(

@@ -6,10 +6,11 @@ rust-version.workspace = true
 repository.workspace = true
 license.workspace = true
 publish = false
-description = "Criterion benchmarks for oxstyle"
+description = "Criterion, system and single-rule benchmarks for oxstyle"
 readme = "README.md"
 keywords = ["css", "scss", "less", "linter", "benchmark"]
 categories = ["development-tools::testing"]
+exclude = ["stylelint-comparison"]
 
 [lints]
 workspace = true

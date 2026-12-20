@@ -1,8 +1,15 @@
 # Benchmarks
 
-Criterion benchmarks for `oxstyle`, modeled after oxc's `tasks/benchmark`.
+Benchmark tooling for `oxstyle`, modeled after oxc's `tasks/benchmark`:
 
-Inputs are real-world CSS / SCSS / Less / Sass files pinned by URL and cached
+- Criterion benchmarks for linting and fixing (`benches/`, documented below)
+- the `oxstyle-bench` CLI for synthetic system workspaces and single-rule runs
+- [`stylelint-comparison/`](stylelint-comparison/README.md), a standalone Node project
+  comparing `oxstyle` with Stylelint on real repositories (excluded from the Cargo package)
+
+## Criterion benchmarks
+
+Criterion inputs are real-world CSS / SCSS / Less / Sass files pinned by URL and cached
 in `target/benchmark-inputs` on first run. They are downloaded once; later runs
 work offline.
 
@@ -35,7 +42,8 @@ benchmarks its own linting and fixing pipeline.
 [`stylelint-comparison/`](stylelint-comparison/README.md) contains the real-world
 CLI comparison against Stylelint on pinned Bootstrap, Vant and Animate.css
 checkouts. It uses `hyperfine`, has its own setup script, and records the
-committed comparison results.
+committed comparison results. It is a standalone Node project, not part of the
+Cargo package or workspace build.
 
 ## System benchmarking
 

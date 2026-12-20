@@ -1,4 +1,4 @@
-//! Shared inputs and harness re-exports for oxstyle benchmarks.
+//! Shared inputs and Criterion harness re-exports for the `benches/` targets.
 //!
 //! Like the oxc benchmarks, real-world inputs are pinned by URL and cached in
 //! `target/benchmark-inputs` on first use, so repeated runs are offline.
