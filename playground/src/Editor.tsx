@@ -2,10 +2,12 @@ import MonacoEditor, { type Monaco, type OnMount } from '@monaco-editor/react';
 import type { editor } from 'monaco-editor';
 import { useEffect, useRef, useState } from 'react';
 import type { Selection } from './offsets';
+import { configureEditor } from './schema';
 
 interface Props {
   value: string;
   language: string;
+  path?: string;
   onChange?: (value: string) => void;
   markers?: editor.IMarkerData[];
   /** Pass a new object to move the selection, even to the same range. */
@@ -13,7 +15,7 @@ interface Props {
   readOnly?: boolean;
 }
 
-export function Editor({ value, language, onChange, markers, selection, readOnly }: Props) {
+export function Editor({ value, language, path, onChange, markers, selection, readOnly }: Props) {
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
   const monacoRef = useRef<Monaco | null>(null);
   const [ready, setReady] = useState(false);
@@ -46,7 +48,9 @@ export function Editor({ value, language, onChange, markers, selection, readOnly
     <MonacoEditor
       height="100%"
       language={language}
+      path={path}
       value={value}
+      beforeMount={configureEditor}
       onChange={(next) => onChange?.(next ?? '')}
       onMount={onMount}
       options={{

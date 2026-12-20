@@ -160,6 +160,7 @@ export function App() {
         <div className="pane config-pane">
           <Editor
             key={editingOxstyle ? 'oxstyle' : 'stylelint'}
+            path={`playground://config/${editingOxstyle ? 'oxstyle' : 'stylelint'}-config.json`}
             value={editedText}
             language="json"
             onChange={setConfigText}

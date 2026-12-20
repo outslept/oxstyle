@@ -15,6 +15,8 @@ pnpm --dir playground dev
 
 - **Code / config** editors with URL-shareable state, optional separate oxstyle
   config, and JSONC config parsing (comments and trailing commas are accepted).
+  The config editor always validates and autocompletes against the oxstyle
+  configuration schema from `napi/configuration_schema.json`.
 - **Options** panel exposing the Stylelint / oxstyle linter options: filename,
   custom syntax, fix mode (`strict` / `lax`), formatter, color, max warnings,
   disable reports, suppression, caching, ignore paths and patterns, and the
