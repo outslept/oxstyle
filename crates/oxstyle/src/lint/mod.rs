@@ -8,6 +8,7 @@ pub(crate) mod context;
 pub mod diagnostic;
 pub(crate) mod disable;
 mod options;
+pub(crate) mod scss_common;
 pub(crate) mod semantic;
 pub(crate) mod standard;
 

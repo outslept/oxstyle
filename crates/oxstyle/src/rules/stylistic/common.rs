@@ -13,7 +13,7 @@ pub use crate::rules::scss::common::{Node, NodeKind, Tree, build_tree};
 
 /// Builds the PostCSS-like node tree used by the stylistic rules.
 #[must_use]
-pub fn tree<'a>(ctx: &LintContext<'a>) -> Tree<'a> {
+pub fn tree<'a>(ctx: &mut LintContext<'a>) -> Tree<'a> {
     build_tree(ctx)
 }
 

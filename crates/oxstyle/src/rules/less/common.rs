@@ -60,6 +60,6 @@ pub fn hex_words_in_value(source: &str, span: oxc_css_parser::Span) -> Vec<(usiz
         .collect()
 }
 
-pub fn tree<'a>(ctx: &crate::context::LintContext<'a>) -> Tree<'a> {
+pub fn tree<'a>(ctx: &mut crate::context::LintContext<'a>) -> Tree<'a> {
     build_tree(ctx)
 }

@@ -15,6 +15,7 @@ use super::{
     diagnostic::LineIndex,
     disable::DisableDirectives,
     options::{EmbeddedInfo, LanguageOptions},
+    scss_common::Tree,
     semantic::{AstNodes, NodeFlags},
 };
 pub use crate::diagnostic::Fix;
@@ -49,6 +50,7 @@ pub struct LintContext<'a> {
     nodes: Option<&'a AstNodes<'a>>,
     current_flags: NodeFlags,
     configured_rules: Option<Arc<[ConfiguredRuleOption]>>,
+    scss_tree: Option<Tree<'a>>,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -81,8 +83,20 @@ impl<'a> LintContext<'a> {
             nodes: None,
             current_flags: NodeFlags::EMPTY,
             configured_rules: None,
+            scss_tree: None,
             diagnostics: Vec::new(),
         }
+    }
+
+    /// The PostCSS-like SCSS/Less/stylistic node tree, built once per pass on first use.
+    #[inline]
+    pub(crate) fn scss_tree(&mut self) -> Tree<'a> {
+        if let Some(tree) = &self.scss_tree {
+            return tree.clone();
+        }
+        let tree = super::scss_common::build_tree_inner(self);
+        self.scss_tree = Some(tree.clone());
+        tree
     }
 
     /// Records the flags of the node currently dispatched to rules.
@@ -401,6 +415,7 @@ impl<'a> LintContext<'a> {
             nodes: self.nodes,
             current_flags: NodeFlags::EMPTY,
             configured_rules: self.configured_rules.clone(),
+            scss_tree: None,
             diagnostics: Vec::new(),
         }
     }
