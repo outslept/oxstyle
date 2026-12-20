@@ -27,6 +27,7 @@ use oxc_css_parser::ast::{
 };
 
 use crate::diagnostic::LineIndex;
+use crate::utils::ast::is_standard_syntax_selector_list;
 
 macro_rules! define_ast_types {
     (
@@ -571,6 +572,8 @@ impl NodeFlags {
     /// Node or its immediate identifier/string carrier contains Sass/Less interpolation
     /// or a CSS-in-JS template [`Placeholder`].
     pub const HAS_INTERPOLATION: Self = Self(1 << 5);
+    /// A selector-list node whose source text passes `is_standard_syntax_selector`.
+    pub const STANDARD_SELECTOR: Self = Self(1 << 6);
 
     #[inline]
     pub const fn contains(self, other: Self) -> bool {
@@ -620,6 +623,11 @@ impl NodeFlags {
     #[inline]
     pub const fn has_interpolation(self) -> bool {
         self.contains(Self::HAS_INTERPOLATION)
+    }
+
+    #[inline]
+    pub const fn is_standard_selector(self) -> bool {
+        self.contains(Self::STANDARD_SELECTOR)
     }
 }
 
@@ -823,6 +831,26 @@ impl<'a> AstNodes<'a> {
                 }
             })
     }
+
+    /// The nearest rule selector list if its source text is standard syntax.
+    ///
+    /// The selector-list node carries a precomputed [`NodeFlags::STANDARD_SELECTOR`] bit,
+    /// so rules do not rescan the same selector text for every rule.
+    #[inline]
+    pub fn standard_rule_selector(&self, id: AstNodeId) -> Option<&'a SelectorList<'a>> {
+        for node in std::iter::once(self.get(id)?).chain(self.ancestors(id)) {
+            let AstKind::SelectorList(list) = node.kind() else {
+                continue;
+            };
+            if matches!(
+                self.parent_kind(node.id()),
+                Some(AstKind::QualifiedRule(_) | AstKind::SimpleBlock(_) | AstKind::Stylesheet(_))
+            ) {
+                return node.flags().is_standard_selector().then_some(list);
+            }
+        }
+        None
+    }
 }
 
 impl<'a> Index<AstNodeId> for AstNodes<'a> {
@@ -877,17 +905,19 @@ const MAX_NODES: usize = 1 << 26;
 /// into [`AstNodes`].
 pub struct CssSemanticBuilder<'a> {
     nodes: AstNodes<'a>,
+    source: &'a str,
     current_parent: Option<AstNodeId>,
     current_flags: NodeFlags,
     depth: u32,
 }
 
 impl<'a> CssSemanticBuilder<'a> {
-    /// Builds [`AstNodes`] from a parsed [`Stylesheet`].
-    pub fn build_nodes(stylesheet: &'a Stylesheet<'a>) -> AstNodes<'a> {
+    /// Builds [`AstNodes`] from a parsed [`Stylesheet`] and its source text.
+    pub fn build_nodes(source: &'a str, stylesheet: &'a Stylesheet<'a>) -> AstNodes<'a> {
         let estimated_capacity = (stylesheet.statements.len() * 8).max(32);
         let mut builder = Self {
             nodes: AstNodes::with_capacity(estimated_capacity),
+            source,
             current_parent: None,
             current_flags: NodeFlags::EMPTY,
             depth: 0,
@@ -1607,7 +1637,12 @@ impl<'a> CssSemanticBuilder<'a> {
     }
 
     fn visit_selector_list_inner(&mut self, list: &'a SelectorList<'a>) {
-        let id = self.push_node(AstKind::SelectorList(list));
+        let extra = if is_standard_syntax_selector_list(self.source, list) {
+            NodeFlags::STANDARD_SELECTOR
+        } else {
+            NodeFlags::EMPTY
+        };
+        let id = self.push_node_with_flags(AstKind::SelectorList(list), extra);
         self.with_parent(id, NodeFlags::EMPTY, |this| {
             for complex in list.selectors {
                 this.visit_complex_selector(complex);
@@ -2198,7 +2233,7 @@ impl<'a> CssSemantic<'a> {
     /// Builds `CssSemantic` from the source text and its parsed `Stylesheet`.
     #[must_use]
     pub fn build(source_text: &'a str, stylesheet: &'a Stylesheet<'a>) -> Self {
-        let nodes = CssSemanticBuilder::build_nodes(stylesheet);
+        let nodes = CssSemanticBuilder::build_nodes(source_text, stylesheet);
         let line_index = LineIndex::new(source_text);
         Self { nodes, line_index }
     }
@@ -2347,7 +2382,7 @@ mod tests {
             .syntax(Syntax::Css)
             .build();
         let stylesheet = parser.parse::<Stylesheet>().unwrap();
-        let nodes = CssSemanticBuilder::build_nodes(&stylesheet);
+        let nodes = CssSemanticBuilder::build_nodes(source, &stylesheet);
 
         assert!(!nodes.is_empty());
         assert_eq!(nodes[AstNodeId::ROOT].ty(), AstType::Stylesheet);
@@ -2423,7 +2458,7 @@ mod tests {
             .syntax(Syntax::Css)
             .build();
         let stylesheet = parser.parse::<Stylesheet>().unwrap();
-        let nodes = CssSemanticBuilder::build_nodes(&stylesheet);
+        let nodes = CssSemanticBuilder::build_nodes(source, &stylesheet);
 
         let first_rule = nodes
             .iter()
@@ -2448,7 +2483,7 @@ mod tests {
                 .syntax(syntax)
                 .build();
             let stylesheet = parser.parse::<Stylesheet>().unwrap();
-            let nodes = CssSemanticBuilder::build_nodes(&stylesheet);
+            let nodes = CssSemanticBuilder::build_nodes(source, &stylesheet);
             let attribute = nodes
                 .iter()
                 .find(|n| n.ty() == AstType::AttributeSelector)
@@ -2478,7 +2513,7 @@ mod tests {
             .syntax(Syntax::Css)
             .build();
         let stylesheet = parser.parse::<Stylesheet>().unwrap();
-        let nodes = CssSemanticBuilder::build_nodes(&stylesheet);
+        let nodes = CssSemanticBuilder::build_nodes(source, &stylesheet);
 
         let (in_prelude, real): (Vec<_>, Vec<_>) = nodes
             .iter()

@@ -10,10 +10,7 @@ use oxc_css_parser::{
 
 use super::context::LintContext;
 use super::semantic::{AstKind, AstNode};
-use crate::utils::{
-    ast::is_standard_syntax_selector_list,
-    reference::{NESTING_SUPPORTED_AT_KEYWORDS, in_set_ignore_case},
-};
+use crate::utils::reference::{NESTING_SUPPORTED_AT_KEYWORDS, in_set_ignore_case};
 
 /// Returns `true` if any at-rule ancestor of `node` is absent from
 /// `NESTING_SUPPORTED_AT_KEYWORDS` (a descriptor declaration).
@@ -111,8 +108,7 @@ pub fn standard_selector_rule<'a>(
     ctx: &LintContext<'a>,
     node: &AstNode<'a>,
 ) -> Option<&'a SelectorList<'a>> {
-    let list = ctx.nodes().rule_selector(node.id())?;
-    is_standard_syntax_selector_list(ctx.source, list).then_some(list)
+    ctx.nodes().standard_rule_selector(node.id())
 }
 
 #[cfg(test)]
