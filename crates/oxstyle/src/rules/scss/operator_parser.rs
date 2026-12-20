@@ -146,16 +146,40 @@ fn check_multiplication(string: &str, index: usize) -> &'static str {
     }
     if inside_fn.is
         && let Some(fn_name) = inside_fn.fn_name
+        && has_star_call(string, &fn_name)
     {
-        let pattern = format!(r"{}\(([^)]+)\)", regex::escape(&fn_name));
-        if let Ok(re) = Regex::new(&pattern)
-            && let Some(caps) = re.captures(string)
-            && caps.get(1).is_some_and(|m| m.as_str() == "*")
-        {
-            return "char";
-        }
+        return "char";
     }
     "op"
+}
+
+/// Whether the leftmost `name(...)` call captures exactly `*`.
+///
+/// Matches the old per-call `name\(([^)]+)\)` search without compiling a regex
+/// for every multiplication operator.
+fn has_star_call(string: &str, fn_name: &str) -> bool {
+    if fn_name.is_empty() {
+        return false;
+    }
+    let bytes = string.as_bytes();
+    let mut from = 0;
+    while let Some(relative) = string[from..].find(fn_name) {
+        let start = from + relative;
+        let after_name = start + fn_name.len();
+        if bytes.get(after_name) == Some(&b'(') {
+            let open = after_name + 1;
+            let Some(close_relative) = bytes[open..].iter().position(|&byte| byte == b')') else {
+                return false;
+            };
+            let close = open + close_relative;
+            if close > open {
+                return &bytes[open..close] == b"*";
+            }
+        }
+        let advance = string[start..].chars().next().map_or(1, char::len_utf8);
+        from = start + advance;
+    }
+    false
 }
 
 fn check_plus(string: &str, index: usize, is_after_colon: bool) -> &'static str {
