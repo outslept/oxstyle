@@ -1,8 +1,6 @@
 //! Declaration-level scanners: direct declarations, statement heads, custom properties, hex colours.
 
 use super::skip::*;
-#[cfg(test)]
-use super::unsorted::*;
 use crate::utils::text::{skip_comment, skip_quoted};
 #[cfg(test)]
 use crate::utils::{has_important, text::trim_subslice};
@@ -23,6 +21,17 @@ pub struct ScannedDecl<'a> {
     /// Byte range of the trimmed declaration, including its semicolon if present
     /// but excluding leading block comments.
     pub span: Span,
+}
+
+#[cfg(test)]
+#[inline]
+fn skip_comment_or_string(bytes: &[u8], i: usize, end: usize) -> Option<usize> {
+    let slice = &bytes[..end];
+    match slice[i] {
+        b'/' if slice.get(i + 1) == Some(&b'*') => Some(skip_comment(slice, i)),
+        b'"' | b'\'' => Some(skip_quoted(slice, i)),
+        _ => None,
+    }
 }
 
 /// Finds declaration-like statements directly inside a brace-delimited block.

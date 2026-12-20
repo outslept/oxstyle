@@ -1,6 +1,6 @@
 //! Value tokenizer and value-level scanners (functions, URLs, units, ratios, font families).
 
-use super::{skip::*, unsorted::*};
+use super::skip::*;
 use crate::utils::{
     decl_value_span,
     text::{skip_comment, skip_quoted},
@@ -181,7 +181,7 @@ impl<'a> Iterator for ValueTokens<'a> {
                     i += 1;
                     ValueTokenKind::Percentage
                 } else if i < end_idx && starts_dimension_unit(bytes, i, end_idx) {
-                    while i < end_idx && is_ident_char_byte(bytes[i]) {
+                    while i < end_idx && is_css_ident_char(bytes[i]) {
                         i += 1;
                     }
                     ValueTokenKind::Dimension { num_len }
@@ -198,10 +198,10 @@ impl<'a> Iterator for ValueTokens<'a> {
                     },
                 });
             }
-            if is_ident_start_byte(b) || b == b'-' || b == b'$' || b == b'@' {
+            if is_css_ident_start(b) || b == b'$' || b == b'@' {
                 let tok_start = i;
                 let mut i = i + 1;
-                while i < end_idx && is_ident_char_byte(bytes[i]) {
+                while i < end_idx && is_css_ident_char(bytes[i]) {
                     i += 1;
                 }
                 let kind = if i < end_idx && bytes[i] == b'(' {
@@ -258,7 +258,7 @@ const fn starts_dimension_unit(bytes: &[u8], i: usize, end: usize) -> bool {
     if b == b'-' {
         return i + 1 < end && bytes[i + 1] == b'-';
     }
-    is_ident_start_byte(b)
+    is_css_ident_start(b)
 }
 
 /// A small inline buffer for collected [`ValueToken`]s. Values with at most

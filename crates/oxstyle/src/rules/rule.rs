@@ -21,8 +21,6 @@ pub enum RuleCategory {
 pub enum RuleFixMeta {
     /// Rule does not provide auto-fixes.
     None,
-    /// Auto-fix is planned but not yet implemented.
-    FixPending,
     /// Rule provides safe auto-fixes.
     Fixable,
     /// Rule provides auto-fixes under certain conditions or options.
@@ -133,7 +131,6 @@ macro_rules! impl_rule_meta {
     (@category restriction) => { $crate::rules::RuleCategory::Restriction };
 
     (@fix none) => { $crate::rules::RuleFixMeta::None };
-    (@fix pending) => { $crate::rules::RuleFixMeta::FixPending };
     (@fix fix) => { $crate::rules::RuleFixMeta::Fixable };
     (@fix conditional) => { $crate::rules::RuleFixMeta::Conditional };
 }
