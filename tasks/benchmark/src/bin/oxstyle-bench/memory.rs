@@ -25,8 +25,8 @@ fn peak_working_set(child: &Child) -> u64 {
         peak_pagefile_usage: usize,
     }
 
-    // SAFETY: the signature matches Win32 `GetProcessMemoryInfo`; callers pass a live
-    // process handle and a valid `ProcessMemoryCounters` buffer sized in `cb`.
+    // Win32 `GetProcessMemoryInfo` signature; the call below passes a live process
+    // handle and a valid `ProcessMemoryCounters` buffer sized in `cb`.
     #[link(name = "psapi")]
     unsafe extern "system" {
         fn GetProcessMemoryInfo(
