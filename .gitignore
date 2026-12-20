@@ -1,3 +1,4 @@
+/node_modules/
 /target
 tasks/benchmark/.workspaces/
 /napi/node_modules/

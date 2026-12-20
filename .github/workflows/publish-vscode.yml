@@ -80,6 +80,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24.24.0'
@@ -109,8 +110,7 @@ jobs:
           gh release download "v${VERSION}" --repo "$GITHUB_REPOSITORY" --pattern "$asset" --dir "$directory"
           tar -xzf "$directory/$asset" -C "$directory"
       - name: Install extension dependencies
-        working-directory: editors/vscode
-        run: npm ci --ignore-scripts --no-audit --no-fund
+        run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Stage server binary
         working-directory: editors/vscode
         env:
@@ -134,7 +134,7 @@ jobs:
           mkdir -p dist-vsix
           flags=()
           if [[ "$VERSION" == *-* ]]; then flags+=(--pre-release); fi
-          npm exec -- vsce package --no-dependencies --target "$VSCODE_TARGET" \
+          pnpm exec vsce package --no-dependencies --target "$VSCODE_TARGET" \
             "${flags[@]}" --out "dist-vsix/oxstyle-vscode-${VERSION}-${VSCODE_TARGET}.vsix"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -157,6 +157,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24.24.0'
@@ -167,8 +168,7 @@ jobs:
           path: vsix
           merge-multiple: true
       - name: Install publishing tools
-        working-directory: editors/vscode
-        run: npm ci --ignore-scripts --no-audit --no-fund
+        run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Publish VSIX packages
         working-directory: editors/vscode
         shell: bash
@@ -180,7 +180,7 @@ jobs:
           if [[ "$VERSION" == *-* ]]; then flags+=(--pre-release); fi
           for file in "$GITHUB_WORKSPACE"/vsix/*.vsix; do
             echo "Publishing $(basename "$file") to VS Code Marketplace"
-            npm exec -- vsce publish --oidc --packagePath "$file" --skip-duplicate "${flags[@]}"
+            pnpm exec vsce publish --oidc --packagePath "$file" --skip-duplicate "${flags[@]}"
           done
 
   publish-open-vsx:
@@ -197,6 +197,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24.24.0'
@@ -207,8 +208,7 @@ jobs:
           path: vsix
           merge-multiple: true
       - name: Install publishing tools
-        working-directory: editors/vscode
-        run: npm ci --ignore-scripts --no-audit --no-fund
+        run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Publish VSIX packages
         working-directory: editors/vscode
         shell: bash
@@ -216,5 +216,5 @@ jobs:
           set -euo pipefail
           for file in "$GITHUB_WORKSPACE"/vsix/*.vsix; do
             echo "Publishing $(basename "$file") to Open VSX"
-            npm exec -- ovsx publish --trusted-publishing --packagePath "$file" --skip-duplicate
+            pnpm exec ovsx publish --trusted-publishing --packagePath "$file" --skip-duplicate
           done

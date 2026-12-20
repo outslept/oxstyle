@@ -9,7 +9,8 @@ on:
     paths:
       - "napi/.changeset/**"
       - "napi/package.json"
-      - "napi/package-lock.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
       - "napi/CHANGELOG.md"
       - "Cargo.toml"
       - "Cargo.lock"
@@ -44,22 +45,23 @@ jobs:
         if: github.event_name == 'push' && github.ref_type == 'branch'
         with:
           persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: github.event_name == 'push' && github.ref_type == 'branch'
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         if: github.event_name == 'push' && github.ref_type == 'branch'
         with:
           node-version: '24.24.0'
           package-manager-cache: false
-      - name: Install npm dependencies
+      - name: Install pnpm dependencies
         if: github.event_name == 'push' && github.ref_type == 'branch'
-        working-directory: napi
-        run: npm ci --ignore-scripts --no-audit --no-fund
+        run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Create or update release pull request
         if: github.event_name == 'push' && github.ref_type == 'branch'
         id: changesets
         uses: changesets/action@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
         with:
           cwd: napi
-          version-script: npm run version
+          version-script: pnpm run version
           commit-message: 'ci: release'
           pr-title: 'ci: release'
           github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -191,6 +193,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24.24.0'
@@ -199,14 +202,16 @@ jobs:
         with:
           pattern: bindings-*
           path: napi/artifacts
+      - name: Install dependencies
+        working-directory: .
+        run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Assemble npm packages
         run: |
-          npm ci --ignore-scripts --no-audit --no-fund
           cp artifacts/bindings-x86_64-unknown-linux-gnu/bindings.js src-js/
           cp artifacts/bindings-x86_64-unknown-linux-gnu/index.d.ts src-js/
-          npm exec -- napi create-npm-dirs
-          npm exec -- napi artifacts
-          npm exec -- napi pre-publish --no-gh-release --skip-optional-publish --root-publisher npm
+          pnpm exec napi create-npm-dirs
+          pnpm exec napi artifacts
+          pnpm exec napi pre-publish --no-gh-release --skip-optional-publish --root-publisher npm
           packages="$RUNNER_TEMP/packages"
           mkdir -p "$packages/bindings"
           npm pack --ignore-scripts --pack-destination "$packages/bindings" ./npm/*

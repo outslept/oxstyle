@@ -1,3 +1,10 @@
+packages:
+  - napi
+  - editors/vscode
+  - playground
+  - tasks/benchmark/stylelint-comparison
+
+linkWorkspacePackages: false
 minimumReleaseAgeExclude:
   - oxstyle-napi-darwin-arm64@0.0.3
   - oxstyle-napi-darwin-x64@0.0.3

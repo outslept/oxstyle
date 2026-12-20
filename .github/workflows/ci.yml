@@ -258,21 +258,19 @@ jobs:
     if: ${{ inputs.release || needs.changes.outputs.vscode == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: editors/vscode
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24.24.0'
           package-manager-cache: false
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run build
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm --dir editors/vscode run typecheck
+      - run: pnpm --dir editors/vscode test
+      - run: pnpm --dir editors/vscode run build
 
   zed:
     name: Zed extension
@@ -374,6 +372,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24.24.0'
@@ -403,16 +402,14 @@ jobs:
           restore-keys: |
             cargo-registry-${{ matrix.target }}-
       - name: Build Node-API
-        working-directory: napi
         run: |
-          npm ci --ignore-scripts --no-audit --no-fund
-          npm run build
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm --dir napi run build
       - name: Test Node-API
         if: matrix.run_tests
-        working-directory: napi
         run: |
-          npm test
-          npm run verify
+          pnpm --dir napi test
+          pnpm --dir napi run verify
       - name: Run system tests
         if: matrix.run_tests
         run: node --test "napi/test/system/**/*.test.*js"

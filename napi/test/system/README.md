@@ -4,7 +4,7 @@ Real-world Stylelint-compatible scenarios for the Node API (`napi/src-js/index.j
 test asserts the normalized public result against a `node:test` snapshot.
 
 Run from the repository root after building the Node-API package (`just napi` or
-`npm --prefix napi run build`):
+`pnpm --dir napi run build`):
 
 ```shell
 just system-tests

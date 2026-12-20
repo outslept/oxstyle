@@ -291,7 +291,7 @@ if (check) {
   const normalize = (text) => text.replace(/\r\n/g, "\n");
   if (normalize(existing) !== normalize(output)) {
     console.error(
-      "src-js/rules.d.ts is out of date. Run `npm run generate:rules` (or `node scripts/generate-rules.mjs`).",
+      "src-js/rules.d.ts is out of date. Run `pnpm run generate:rules` (or `node scripts/generate-rules.mjs`).",
     );
     process.exit(1);
   }

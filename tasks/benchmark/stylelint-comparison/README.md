@@ -22,7 +22,7 @@ git.
 Requirements:
 
 -   Rust and Cargo (to build the release `oxstyle` binary)
--   Node.js and npm
+-   Node.js and pnpm
 -   Git
 -   [hyperfine](https://github.com/sharkdp/hyperfine)
 

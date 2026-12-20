@@ -33,8 +33,7 @@ clone_repo animate-css https://github.com/animate-css/animate.css.git v4.1.1
 
 echo ""
 echo "Installing benchmark dependencies..."
-cd "$ROOT"
-npm ci --ignore-scripts --no-audit --no-fund
+(cd "$REPO_ROOT" && pnpm install --frozen-lockfile --ignore-scripts)
 
 echo ""
 echo "Building oxstyle release binary..."

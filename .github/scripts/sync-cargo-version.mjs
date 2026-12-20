@@ -3,8 +3,8 @@
 //
 // Run after `changeset version`: changesets updates napi/package.json and
 // napi/CHANGELOG.md; this script propagates the version to the Cargo workspace,
-// napi/package-lock.json, the VS Code and Zed extensions, and regenerates
-// all editor extension CHANGELOG.md files from napi/CHANGELOG.md.
+// the VS Code and Zed extensions, and regenerates all editor extension
+// CHANGELOG.md files from napi/CHANGELOG.md.
 //
 // Pass --check to verify the files are already in sync without writing them.
 
@@ -150,12 +150,9 @@ function updateLockPackageVersion(text, packageName) {
   return lines.join(newline)
 }
 
-function updatePackageJsonVersion(text, { lock }) {
+function updatePackageJsonVersion(text) {
   const json = JSON.parse(text)
   json.version = version
-  if (lock && json.packages && json.packages['']) {
-    json.packages[''].version = version
-  }
   return `${JSON.stringify(json, null, 2)}\n`
 }
 
@@ -181,15 +178,7 @@ function generatedFile(path, content) {
 
 const updates = [
   updateFile(`${root}/Cargo.toml`, updateCargoWorkspaceVersion),
-  updateFile(`${napiDir}/package-lock.json`, (text) =>
-    updatePackageJsonVersion(text, { lock: true }),
-  ),
-  updateFile(`${root}/editors/vscode/package.json`, (text) =>
-    updatePackageJsonVersion(text, { lock: false }),
-  ),
-  updateFile(`${root}/editors/vscode/package-lock.json`, (text) =>
-    updatePackageJsonVersion(text, { lock: true }),
-  ),
+  updateFile(`${root}/editors/vscode/package.json`, updatePackageJsonVersion),
   generatedFile(
     `${root}/editors/vscode/CHANGELOG.md`,
     renderExtensionChangelog('the VS Code extension'),
@@ -233,7 +222,7 @@ if (check) {
     console.error(
       `Release metadata is out of sync with napi/package.json (${version}):\n` +
         mismatches.map((path) => `- ${path}`).join('\n') +
-        '\nRun `cd napi && npm run version` to regenerate it.',
+        '\nRun `pnpm --dir napi run version` to regenerate it.',
     )
     process.exit(1)
   }

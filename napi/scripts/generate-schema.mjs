@@ -710,7 +710,7 @@ if (process.argv.includes("--check")) {
   const normalize = (text) => text.replace(/\r\n/g, "\n");
   if (normalize(existing) !== normalize(output)) {
     console.error(
-      "configuration_schema.json is out of date. Run `npm run generate:schema` (or `node scripts/generate-schema.mjs`).",
+      "configuration_schema.json is out of date. Run `pnpm run generate:schema` (or `node scripts/generate-schema.mjs`).",
     );
     process.exit(1);
   }

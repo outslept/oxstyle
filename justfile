@@ -103,18 +103,15 @@ run *args:
 
 # --- Node-API package --------------------------------------------------------
 
-[working-directory: 'napi']
 napi-install:
-    npm ci --ignore-scripts --no-audit --no-fund
+    pnpm install --frozen-lockfile --ignore-scripts
 
-[working-directory: 'napi']
 napi-build:
-    npm run build
+    pnpm --dir napi run build
 
-[working-directory: 'napi']
 napi-test:
-    npm test
-    npm run verify
+    pnpm --dir napi test
+    pnpm --dir napi run verify
 
 # Node-API tests never build without the .node binary, so chain the install.
 napi: napi-install napi-build napi-test
@@ -125,24 +122,21 @@ playground:
 
 # --- VS Code extension -------------------------------------------------------
 
-[working-directory: 'editors/vscode']
 vscode-install:
-    npm ci --ignore-scripts --no-audit --no-fund
+    pnpm install --frozen-lockfile --ignore-scripts
 
-[working-directory: 'editors/vscode']
 vscode-build:
-    npm run build
+    pnpm --dir editors/vscode run build
 
-[working-directory: 'editors/vscode']
 vscode-test:
-    npm run typecheck
-    npm test
+    pnpm --dir editors/vscode run typecheck
+    pnpm --dir editors/vscode test
 
 vscode: vscode-install vscode-build vscode-test
 
 # Build the server and copy it into the extension for packaging or local F5 runs.
 vscode-server: build
-    npm --prefix editors/vscode run stage-server
+    pnpm --dir editors/vscode run stage-server
 
 # --- Zed extension -----------------------------------------------------------
 

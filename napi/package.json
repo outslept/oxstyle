@@ -55,7 +55,7 @@
     "test:types": "tsc --noEmit",
     "test:rules": "node scripts/generate-rules.mjs --check",
     "test:schema": "node scripts/generate-schema.mjs --check",
-    "verify": "npm run test:types && npm run test:rules && npm run test:schema",
+    "verify": "pnpm run test:types && pnpm run test:rules && pnpm run test:schema",
     "version": "changeset version && node ../.github/scripts/sync-cargo-version.mjs"
   },
   "napi": {

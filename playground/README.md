@@ -7,7 +7,7 @@ Side-by-side Stylelint / oxstyle linter.
 The playground uses the published `oxstyle` npm package:
 
 ```sh
-pnpm --dir playground install
+pnpm install --frozen-lockfile --ignore-scripts
 pnpm --dir playground dev
 ```
 

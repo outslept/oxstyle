@@ -226,11 +226,10 @@ see [`tasks/conformance/README.md`](tasks/conformance/README.md) for the runner 
 The Node-API package has its own tests in `napi/`:
 
 ```sh
-cd napi
-npm ci --ignore-scripts --no-audit --no-fund
-npm run build
-npm test
-npm run verify
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm --dir napi run build
+pnpm --dir napi test
+pnpm --dir napi run verify
 ```
 
 Or run all of them from the repository root with `just napi`. After building the Node-API
@@ -341,9 +340,9 @@ pull request when unreleased changesets exist. That pull request runs the npm `v
 changeset version && node ../.github/scripts/sync-cargo-version.mjs
 ```
 
-The version script updates `napi/package.json`, `napi/package-lock.json` and
-`napi/CHANGELOG.md`, then writes the same version into the Cargo workspace and lockfile, the
-VS Code extension manifests, the Zed extension manifests and its lockfile. It also regenerates
+The version script updates `napi/package.json` and `napi/CHANGELOG.md`, then writes the same
+version into the Cargo workspace and lockfile, the VS Code extension manifests, the Zed
+extension manifests and its lockfile. It also regenerates
 `editors/vscode/CHANGELOG.md`, `editors/zed/CHANGELOG.md` and `editors/nvim/CHANGELOG.md` from
 `napi/CHANGELOG.md` so the extension changelogs stay generated rather than hand-maintained.
 

@@ -114,11 +114,10 @@ Tasks can turn oxstyle formatter output into the Problems panel using the contri
 ## Development
 
 ```sh
-cd editors/vscode
-npm install --ignore-scripts --no-audit --no-fund
-npm run typecheck
-npm test
-npm run build
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm --dir editors/vscode run typecheck
+pnpm --dir editors/vscode test
+pnpm --dir editors/vscode run build
 ```
 
 For local manual testing, build the Rust server and stage it into the extension, then open this
@@ -126,8 +125,7 @@ directory in VS Code and press `F5`:
 
 ```sh
 cargo build --release --bin oxstyle
-cd editors/vscode
-npm run stage-server
+pnpm --dir editors/vscode run stage-server
 ```
 
 You can also point `oxstyle.serverPath` at `target/debug/oxstyle` (or `oxstyle.exe` on Windows)
@@ -137,7 +135,7 @@ To package a platform-specific VSIX after building and staging the matching serv
 
 ```sh
 node scripts/stage-server.ts --from /path/to/oxstyle --platform linux --arch x64
-npm exec -- vsce package --no-dependencies --target linux-x64 \
+pnpm exec vsce package --no-dependencies --target linux-x64 \
   --out dist-vsix/oxstyle-vscode-0.0.3-linux-x64.vsix
 ```
 
