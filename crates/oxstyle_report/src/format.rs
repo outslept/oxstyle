@@ -991,8 +991,8 @@ mod tests {
         ctx.cwd = Path::new("");
         ctx.process_cwd = Path::new("/work");
         let style = Style { color: false };
-        assert_eq!(log_from("/work/a/b.css", &ctx, &style), "a/b.css");
-        assert_eq!(log_from("<input css 1>", &ctx, &style), "<input css 1>");
+        assert_eq!(log_from("/work/a/b.css", &ctx, style), "a/b.css");
+        assert_eq!(log_from("<input css 1>", &ctx, style), "<input css 1>");
     }
 
     #[test]

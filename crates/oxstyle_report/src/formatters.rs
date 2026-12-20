@@ -305,8 +305,8 @@ fn string_report_prepared<'p>(
     extra_capacity: usize,
 ) -> String {
     let mut output = String::with_capacity(string_capacity(entries, prepared, extra_capacity));
-    write_invalid_options(entries, &style, &mut output);
-    write_deprecations(entries, &style, &mut output);
+    write_invalid_options(entries, style, &mut output);
+    write_deprecations(entries, style, &mut output);
 
     let mut rows: Vec<Row<'p>> = Vec::with_capacity(
         prepared
@@ -336,7 +336,7 @@ fn string_report_prepared<'p>(
             entry.source.as_deref(),
             warnings,
             ctx,
-            &style,
+            style,
             &mut output,
             &mut rows,
             &mut wrap_line,
@@ -377,7 +377,7 @@ fn string_report_prepared<'p>(
         } else {
             Severity::Warning
         };
-        write_symbol(&mut output, &severity, ctx.terminal.unicode, &style);
+        write_symbol(&mut output, &severity, ctx.terminal.unicode, style);
         output.push(' ');
         push_usize(&mut output, total);
         output.push(' ');
@@ -1060,7 +1060,7 @@ pub(super) struct Style {
 }
 
 impl Style {
-    fn write(&self, ink: Ink, output: &mut String, write: impl FnOnce(&mut String)) {
+    fn write(self, ink: Ink, output: &mut String, write: impl FnOnce(&mut String)) {
         write_styled(output, ink, self.color, write);
     }
 }
@@ -1070,7 +1070,7 @@ fn push_pluralized(output: &mut String, word: &str, count: usize) {
     output.push_str(plural(count));
 }
 
-fn write_invalid_options(entries: &[LintResult], style: &Style, output: &mut String) {
+fn write_invalid_options(entries: &[LintResult], style: Style, output: &mut String) {
     let mut seen: Vec<&str> = Vec::new();
     output.push('\n');
     for entry in entries {
@@ -1088,7 +1088,7 @@ fn write_invalid_options(entries: &[LintResult], style: &Style, output: &mut Str
     }
 }
 
-fn write_deprecations(entries: &[LintResult], style: &Style, output: &mut String) {
+fn write_deprecations(entries: &[LintResult], style: Style, output: &mut String) {
     if !entries.iter().any(|entry| !entry.deprecations.is_empty()) {
         return;
     }
@@ -1126,7 +1126,7 @@ fn formatter_block<'p>(
     source: Option<&str>,
     warnings: &'p [PreparedWarning<'_>],
     ctx: &Context<'_>,
-    style: &Style,
+    style: Style,
     output: &mut String,
     rows: &mut Vec<Row<'p>>,
     wrap_line: &mut String,
@@ -1205,7 +1205,7 @@ fn format_row(
     row: &Row<'_>,
     widths: &Widths,
     message_width: usize,
-    style: &Style,
+    style: Style,
     first: &mut bool,
     output: &mut String,
     wrap_line: &mut String,
@@ -1360,7 +1360,7 @@ fn ink_for(severity: &Severity) -> Option<Ink> {
     }
 }
 
-fn write_symbol(output: &mut String, severity: &Severity, unicode: bool, style: &Style) {
+fn write_symbol(output: &mut String, severity: &Severity, unicode: bool, style: Style) {
     match (severity_symbol(severity, unicode), ink_for(severity)) {
         (Some(symbol), Some(ink)) => write_painted(output, ink, symbol, style.color),
         _ => panic!("Unknown severity: \"{severity}\""),
@@ -1404,7 +1404,7 @@ fn write_source(output: &mut String, source: Option<&str>, ctx: &Context<'_>) {
     }
 }
 
-fn write_log_from(output: &mut String, source: &str, ctx: &Context<'_>, style: &Style) {
+fn write_log_from(output: &mut String, source: &str, ctx: &Context<'_>, style: Style) {
     if source.starts_with('<') {
         style.write(Ink::Underline, output, |output| output.push_str(source));
         return;
@@ -1428,7 +1428,7 @@ fn write_log_from(output: &mut String, source: &str, ctx: &Context<'_>, style: &
 }
 
 #[cfg(test)]
-pub(super) fn log_from(source: &str, ctx: &Context<'_>, style: &Style) -> String {
+pub(super) fn log_from(source: &str, ctx: &Context<'_>, style: Style) -> String {
     let mut output = String::new();
     write_log_from(&mut output, source, ctx, style);
     output
