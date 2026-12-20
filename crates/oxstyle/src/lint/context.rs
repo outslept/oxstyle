@@ -126,7 +126,16 @@ impl<'a> LintContext<'a> {
         }
         let mut statements = Vec::new();
         for_each_declaration_and_at_property(self.source, |statement| {
-            statements.push(statement);
+            let relevant = match &statement {
+                CustomPropertyStmt::AtProperty { .. } => true,
+                CustomPropertyStmt::Declaration { prop, value, .. } => {
+                    prop.starts_with("--")
+                        || memchr::memmem::find(value.as_bytes(), b"--").is_some()
+                }
+            };
+            if relevant {
+                statements.push(statement);
+            }
         });
         let statements = Arc::from(statements);
         self.custom_property_stmts = Some(Arc::clone(&statements));
@@ -270,10 +279,13 @@ impl<'a> LintContext<'a> {
         } else {
             self.comments.partition_point(|c| c.span.start < start)
         };
+        if start_idx == count || self.comments[start_idx].span.start > end {
+            return &[];
+        }
         let end_idx = if self.comments[count - 1].span.end <= end {
             count
         } else {
-            self.comments.partition_point(|c| c.span.end <= end)
+            start_idx + self.comments[start_idx..].partition_point(|c| c.span.end <= end)
         };
         if start_idx < end_idx {
             &self.comments[start_idx..end_idx]

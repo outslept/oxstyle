@@ -361,10 +361,14 @@ impl fmt::Display for Issue {
 #[derive(Debug)]
 pub struct LineIndex {
     line_starts: Vec<u32>,
+    coarse_line_starts: Vec<u32>,
     is_ascii: bool,
 }
 
 impl LineIndex {
+    const LINE_COARSE_SHIFT: usize = 6;
+    const LINE_COARSE_STEP: usize = 1 << Self::LINE_COARSE_SHIFT;
+
     #[must_use]
     pub fn new(source: &str) -> Self {
         let bytes = source.as_bytes();
@@ -374,8 +378,13 @@ impl LineIndex {
         for pos in memchr_iter(b'\n', bytes) {
             line_starts.push((pos + 1) as u32);
         }
+        let mut coarse_line_starts = Vec::with_capacity(line_starts.len().div_ceil(64));
+        for index in (0..line_starts.len()).step_by(Self::LINE_COARSE_STEP) {
+            coarse_line_starts.push(line_starts[index]);
+        }
         Self {
             line_starts,
+            coarse_line_starts,
             is_ascii,
         }
     }
@@ -399,9 +408,16 @@ impl LineIndex {
     #[inline]
     #[must_use]
     pub fn line_of(&self, byte_offset: u32) -> usize {
-        // `line_starts[0] == 0`, so the partition point is always at least 1.
-        self.line_starts
+        // `coarse_line_starts[0] == 0`, so the partition point is always at least 1.
+        let chunk = self
+            .coarse_line_starts
             .partition_point(|&start| start <= byte_offset)
+            - 1;
+        let chunk_start = chunk << Self::LINE_COARSE_SHIFT;
+        let chunk_end = (chunk_start + Self::LINE_COARSE_STEP).min(self.line_starts.len());
+        let within = self.line_starts[chunk_start + 1..chunk_end]
+            .partition_point(|&start| start <= byte_offset);
+        chunk_start + 1 + within
     }
 
     /// 1-based `(line, column)`. An offset inside a character maps to that character.

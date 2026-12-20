@@ -139,6 +139,9 @@ impl CssRule for DeclarationBlockNoDuplicateCustomProperties {
     fn run_once<'a>(&self, ctx: &mut LintContext<'a>) {
         let source = ctx.source;
         let bytes = source.as_bytes();
+        if memchr::memmem::find(bytes, b"--").is_none() {
+            return;
+        }
         let len = bytes.len();
         let mut blocks: Vec<Vec<&'a str>> = vec![Vec::new()];
         let mut stack: Vec<usize> = vec![0];
