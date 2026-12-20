@@ -543,7 +543,7 @@ fn is_inside_type_function_call(string: &str, index: usize) -> bool {
     if open < 4 || !before[open - 4..open].eq_ignore_ascii_case("type") {
         return false;
     }
-    if before[open + 1..].as_bytes().contains(&b')') {
+    if before.as_bytes()[open + 1..].contains(&b')') {
         return false;
     }
     let bytes = before.as_bytes();
@@ -710,7 +710,8 @@ fn is_value_with_unit_after(after: &str) -> OpInfo {
     if unit_len == 0 {
         return OpInfo::default();
     }
-    let boundary = tail[unit_len..].as_bytes();
+    let tail_bytes = tail.as_bytes();
+    let boundary = &tail_bytes[unit_len..];
     let ok = matches!(boundary.first(), None | Some(b',' | b'}' | b')' | b' '));
     OpInfo {
         is: ok,
@@ -723,7 +724,7 @@ fn is_number_after(after: &str) -> OpInfo {
     let Some((num_end, _)) = number_prefix(rest) else {
         return OpInfo::default();
     };
-    let boundary = rest[num_end..].as_bytes();
+    let boundary = &rest.as_bytes()[num_end..];
     let ok = matches!(boundary.first(), None | Some(b',' | b'}' | b')' | b' '));
     OpInfo {
         is: ok,
