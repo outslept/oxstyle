@@ -141,9 +141,28 @@ crate::impl_rule_runner!(NoInvalidPositionAtImportRule, run_once);
 
 impl NoInvalidPositionAtImportRule {
     fn check_stylesheet<'a>(&self, stylesheet: &'a Stylesheet<'a>, ctx: &mut LintContext<'a>) {
+        if !contains_import_at_rule(ctx.source) {
+            return;
+        }
         let mut invalid_position = false;
         self.walk_statements(stylesheet.statements, &mut invalid_position, ctx);
     }
+}
+
+fn contains_import_at_rule(source: &str) -> bool {
+    let bytes = source.as_bytes();
+    let mut from = 0usize;
+    while let Some(relative) = memchr::memchr(b'@', &bytes[from..]) {
+        let start = from + relative + 1;
+        if bytes
+            .get(start..start + 6)
+            .is_some_and(|name| name.eq_ignore_ascii_case(b"import"))
+        {
+            return true;
+        }
+        from = start;
+    }
+    false
 }
 
 /// Mirrors Stylelint's `isStandardSyntaxAtRule(node)`.

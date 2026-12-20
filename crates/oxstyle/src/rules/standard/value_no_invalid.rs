@@ -88,7 +88,9 @@ impl ValueNoInvalid {
             return;
         }
         let value = ctx.slice(span);
-        if !is_standard_syntax_value(value) {
+        if memchr::memchr2(b'(', b')', value.as_bytes()).is_none()
+            || !is_standard_syntax_value(value)
+        {
             return;
         }
         let tokens = tokenize_value(ctx.source, span);

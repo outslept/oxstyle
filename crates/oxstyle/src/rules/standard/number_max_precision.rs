@@ -18,7 +18,7 @@ use crate::{
     context::LintContext,
     utils::{
         OptionMatcher, ValueTokenKind, at_rule_prelude_span,
-        options_matches, parse_option_matchers, tokenize_value,
+        options_matches, parse_option_matchers, value_tokens,
     },
 };
 use oxc_css_parser::{
@@ -175,10 +175,9 @@ impl NumberMaxPrecision {
             return;
         }
 
-        let tokens = tokenize_value(ctx.source, val_span);
         let mut functions: Vec<(bool, usize)> = Vec::new();
 
-        for tok in tokens {
+        for tok in value_tokens(ctx.source, val_span) {
             match tok.kind {
                 ValueTokenKind::Function => {
                     let raw_name = tok.raw[..tok.raw.len() - 1].trim_start_matches(['$', '@']);

@@ -20,6 +20,8 @@
 //!    vendor prefix group (e.g. `-webkit-transition` overrides
 //!    `-webkit-transition-property`, but `transition` does not).
 
+use std::borrow::Cow;
+
 use cow_utils::CowUtils;
 
 use rustc_hash::FxHashMap;
@@ -93,7 +95,7 @@ impl CssRule for DeclarationBlockNoShorthandPropertyOverrides {
 
         // Maps lowercase full property name (e.g. `-webkit-transition-property`)
         // to the most recently seen raw property name in the current block.
-        let mut declarations = FxHashMap::<String, &'a str>::with_capacity_and_hasher(
+        let mut declarations = FxHashMap::<Cow<'a, str>, &'a str>::with_capacity_and_hasher(
             block.statements.len(),
             Default::default(),
         );
@@ -115,8 +117,8 @@ impl CssRule for DeclarationBlockNoShorthandPropertyOverrides {
             }
 
             let lower = raw.cow_to_ascii_lowercase();
-            let prefix = vendor_prefix(&lower).unwrap_or_default();
-            let property = &lower[prefix.len()..];
+            let prefix = vendor_prefix(lower.as_ref()).unwrap_or_default();
+            let property = &lower.as_ref()[prefix.len()..];
 
             let sub_props = longhand_sub_properties_of_shorthand(property).unwrap_or_default();
             let resettables = shorthand_to_reset_to_initial_property(property).unwrap_or_default();
@@ -153,7 +155,7 @@ impl CssRule for DeclarationBlockNoShorthandPropertyOverrides {
                 }
             }
 
-            declarations.insert(lower.into_owned(), raw);
+            declarations.insert(lower, raw);
         }
     }
 }
