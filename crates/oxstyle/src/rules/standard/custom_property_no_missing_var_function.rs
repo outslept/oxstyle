@@ -158,13 +158,6 @@ fn is_property_accepting_dashed_ident(prop: &str, ctx: &LintContext<'_>) -> bool
         })
 }
 
-/// A scanned declaration record within the stylesheet.
-struct DeclRecord<'a> {
-    prop: &'a str,
-    value: &'a str,
-    value_start: usize,
-}
-
 /// Recursively checks a parsed value node for known custom properties missing `var()`.
 fn check_node<'a>(
     node: &ValNode<'a>,
@@ -253,7 +246,6 @@ impl CssRule for CustomPropertyNoMissingVarFunction {
 
     fn run_once<'a>(&self, ctx: &mut LintContext<'a>) {
         let mut known_custom_properties: FxHashSet<&'a str> = FxHashSet::default();
-        let mut decls: Vec<DeclRecord<'a>> = Vec::new();
         let statements = ctx.custom_property_statements();
         for stmt in statements.iter().copied() {
             match stmt {
@@ -266,20 +258,10 @@ impl CssRule for CustomPropertyNoMissingVarFunction {
                         }
                     }
                 }
-                CustomPropertyStmt::Declaration {
-                    prop,
-                    value,
-                    value_start,
-                    ..
-                } => {
+                CustomPropertyStmt::Declaration { prop, .. } => {
                     if prop.starts_with("--") {
                         known_custom_properties.insert(prop);
                     }
-                    decls.push(DeclRecord {
-                        prop,
-                        value: strip_important(value),
-                        value_start,
-                    });
                 }
             }
         }
@@ -288,18 +270,22 @@ impl CssRule for CustomPropertyNoMissingVarFunction {
             return;
         }
 
-        for decl in decls {
-            if !decl.value.contains("--") || is_property_accepting_dashed_ident(decl.prop, ctx) {
+        for stmt in statements.iter().copied() {
+            let CustomPropertyStmt::Declaration {
+                prop,
+                value,
+                value_start,
+                ..
+            } = stmt
+            else {
+                continue;
+            };
+            let value = strip_important(value);
+            if !value.contains("--") || is_property_accepting_dashed_ident(prop, ctx) {
                 continue;
             }
-            for node in &parse_value_nodes(decl.value, 0) {
-                check_node(
-                    node,
-                    decl.value_start,
-                    &known_custom_properties,
-                    Self::NAME,
-                    ctx,
-                );
+            for node in &parse_value_nodes(value, 0) {
+                check_node(node, value_start, &known_custom_properties, Self::NAME, ctx);
             }
         }
     }

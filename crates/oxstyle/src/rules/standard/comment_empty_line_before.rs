@@ -339,7 +339,17 @@ pub(super) fn walk_siblings<'a>(
         Some(i) if ctx.source[..i].ends_with('\r') => "\r\n",
         _ => "\n",
     };
-    walk_container(ast.statements, ast.span, None, ctx, newline, &mut visit);
+    let mut buffers: Vec<Vec<Child<'a>>> = Vec::new();
+    walk_container(
+        ast.statements,
+        ast.span,
+        None,
+        ctx,
+        newline,
+        &mut visit,
+        0,
+        &mut buffers,
+    );
 }
 
 /// Recursively walks a statement container and its interleaved comments.
@@ -350,11 +360,17 @@ fn walk_container<'a>(
     ctx: &mut LintContext<'a>,
     newline: &'static str,
     visit: &mut impl FnMut(Siblings<'a, '_>, &mut LintContext<'a>),
+    depth: usize,
+    buffers: &mut Vec<Vec<Child<'a>>>,
 ) {
     let braced = parent.is_some() && ctx.slice(span).starts_with('{');
     let body_start = span.start + u32::from(braced);
     let body_end = span.end - u32::from(braced && ctx.slice(span).ends_with('}'));
-    let mut children = Vec::with_capacity(statements.len());
+    if buffers.len() <= depth {
+        buffers.resize_with(depth + 1, Vec::new);
+    }
+    let mut children = std::mem::take(&mut buffers[depth]);
+    children.clear();
     let mut end = body_start;
     let push_comments = |start, end, children: &mut Vec<_>| {
         children.extend(
@@ -403,6 +419,8 @@ fn walk_container<'a>(
                     ctx,
                     newline,
                     visit,
+                    depth + 1,
+                    buffers,
                 );
             };
             match statement {
@@ -424,6 +442,7 @@ fn walk_container<'a>(
             }
         }
     }
+    buffers[depth] = children;
 }
 
 /// Computes the end byte offset of `statement`, including its trailing `;` and any inline block
@@ -438,7 +457,7 @@ fn statement_end(ctx: &LintContext<'_>, statement: &Statement<'_>, end: u32, lim
             | Statement::LessVariableDeclaration(_)
             | Statement::PostcssSimpleVarDeclaration(_)
     ) || matches!(statement, Statement::AtRule(at_rule) if at_rule.block.is_none());
-    let mut comments = ctx.comments_in_range(end, limit).iter();
+    let mut comments = None;
     loop {
         let gap = ctx.slice_range(cursor, limit);
         let rest = gap.trim_start_matches(is_whitespace);
@@ -449,6 +468,7 @@ fn statement_end(ctx: &LintContext<'_>, statement: &Statement<'_>, end: u32, lim
         if !accepts_comments_before_semicolon {
             return end;
         }
+        let comments = comments.get_or_insert_with(|| ctx.comments_in_range(end, limit).iter());
         let Some(comment) = comments
             .next()
             .filter(|c| c.kind == CommentKind::Block && c.span.start == cursor)

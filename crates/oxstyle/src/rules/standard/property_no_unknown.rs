@@ -39,7 +39,8 @@ use serde_json::{Map, Value};
 /// Whether `property` is a known standard CSS property (case-insensitive).
 #[must_use]
 pub(crate) fn is_known_property(property: &str) -> bool {
-    KNOWN_PROPERTIES.contains(&property.cow_to_ascii_lowercase().as_ref())
+    let lower = property.cow_to_ascii_lowercase();
+    KNOWN_PROPERTIES.binary_search(&lower.as_ref()).is_ok()
 }
 
 /// Formats the diagnostic message for an unknown property name.
@@ -301,9 +302,9 @@ const KNOWN_PROPERTIES: &[&str] = &[
     "flex-grow",
     "flex-shrink",
     "flex-wrap",
+    "float",
     "flood-color",
     "flood-opacity",
-    "float",
     "font",
     "font-display",
     "font-family",
@@ -639,8 +640,11 @@ fn is_descriptor_declaration(ctx: &LintContext<'_>, node: &AstNode<'_>) -> bool 
         match ancestor.kind() {
             AstKind::QualifiedRule(_) | AstKind::KeyframeBlock(_) => return false,
             AstKind::AtRule(at_rule) => {
-                let name_lower = at_rule.name.name.cow_to_ascii_lowercase();
-                if !NESTING_SUPPORTED_AT_KEYWORDS.contains(&name_lower.as_ref()) {
+                let name = at_rule.name.name;
+                if !NESTING_SUPPORTED_AT_KEYWORDS
+                    .iter()
+                    .any(|keyword| name.eq_ignore_ascii_case(keyword))
+                {
                     return true;
                 }
             }
@@ -712,27 +716,30 @@ impl PropertyNoUnknown {
             return;
         }
 
-        if let Some(AstKind::QualifiedRule(rule)) = nearest_container_ancestor(ctx, node)
+        if !self.ignore_selectors.is_empty()
+            && let Some(AstKind::QualifiedRule(rule)) = nearest_container_ancestor(ctx, node)
             && options_matches(&self.ignore_selectors, ctx.slice(rule.selector.span).trim())
         {
             return;
         }
 
-        if ctx.nodes().ancestors(node.id()).any(|ancestor| {
-            matches!(
-                ancestor.kind(),
-                AstKind::AtRule(at_rule) if options_matches(&self.ignore_at_rules, at_rule.name.name)
-            )
-        }) {
+        if !self.ignore_at_rules.is_empty()
+            && ctx.nodes().ancestors(node.id()).any(|ancestor| {
+                matches!(
+                    ancestor.kind(),
+                    AstKind::AtRule(at_rule) if options_matches(&self.ignore_at_rules, at_rule.name.name)
+                )
+            })
+        {
             return;
         }
 
         let lower = prop.cow_to_ascii_lowercase();
-        if KNOWN_PROPERTIES.contains(&lower.as_ref())
+        let lower = lower.as_ref();
+        if KNOWN_PROPERTIES.binary_search(&lower).is_ok()
             || (self.check_prefixed
-                && (KNOWN_PREFIXED_PROPERTIES.contains(&lower.as_ref())
-                    || crate::utils::PREVIOUSLY_KNOWN_PREFIXED_PROPERTIES
-                        .contains(&lower.as_ref())))
+                && (KNOWN_PREFIXED_PROPERTIES.contains(&lower)
+                    || crate::utils::PREVIOUSLY_KNOWN_PREFIXED_PROPERTIES.contains(&lower)))
         {
             return;
         }

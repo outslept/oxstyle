@@ -151,6 +151,14 @@ fn check_statements<'a>(
                 let Some(value_span) = decl_value_span(source, decl) else {
                     continue;
                 };
+                if !value_span
+                    .slice(source)
+                    .as_bytes()
+                    .windows(2)
+                    .any(|pair| pair == b"--")
+                {
+                    continue;
+                }
                 let tokens = tokenize_value(source, value_span);
                 for (index, token) in tokens.iter().enumerate() {
                     if token.kind != ValueTokenKind::Function {

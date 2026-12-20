@@ -123,52 +123,12 @@ impl DeclarationBlockNoDuplicateCustomProperties {
     fn is_ignored(&self, prop: &str) -> bool {
         self.ignore_properties.iter().any(|m| m.matches(prop))
     }
-
-    /// Recursively checks each declaration block in `eachDeclarationBlock` order.
-    fn check_block<'a>(
-        &self,
-        block_idx: usize,
-        blocks: &[BlockNode<'a>],
-        source: &'a str,
-        seen: &mut FxHashSet<&'a str>,
-        ctx: &mut LintContext<'a>,
-    ) {
-        let block = &blocks[block_idx];
-        if !block.decls.is_empty() {
-            seen.clear();
-            for &prop in &block.decls {
-                if !is_standard_syntax_property(prop) || !is_custom_property(prop) {
-                    continue;
-                }
-                if self.is_ignored(prop) {
-                    continue;
-                }
-                if !seen.insert(prop) {
-                    let start = (prop.as_ptr() as usize - source.as_ptr() as usize) as u32;
-                    let end = start + prop.len() as u32;
-                    ctx.report(Self::NAME, Span { start, end }, rejected_message(prop));
-                }
-            }
-        }
-        for &child_idx in &block.children {
-            self.check_block(child_idx, blocks, source, seen, ctx);
-        }
-    }
 }
 
 /// Formats the diagnostic message when a duplicate custom property is found.
 #[must_use]
 pub fn rejected_message(property: &str) -> String {
     format!("Duplicate custom property \"{property}\"")
-}
-
-/// Represents a declaration block and its nested child blocks.
-#[derive(Default)]
-struct BlockNode<'a> {
-    /// Direct child declaration property slices within this block.
-    decls: Vec<&'a str>,
-    /// Indices of nested child blocks in the arena.
-    children: Vec<usize>,
 }
 
 impl CssRule for DeclarationBlockNoDuplicateCustomProperties {
@@ -180,7 +140,7 @@ impl CssRule for DeclarationBlockNoDuplicateCustomProperties {
         let source = ctx.source;
         let bytes = source.as_bytes();
         let len = bytes.len();
-        let mut blocks: Vec<BlockNode<'a>> = vec![BlockNode::default()];
+        let mut blocks: Vec<Vec<&'a str>> = vec![Vec::new()];
         let mut stack: Vec<usize> = vec![0];
         let mut i = 0;
 
@@ -192,10 +152,7 @@ impl CssRule for DeclarationBlockNoDuplicateCustomProperties {
             }
             if b == b'{' {
                 let new_idx = blocks.len();
-                blocks.push(BlockNode::default());
-                if let Some(&parent_idx) = stack.last() {
-                    blocks[parent_idx].children.push(new_idx);
-                }
+                blocks.push(Vec::new());
                 stack.push(new_idx);
                 i += 1;
                 continue;
@@ -238,7 +195,7 @@ impl CssRule for DeclarationBlockNoDuplicateCustomProperties {
                             && is_standard_syntax_property(prop)
                             && is_custom_property(prop)
                         {
-                            blocks[current_idx].decls.push(prop);
+                            blocks[current_idx].push(prop);
                         }
                         i = skip_braces(source, i);
                         while i < len && bytes[i].is_ascii_whitespace() {
@@ -251,10 +208,7 @@ impl CssRule for DeclarationBlockNoDuplicateCustomProperties {
                     }
                 }
                 let new_idx = blocks.len();
-                blocks.push(BlockNode::default());
-                if let Some(&parent_idx) = stack.last() {
-                    blocks[parent_idx].children.push(new_idx);
-                }
+                blocks.push(Vec::new());
                 stack.push(new_idx);
                 i += 1;
             } else {
@@ -267,7 +221,7 @@ impl CssRule for DeclarationBlockNoDuplicateCustomProperties {
                         && is_standard_syntax_property(prop)
                         && let Some(&current_idx) = stack.last()
                     {
-                        blocks[current_idx].decls.push(prop);
+                        blocks[current_idx].push(prop);
                     }
                 }
                 if i < len && bytes[i] == b';' {
@@ -277,7 +231,22 @@ impl CssRule for DeclarationBlockNoDuplicateCustomProperties {
         }
 
         let mut seen: FxHashSet<&'a str> = FxHashSet::default();
-        self.check_block(0, &blocks, source, &mut seen, ctx);
+        for decls in &blocks {
+            if decls.is_empty() {
+                continue;
+            }
+            seen.clear();
+            for &prop in decls {
+                if self.is_ignored(prop) {
+                    continue;
+                }
+                if !seen.insert(prop) {
+                    let start = (prop.as_ptr() as usize - source.as_ptr() as usize) as u32;
+                    let end = start + prop.len() as u32;
+                    ctx.report(Self::NAME, Span { start, end }, rejected_message(prop));
+                }
+            }
+        }
     }
 }
 
