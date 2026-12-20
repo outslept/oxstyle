@@ -272,16 +272,7 @@ pub struct LintSettings {
     pub compute_edit_info: bool,
 }
 
-/// A rule that ran on a text, as Stylelint lists it in `ruleMetadata`.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RunRule {
-    /// The rule name.
-    pub name: String,
-    /// Whether Stylelint declares the rule `fixable`.
-    pub fixable: bool,
-    /// The `url` secondary option of the rule, which Stylelint puts on the warnings of that rule.
-    pub url: Option<std::sync::Arc<str>>,
-}
+pub use crate::diagnostic::RunRule;
 
 /// The custom `url` of the rule that reported a warning, like `customUrls` in Stylelint.
 /// Only a rule that ran has one: the warnings of `CssSyntaxError` and of disable comments
@@ -356,15 +347,7 @@ pub fn lint_source(
     let rules = if warnings.iter().any(|w| w.rule == PARSE_ERROR_RULE) {
         Vec::new()
     } else {
-        resolved
-            .rule_set()
-            .names()
-            .map(|name| RunRule {
-                name: name.to_owned(),
-                fixable: crate::rules::RuleSet::fixable_in_stylelint(name),
-                url: resolved.custom_url(name),
-            })
-            .collect()
+        resolved.run_rules().to_vec()
     };
     // After fixing, warning positions describe the new text, so edit info (which is
     // relative to `source`) is only meaningful without a fix. A syntax error has none.

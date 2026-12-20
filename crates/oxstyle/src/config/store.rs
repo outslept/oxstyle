@@ -9,6 +9,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::{load, model::Config, overrides::OverrideSelector};
 use crate::{
+    diagnostic::RunRule,
     lint::{DisableScope, LintOptions, LintPatch},
     rules::{RuleSet, RuleSettings},
 };
@@ -34,6 +35,7 @@ pub struct ResolvedConfig {
     pub(crate) disable_scope: DisableScope,
     cache_key: String,
     rule_set: OnceLock<RuleSet>,
+    run_rules: OnceLock<Vec<RunRule>>,
 }
 
 impl fmt::Debug for ResolvedConfig {
@@ -60,6 +62,20 @@ impl ResolvedConfig {
     pub(crate) fn rule_set(&self) -> &RuleSet {
         self.rule_set
             .get_or_init(|| crate::rules::build_rule_set(&self.rules))
+    }
+
+    /// Metadata for the active rules, built once per resolved configuration.
+    pub(crate) fn run_rules(&self) -> &[RunRule] {
+        self.run_rules.get_or_init(|| {
+            self.rule_set()
+                .names()
+                .map(|name| RunRule {
+                    name: name.to_owned(),
+                    fixable: RuleSet::fixable_in_stylelint(name),
+                    url: self.custom_url(name),
+                })
+                .collect()
+        })
     }
 
     /// Stable key of the effective configuration for cache invalidation.
@@ -210,6 +226,7 @@ impl ConfigStore {
             disable_scope,
             cache_key,
             rule_set: OnceLock::new(),
+            run_rules: OnceLock::new(),
         }
     }
 }

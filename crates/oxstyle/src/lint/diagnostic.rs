@@ -263,6 +263,17 @@ pub struct Diagnostic {
     pub(crate) position: Option<(usize, usize, usize, usize)>,
 }
 
+/// A rule that ran on a text, as Stylelint lists it in `ruleMetadata`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RunRule {
+    /// The rule name.
+    pub name: String,
+    /// Whether Stylelint declares the rule `fixable`.
+    pub fixable: bool,
+    /// The `url` secondary option of the rule, which Stylelint puts on the warnings of that rule.
+    pub url: Option<std::sync::Arc<str>>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct StylelintWarning {
     pub line: usize,
