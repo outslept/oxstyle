@@ -378,6 +378,26 @@ impl ValNode<'_> {
     }
 }
 
+const fn value_word_special() -> [bool; 256] {
+    let mut table = [false; 256];
+    table[b' ' as usize] = true;
+    table[b'\t' as usize] = true;
+    table[b'\n' as usize] = true;
+    table[b'\r' as usize] = true;
+    table[0x0C] = true;
+    table[b'\\' as usize] = true;
+    table[b',' as usize] = true;
+    table[b'/' as usize] = true;
+    table[b':' as usize] = true;
+    table[b'(' as usize] = true;
+    table[b')' as usize] = true;
+    table[b'\'' as usize] = true;
+    table[b'"' as usize] = true;
+    table
+}
+
+static VALUE_WORD_SPECIAL: [bool; 256] = value_word_special();
+
 /// Parses a CSS value string into [`ValNode`] items (words, separators, and function calls).
 #[must_use]
 pub fn parse_value_nodes<'a>(s: &'a str, base_offset: usize) -> Vec<ValNode<'a>> {
@@ -433,17 +453,14 @@ pub fn parse_value_nodes<'a>(s: &'a str, base_offset: usize) -> Vec<ValNode<'a>>
 
         let word_start = i;
         while i < len {
-            if bytes[i] == b'\\' {
+            while i < len && !VALUE_WORD_SPECIAL[bytes[i] as usize] {
+                i += 1;
+            }
+            if i < len && bytes[i] == b'\\' {
                 i = skip_escape(s, i);
                 continue;
             }
-            if bytes[i].is_ascii_whitespace()
-                || matches!(bytes[i], b',' | b'/' | b':' | b'(' | b')' | b'\'' | b'"')
-                || (i + 1 < len && bytes[i] == b'/' && matches!(bytes[i + 1], b'*' | b'/'))
-            {
-                break;
-            }
-            i += 1;
+            break;
         }
         let word = &s[word_start..i];
         if i < len && bytes[i] == b'(' {

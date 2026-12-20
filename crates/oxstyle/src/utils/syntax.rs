@@ -33,8 +33,6 @@ const AUTHORITY_SCHEMES: [&str; 5] = ["http", "https", "ws", "wss", "ftp"];
 const HEX_COLOR_LENGTHS: [usize; 4] = [3, 4, 6, 8];
 /// Leading hex digits required by the shortest valid color form (`#rgb`).
 const HEX_COLOR_MIN_DIGITS: usize = 3;
-/// Unary or binary operators that may precede a value token.
-const VALUE_OPERATORS: [char; 4] = ['+', '-', '*', '/'];
 /// Punctuation allowed in a SCSS expression inside `url()`, besides ASCII
 /// letters, digits and whitespace.
 const URL_EXPRESSION_PUNCTUATION: &[u8] = b"$_+-,./*'\"@#?";
@@ -151,7 +149,9 @@ pub fn blur_interpolation(source: &str, replacement: &str) -> String {
 #[inline]
 #[must_use]
 pub fn is_scss_variable(property: &str) -> bool {
-    property.starts_with('$') || property.contains(".$")
+    let bytes = property.as_bytes();
+    bytes.first() == Some(&b'$')
+        || (memchr::memchr(b'$', bytes).is_some() && memchr::memmem::find(bytes, b".$").is_some())
 }
 
 /// Returns `true` if `prop` is a CSS custom property (`--*`).
@@ -242,12 +242,15 @@ pub fn is_standard_syntax_value(value: &str) -> bool {
     if trimmed.is_empty() {
         return true;
     }
-    let normalized = trimmed.strip_prefix(VALUE_OPERATORS).unwrap_or(trimmed);
-    if normalized.starts_with(['$', '@']) {
+    let normalized = match trimmed.as_bytes().first() {
+        Some(b'+' | b'-' | b'*' | b'/') => &trimmed[1..],
+        _ => trimmed,
+    };
+    if matches!(normalized.as_bytes().first(), Some(b'$' | b'@')) {
         return false;
     }
     if memchr::memchr(b'$', value.as_bytes()).is_some()
-        && value.find(".$").is_some_and(|idx| idx > 0)
+        && memchr::memmem::find(value.as_bytes(), b".$").is_some_and(|idx| idx > 0)
     {
         return false;
     }
@@ -339,22 +342,26 @@ pub fn is_standard_syntax_selector(selector: &str) -> bool {
         return false;
     }
     let trimmed = selector.trim();
-    if trimmed.starts_with('%')
+    let bytes = trimmed.as_bytes();
+    let ends_paren = trimmed.ends_with(')');
+    let has_colon = memchr::memchr(b':', bytes).is_some();
+    if bytes.first() == Some(&b'%')
         || trimmed.ends_with(':')
-        || trimmed.contains(":extend")
-        || trimmed.contains("<%")
-        || trimmed.contains("%>")
+        || (has_colon && memchr::memmem::find(bytes, b":extend").is_some())
+        || (memchr::memchr(b'%', bytes).is_some()
+            && (memchr::memmem::find(bytes, b"<%").is_some()
+                || memchr::memmem::find(bytes, b"%>").is_some()))
         || has_line_comment(trimmed)
     {
         return false;
     }
-    if trimmed.ends_with(')') && !trimmed.contains(':') {
+    if ends_paren && !has_colon {
         return false;
     }
     // A Less mixin definition with a variable parameter: `.foo(@a)`. The `(@`
     // pair can never reach the end of a string that ends in `)`, so no extra
     // position check is needed.
-    !(trimmed.ends_with(')') && trimmed.contains("(@"))
+    !(ends_paren && memchr::memmem::find(bytes, b"(@").is_some())
 }
 
 /// Returns `true` if `s` contains a `//` outside strings, attribute blocks, and

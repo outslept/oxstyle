@@ -400,6 +400,12 @@ impl LineIndex {
     /// 1-based `(line, column)`. An offset inside a character maps to that character.
     #[inline]
     pub fn line_col(&self, source: &str, byte_offset: u32) -> (usize, usize) {
+        let (line, units_before, _) = self.line_col_parts(source, byte_offset);
+        (line, units_before + 1)
+    }
+
+    #[inline]
+    fn line_col_parts(&self, source: &str, byte_offset: u32) -> (usize, usize, usize) {
         let offset = (byte_offset as usize).min(source.len());
         let line = self.line_of(offset as u32);
         let line_start = self.line_starts[line - 1] as usize;
@@ -416,7 +422,7 @@ impl LineIndex {
                 .map(char::len_utf16)
                 .sum::<usize>()
         };
-        (line, units_before + 1)
+        (line, units_before, line_start)
     }
 
     /// Converts a byte [`Span`] into 1-based `(line, column, end_line, end_column)`
@@ -427,13 +433,34 @@ impl LineIndex {
     #[inline]
     #[must_use]
     pub fn span_line_col(&self, source: &str, span: Span) -> (usize, usize, usize, usize) {
-        let (line, column) = self.line_col(source, span.start);
+        let (line, units_before, line_start) = self.line_col_parts(source, span.start);
+        let column = units_before + 1;
         if span.end > span.start {
             // A range one past the end (Stylelint's whole-root report) ends one
             // column past the source's last position.
             if span.end as usize == source.len() + 1 {
                 let (end_line, end_column) = self.line_col(source, source.len() as u32);
                 return (line, column, end_line, end_column + 1);
+            }
+            let end_offset = (span.end as usize).min(source.len());
+            let next_line_start = self
+                .line_starts
+                .get(line)
+                .map_or(usize::MAX, |&start| start as usize);
+            if end_offset < next_line_start {
+                let end_units_before = if self.is_ascii {
+                    end_offset - line_start
+                } else {
+                    let mut end = end_offset;
+                    while !source.is_char_boundary(end) {
+                        end -= 1;
+                    }
+                    source[line_start..end]
+                        .chars()
+                        .map(char::len_utf16)
+                        .sum::<usize>()
+                };
+                return (line, column, line, end_units_before + 1);
             }
             let (end_line, end_column) = self.line_col(source, span.end);
             return (line, column, end_line, end_column);

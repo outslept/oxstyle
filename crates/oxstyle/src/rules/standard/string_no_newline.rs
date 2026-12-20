@@ -54,6 +54,27 @@ crate::define_oxstyle_rule! {
     }
 }
 
+const fn string_newline_special() -> [bool; 256] {
+    let mut table = [false; 256];
+    table[b'\\' as usize] = true;
+    table[b'/' as usize] = true;
+    table[b'\'' as usize] = true;
+    table[b'"' as usize] = true;
+    table[b'<' as usize] = true;
+    table[b'{' as usize] = true;
+    table[b'}' as usize] = true;
+    table[b';' as usize] = true;
+    table[b':' as usize] = true;
+    table[b'(' as usize] = true;
+    table[b')' as usize] = true;
+    table[b'[' as usize] = true;
+    table[b']' as usize] = true;
+    table[b'\n' as usize] = true;
+    table
+}
+
+static STRING_NEWLINE_SPECIAL: [bool; 256] = string_newline_special();
+
 impl StringNoNewline {
     pub fn from_config(secondary: Option<&Map<String, Value>>) -> Self {
         let ignore = parse_option_matchers(secondary, "ignore");
@@ -71,6 +92,11 @@ impl StringNoNewline {
         let mut pending = Vec::new();
 
         while i <= len {
+            if head.is_some() {
+                while i < len && !STRING_NEWLINE_SPECIAL[bytes[i] as usize] {
+                    i += 1;
+                }
+            }
             let byte = bytes.get(i).copied().unwrap_or(b';');
 
             if i + 1 < len && bytes[i] == b'<' && bytes[i + 1] == b'%' {
@@ -225,6 +251,9 @@ impl StringNoNewline {
     fn check_stylesheet<'a>(&self, _ast: &'a Stylesheet<'a>, ctx: &mut LintContext<'a>) {
         let bytes = ctx.source.as_bytes();
         if !bytes.contains(&b'\n') && !bytes.contains(&b'\r') {
+            return;
+        }
+        if memchr::memchr2(b'"', b'\'', bytes).is_none() {
             return;
         }
         let trimmed = ctx.source.trim_start();

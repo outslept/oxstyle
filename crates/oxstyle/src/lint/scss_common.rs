@@ -201,6 +201,9 @@ pub fn function_calls<'a>(source: &'a str, span: Span) -> Vec<FunctionCall<'a>> 
     let mut calls: Vec<FunctionCall<'a>> = Vec::new();
     let start = (span.start as usize).min(bytes.len());
     let end = (span.end as usize).min(bytes.len());
+    if start >= end || memchr::memchr(b'(', bytes.get(start..end).unwrap_or(&[])).is_none() {
+        return calls;
+    }
     let mut i = start;
     let mut quote: Option<u8> = None;
     while i < end {
