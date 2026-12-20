@@ -25,40 +25,19 @@ struct OpInfo {
 }
 
 pub(super) fn find_operators(string: &str, is_after_colon: bool) -> Vec<SassOperator> {
-    let modes = [
-        Mode {
+    let bytes = string.as_bytes();
+    let mut modes: Vec<Mode> = Vec::new();
+    let mut result = Vec::new();
+    for (i, character) in string.char_indices() {
+        let last_mode = modes.last().copied().unwrap_or(Mode {
             kind: "normal",
             calculation: true,
             character: None,
-        },
-        Mode {
-            kind: "unused",
-            calculation: false,
-            character: None,
-        },
-        Mode {
-            kind: "unused",
-            calculation: false,
-            character: None,
-        },
-        Mode {
-            kind: "unused",
-            calculation: false,
-            character: None,
-        },
-        Mode {
-            kind: "unused",
-            calculation: false,
-            character: None,
-        },
-    ];
-    let mut modes: Vec<Mode> = vec![modes[0]];
-    let mut result = Vec::new();
-    for (i, character) in string.char_indices() {
-        let last_index = modes.len() - 1;
-        let last_mode = modes[last_index];
-        let next_is_brace = string[i + character.len_utf8()..].starts_with('{');
-        let has_brace_after = string.len() > i + character.len_utf8() + 1;
+        });
+        let after_char = i + character.len_utf8();
+        let next_byte = bytes.get(after_char).copied();
+        let next_is_brace = next_byte == Some(b'{');
+        let has_brace_after = bytes.len() > after_char + 1;
 
         if character == '"' || character == '\'' {
             if last_mode.calculation {
@@ -69,7 +48,7 @@ pub(super) fn find_operators(string: &str, is_after_colon: bool) -> Vec<SassOper
                 });
             } else if last_mode.kind == "string"
                 && last_mode.character == Some(character)
-                && !string[..i].ends_with('\\')
+                && i.checked_sub(1).and_then(|prev| bytes.get(prev)) != Some(&b'\\')
             {
                 modes.pop();
             }
@@ -81,34 +60,30 @@ pub(super) fn find_operators(string: &str, is_after_colon: bool) -> Vec<SassOper
                 calculation: true,
                 character: None,
             });
-        } else if character == '}' && modes.len() > 1 {
+        } else if character == '}' && !modes.is_empty() {
             modes.pop();
         }
 
-        if !modes.last().is_some_and(|mode| mode.calculation) {
+        if !modes.last().is_none_or(|mode| mode.calculation) {
             continue;
         }
 
-        let rest = &string[i..];
         let is_math = matches!(character, '+' | '/' | '-' | '*' | '%')
             && math_operator_char_type(string, i, is_after_colon) == "op";
-        let is_angle = (character == '<' || character == '>')
-            && rest
-                .strip_prefix(character)
-                .is_some_and(|after| !after.starts_with('='))
+        let is_angle = matches!(character, '<' | '>')
+            && next_byte != Some(b'=')
             && !is_inside_type_function_call(string, i);
         if is_math || is_angle {
             result.push(SassOperator {
                 start: i,
-                end: i + character.len_utf8(),
+                end: after_char,
             });
         }
 
-        if rest.starts_with(">=")
-            || rest.starts_with("<=")
-            || rest.starts_with("!=")
-            || rest.starts_with("==")
-        {
+        if matches!(
+            (bytes[i], next_byte),
+            (b'>', Some(b'=')) | (b'<', Some(b'=')) | (b'!', Some(b'=')) | (b'=', Some(b'='))
+        ) {
             result.push(SassOperator {
                 start: i,
                 end: i + 2,
@@ -146,7 +121,7 @@ fn check_multiplication(string: &str, index: usize) -> &'static str {
     }
     if inside_fn.is
         && let Some(fn_name) = inside_fn.fn_name
-        && has_star_call(string, &fn_name)
+        && has_star_call(string, fn_name)
     {
         return "char";
     }
@@ -264,7 +239,7 @@ fn check_minus(string: &str, index: usize) -> &'static str {
             return "op";
         }
         if is_inside_interpolation(string, index) {
-            if inside_fn.is && inside_fn.fn_name.as_deref() == Some("url") {
+            if inside_fn.is && inside_fn.fn_name == Some("url") {
                 return "op";
             }
             if inside_fn.is {
@@ -351,7 +326,7 @@ fn check_slash(string: &str, index: usize, is_after_colon: bool) -> &'static str
         return "char";
     }
     let inside_fn = is_inside_function_call(string, index);
-    if inside_fn.is && inside_fn.fn_name.as_deref() == Some("url") {
+    if inside_fn.is && inside_fn.fn_name == Some("url") {
         if is_inside_interpolation(string, index) {
             return "op";
         }
@@ -387,9 +362,7 @@ fn check_slash(string: &str, index: usize, is_after_colon: bool) -> &'static str
     {
         return "op";
     }
-    if is_inside_parens(string, index)
-        || (inside_fn.is && inside_fn.fn_name.as_deref() != Some("url"))
-    {
+    if is_inside_parens(string, index) || (inside_fn.is && inside_fn.fn_name != Some("url")) {
         return "op";
     }
     "char"
@@ -463,30 +436,89 @@ fn is_inside_interpolation(string: &str, index: usize) -> bool {
     RE.is_match(string[..index].trim())
 }
 
-struct FunctionCallInfo {
+struct FunctionCallInfo<'a> {
     is: bool,
-    fn_name: Option<String>,
+    fn_name: Option<&'a str>,
 }
 
-fn is_inside_function_call(string: &str, index: usize) -> FunctionCallInfo {
-    static BEFORE: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?i)(?:[a-z_-][A-Za-z0-9_-]*\()?(:?[a-z_-][A-Za-z0-9_-]*)\(").expect("regex")
-    });
-    static AFTER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[^(]+\)").expect("regex"));
+fn is_inside_function_call<'a>(string: &'a str, index: usize) -> FunctionCallInfo<'a> {
     let before = string[..index].trim();
     let after = string[index + 1..].trim();
-    if let Some(caps) = BEFORE.captures(before)
-        && AFTER.is_match(after)
-    {
+    let after_bytes = after.as_bytes();
+    let limit = memchr::memchr(b'(', after_bytes).unwrap_or(after_bytes.len());
+    if limit <= 1 || memchr::memchr(b')', after_bytes.get(1..limit).unwrap_or(&[])).is_none() {
         return FunctionCallInfo {
-            is: true,
-            fn_name: caps.get(1).map(|m| m.as_str().to_string()),
+            is: false,
+            fn_name: None,
         };
     }
+    let fn_name = if before.is_ascii() {
+        function_name_in_ascii_before(before)
+    } else {
+        static BEFORE: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(r"(?i)(?:[a-z_-][A-Za-z0-9_-]*\()?(:?[a-z_-][A-Za-z0-9_-]*)\(")
+                .expect("regex")
+        });
+        BEFORE
+            .captures(before)
+            .and_then(|caps| caps.get(1).map(|m| m.as_str()))
+    };
     FunctionCallInfo {
-        is: false,
-        fn_name: None,
+        is: fn_name.is_some(),
+        fn_name,
     }
+}
+
+/// Matches the `BEFORE` regex of [`is_inside_function_call`] on ASCII input and returns
+/// the captured optional-colon name without the regex engine.
+fn function_name_in_ascii_before(before: &str) -> Option<&str> {
+    let bytes = before.as_bytes();
+    let is_start = |byte: u8| byte.is_ascii_alphabetic() || matches!(byte, b'_' | b'-');
+    let ident_end = |start: usize| {
+        let mut end = start + 1;
+        while bytes
+            .get(end)
+            .is_some_and(|byte| byte.is_ascii_alphanumeric() || matches!(*byte, b'_' | b'-'))
+        {
+            end += 1;
+        }
+        end
+    };
+    let mut pos = 0;
+    while pos < bytes.len() {
+        let byte = bytes[pos];
+        if byte == b':' {
+            let start = pos + 1;
+            if bytes.get(start).is_some_and(|byte| is_start(*byte)) {
+                let end = ident_end(start);
+                if bytes.get(end) == Some(&b'(') {
+                    return Some(&before[pos..end]);
+                }
+            }
+            pos += 1;
+        } else if is_start(byte) {
+            let end = ident_end(pos);
+            if bytes.get(end) == Some(&b'(') {
+                let after_open = end + 1;
+                let (colon_start, name_start) = if bytes.get(after_open) == Some(&b':') {
+                    (after_open, after_open + 1)
+                } else {
+                    (after_open, after_open)
+                };
+                if bytes.get(name_start).is_some_and(|byte| is_start(*byte)) {
+                    let name_end = ident_end(name_start);
+                    if bytes.get(name_end) == Some(&b'(') {
+                        return Some(&before[colon_start..name_end]);
+                    }
+                }
+                return Some(&before[pos..end]);
+            }
+            pos = end;
+        } else {
+            pos += 1;
+        }
+    }
+    None
 }
 
 fn is_inside_type_function_call(string: &str, index: usize) -> bool {
