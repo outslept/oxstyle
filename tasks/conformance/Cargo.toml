@@ -7,7 +7,7 @@ repository.workspace = true
 license.workspace = true
 publish = false
 description = "Stylelint conformance runner and snapshot ratchet for oxstyle"
-readme = "../../README.md"
+readme = "README.md"
 keywords = ["css", "scss", "lint", "stylelint", "conformance"]
 categories = ["development-tools", "testing"]
 

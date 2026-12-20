@@ -210,7 +210,8 @@ not report" cases before the violations.
 
 `tasks/conformance` extracts rule tests from pinned checkouts of Stylelint, `stylelint-order`,
 `stylelint-scss`, `stylelint-less` and `stylelint-stylistic`, runs them against oxstyle, and
-compares warnings, positions, fixes and `EditInfo`. The snapshots live in `tasks/conformance/snapshots/`.
+compares warnings, positions, fixes and `EditInfo`. The snapshots live in `tasks/conformance/snapshots/`;
+see [`tasks/conformance/README.md`](tasks/conformance/README.md) for the runner and snapshot layout.
 
 - `just conformance` runs all suites and refreshes snapshots.
 - `just conformance-check` runs a release verification without writing snapshots.

@@ -192,7 +192,8 @@ opening rule documentation, linting workspace files and clearing problems.
 `stylelint-scss`, `stylelint-less` and `stylelint-stylistic`. Each upstream repository is cloned
 shallowly into git-ignored `tasks/conformance/repos/`, and its rule tests are extracted at
 runtime with Node; no `npm install` or fixture corpus is needed. Snapshots live in
-`tasks/conformance/snapshots/`.
+`tasks/conformance/snapshots/`. See [`tasks/conformance/README.md`](tasks/conformance/README.md)
+for suite and snapshot details.
 
 The current extraction covers 457 rule entries across the pinned suites and extracts 22,306
 cases. Of those, 21,932 evaluated cases pass in strict mode with 0 failures and 0 panics; 355
