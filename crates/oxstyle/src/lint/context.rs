@@ -52,7 +52,7 @@ pub struct LintContext<'a> {
     current_flags: NodeFlags,
     configured_rules: Option<Arc<[ConfiguredRuleOption]>>,
     scss_tree: Option<Tree<'a>>,
-    scss_operator_sites: Option<Arc<[OperatorSite]>>,
+    scss_operator_sites: Option<Arc<[OperatorSite<'a>]>>,
     custom_property_stmts: Option<Arc<[CustomPropertyStmt<'a>]>>,
     diagnostics: Vec<Diagnostic>,
 }
@@ -108,8 +108,8 @@ impl<'a> LintContext<'a> {
     #[inline]
     pub(crate) fn cached_operator_sites(
         &mut self,
-        build: impl FnOnce() -> Arc<[OperatorSite]>,
-    ) -> Arc<[OperatorSite]> {
+        build: impl FnOnce() -> Arc<[OperatorSite<'a>]>,
+    ) -> Arc<[OperatorSite<'a>]> {
         if let Some(sites) = &self.scss_operator_sites {
             return Arc::clone(sites);
         }

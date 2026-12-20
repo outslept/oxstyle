@@ -477,10 +477,10 @@ pub struct Tree<'a> {
     pub nodes: Arc<[Node<'a>]>,
 }
 
-pub struct OperatorSite {
+pub struct OperatorSite<'a> {
     pub start: u32,
     pub end: u32,
-    pub symbol: String,
+    pub symbol: &'a str,
     pub segment_start: u32,
     pub segment_end: u32,
     pub before_ok: bool,

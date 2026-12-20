@@ -2,8 +2,6 @@
 
 use std::sync::Arc;
 
-use cow_utils::CowUtils;
-
 use serde_json::Value;
 
 use super::common::{NodeKind, OperatorSite, Tree, tree};
@@ -62,7 +60,6 @@ impl CssRule for ScssOperatorNoUnspaced {
 
     fn run_once<'a>(&self, ctx: &mut LintContext<'a>) {
         let tree = tree(ctx);
-        let source = tree.source;
         let sites = operator_sites(ctx, &tree);
         for site in sites.iter() {
             if !site.before_ok {
@@ -86,7 +83,6 @@ impl CssRule for ScssOperatorNoUnspaced {
                 );
             }
         }
-        let _ = source;
     }
 }
 
@@ -125,11 +121,14 @@ fn after_ok(source: &str, segment_end: u32, end: usize) -> bool {
     byte == b'\n' || source[end..limit].starts_with("\r\n")
 }
 
-pub(super) fn operator_sites(ctx: &mut LintContext<'_>, tree: &Tree<'_>) -> Arc<[OperatorSite]> {
+pub(super) fn operator_sites<'a>(
+    ctx: &mut LintContext<'a>,
+    tree: &Tree<'a>,
+) -> Arc<[OperatorSite<'a>]> {
     ctx.cached_operator_sites(|| Arc::from(compute_operator_sites(tree)))
 }
 
-fn compute_operator_sites(tree: &Tree<'_>) -> Vec<OperatorSite> {
+fn compute_operator_sites<'a>(tree: &Tree<'a>) -> Vec<OperatorSite<'a>> {
     let source = tree.source;
     let mut out = Vec::new();
     for (id, _) in tree.nodes.iter().enumerate().skip(1) {
@@ -181,7 +180,6 @@ fn compute_operator_sites(tree: &Tree<'_>) -> Vec<OperatorSite> {
         }
     }
     // Interpolation inside CSS comments.
-    let bytes = source.as_bytes();
     let mut pos = 0usize;
     while let Some(rel) = source[pos..].find("/*") {
         let start = pos + rel;
@@ -192,18 +190,17 @@ fn compute_operator_sites(tree: &Tree<'_>) -> Vec<OperatorSite> {
         add_interpolations(source, start as u32 + 2, end as u32, &mut out);
         pos = end + 2;
     }
-    let _ = bytes;
     out.sort_by_key(|site| (site.start, site.end));
     out.dedup_by(|a, b| a.start == b.start && a.end == b.end);
     out
 }
 
-fn add_span_masking_urls(
-    source: &str,
+fn add_span_masking_urls<'a>(
+    source: &'a str,
     start: u32,
     end: u32,
     is_after_colon: bool,
-    out: &mut Vec<OperatorSite>,
+    out: &mut Vec<OperatorSite<'a>>,
 ) {
     let start_usize = start as usize;
     let end_usize = (end as usize).min(source.len());
@@ -241,7 +238,7 @@ fn add_span_masking_urls(
     for op in find_operators(&masked_string, is_after_colon) {
         let abs_start = start_usize + op.start;
         let abs_end = start_usize + op.end;
-        let symbol = source[abs_start..abs_end].to_string();
+        let symbol = &source[abs_start..abs_end];
         out.push(OperatorSite {
             start: abs_start as u32,
             end: abs_end as u32,
@@ -255,17 +252,26 @@ fn add_span_masking_urls(
 }
 
 fn is_data_uri(value: &str) -> bool {
-    let lower = value.cow_to_ascii_lowercase();
-    if let Some(pos) = lower.find("url(") {
-        let rest = value[pos + 4..].trim_start_matches([' ', '\t', '\n', '\r', '"', '\'']);
-        if rest.cow_to_ascii_lowercase().starts_with("data:") {
-            return true;
-        }
-    }
-    false
+    let bytes = value.as_bytes();
+    let Some(pos) = bytes
+        .windows(4)
+        .position(|window| window.eq_ignore_ascii_case(b"url("))
+    else {
+        return false;
+    };
+    let rest = value[pos + 4..].trim_start_matches([' ', '\t', '\n', '\r', '"', '\'']);
+    rest.as_bytes()
+        .get(..5)
+        .is_some_and(|head| head.eq_ignore_ascii_case(b"data:"))
 }
 
-fn add_span(source: &str, start: u32, end: u32, is_after_colon: bool, out: &mut Vec<OperatorSite>) {
+fn add_span<'a>(
+    source: &'a str,
+    start: u32,
+    end: u32,
+    is_after_colon: bool,
+    out: &mut Vec<OperatorSite<'a>>,
+) {
     let start_usize = start as usize;
     let end_usize = (end as usize).min(source.len());
     if start_usize > end_usize {
@@ -277,7 +283,7 @@ fn add_span(source: &str, start: u32, end: u32, is_after_colon: bool, out: &mut 
     for op in find_operators(segment, is_after_colon) {
         let abs_start = start_usize + op.start;
         let abs_end = start_usize + op.end;
-        let symbol = source[abs_start..abs_end].to_string();
+        let symbol = &source[abs_start..abs_end];
         out.push(OperatorSite {
             start: abs_start as u32,
             end: abs_end as u32,
@@ -290,7 +296,7 @@ fn add_span(source: &str, start: u32, end: u32, is_after_colon: bool, out: &mut 
     }
 }
 
-fn add_interpolations(source: &str, start: u32, end: u32, out: &mut Vec<OperatorSite>) {
+fn add_interpolations<'a>(source: &'a str, start: u32, end: u32, out: &mut Vec<OperatorSite<'a>>) {
     let start_usize = start as usize;
     let end_usize = (end as usize).min(source.len());
     if start_usize >= end_usize {
