@@ -41,13 +41,8 @@ fn line_content_end(source: &str, start: usize) -> usize {
     .max(start)
 }
 
-/// LSP position of a 1-based `(line, column)` whose column counts Unicode scalars.
-pub(crate) fn position_from_line_col(
-    source: &str,
-    index: &LineIndex,
-    line: usize,
-    column: usize,
-) -> Position {
+/// Byte range of the text on 1-based `line`, excluding its line ending.
+fn line_content_bounds(source: &str, index: &LineIndex, line: usize) -> (usize, usize) {
     let line_count = index.line_count().max(1);
     let line = line.clamp(1, line_count);
     let start = line_start(index, source, (line - 1) as u32);
@@ -60,12 +55,12 @@ pub(crate) fn position_from_line_col(
     if end > start && bytes[end - 1] == b'\r' {
         end -= 1;
     }
-    end = end.max(start);
-    let text = &source[start..end];
+    (start, end.max(start))
+}
+
+fn character_from_scalar_column(index: &LineIndex, text: &str, column: usize) -> u32 {
     let scalar_offset = column.saturating_sub(1);
-    let character = if index.is_ascii() {
-        scalar_offset.min(text.len())
-    } else if text.is_ascii() {
+    let character = if index.is_ascii() || text.is_ascii() {
         scalar_offset.min(text.len())
     } else {
         let byte = text
@@ -74,7 +69,21 @@ pub(crate) fn position_from_line_col(
             .map_or(text.len(), |(offset, _)| offset);
         text[..byte].encode_utf16().count()
     };
-    Position::new((line - 1) as u32, character as u32)
+    character as u32
+}
+
+/// LSP position of a 1-based `(line, column)` whose column counts Unicode scalars.
+pub(crate) fn position_from_line_col(
+    source: &str,
+    index: &LineIndex,
+    line: usize,
+    column: usize,
+) -> Position {
+    let line_count = index.line_count().max(1);
+    let line = line.clamp(1, line_count);
+    let (start, end) = line_content_bounds(source, index, line);
+    let character = character_from_scalar_column(index, &source[start..end], column);
+    Position::new((line - 1) as u32, character)
 }
 
 /// LSP position of a UTF-8 byte offset in `source`.
@@ -145,8 +154,23 @@ pub(crate) fn range_from_line_cols(
     end_column: usize,
     bom_units: u32,
 ) -> Range {
-    let mut start = position_from_line_col(source, index, line, column);
-    let mut end = position_from_line_col(source, index, end_line, end_column);
+    let (mut start, mut end) = if line == end_line {
+        let line_count = index.line_count().max(1);
+        let clamped = line.clamp(1, line_count);
+        let (text_start, text_end) = line_content_bounds(source, index, clamped);
+        let text = &source[text_start..text_end];
+        let start_character = character_from_scalar_column(index, text, column);
+        let end_character = character_from_scalar_column(index, text, end_column);
+        (
+            Position::new((clamped - 1) as u32, start_character),
+            Position::new((clamped - 1) as u32, end_character),
+        )
+    } else {
+        (
+            position_from_line_col(source, index, line, column),
+            position_from_line_col(source, index, end_line, end_column),
+        )
+    };
     if bom_units != 0 {
         if start.line == 0 {
             start.character += bom_units;

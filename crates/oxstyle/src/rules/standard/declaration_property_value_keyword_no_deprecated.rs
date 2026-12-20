@@ -30,9 +30,8 @@ use crate::{
     lint::semantic::{AstKind, AstNode},
     rules::CssRule,
     utils::{
-        COLOR_FUNCTIONS, OptionMatcher, SINGLE_VALUE_COLOR_PROPERTIES, ValueTokenKind,
-        decl_value_span, ident_name, is_standard_syntax_value, options_matches,
-        parse_option_matchers,
+        COLOR_FUNCTIONS, OptionMatcher, ValueTokenKind, decl_value_span, ident_name,
+        is_standard_syntax_value, options_matches, parse_option_matchers,
     },
 };
 
@@ -146,7 +145,27 @@ fn keywords_for(prop: &str) -> Option<Keywords> {
             Keywords::Reject(INTRINSIC)
         }
         "word-break" => Keywords::Reject(BREAK_WORD),
-        _ if SINGLE_VALUE_COLOR_PROPERTIES.contains(&name) => Keywords::Replace(DEPRECATED_COLORS),
+        "accent-color"
+        | "background-color"
+        | "border-block-color"
+        | "border-block-end-color"
+        | "border-block-start-color"
+        | "border-bottom-color"
+        | "border-inline-color"
+        | "border-inline-end-color"
+        | "border-inline-start-color"
+        | "border-left-color"
+        | "border-right-color"
+        | "border-top-color"
+        | "caret-color"
+        | "color"
+        | "column-rule-color"
+        | "outline-color"
+        | "text-decoration-color"
+        | "text-emphasis-color"
+        | "flood-color"
+        | "lighting-color"
+        | "stop-color" => Keywords::Replace(DEPRECATED_COLORS),
         _ => return None,
     })
 }

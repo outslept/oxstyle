@@ -128,9 +128,19 @@ pub fn expected_message(property: &str, pattern: &str) -> String {
 #[inline]
 #[must_use]
 fn contains_var_function(s: &str) -> bool {
-    s.as_bytes()
-        .windows(4)
-        .any(|w| w.eq_ignore_ascii_case(b"var("))
+    let bytes = s.as_bytes();
+    let mut from = 0usize;
+    while let Some(relative) = memchr::memchr2(b'v', b'V', &bytes[from..]) {
+        let start = from + relative;
+        if bytes
+            .get(start..start + 4)
+            .is_some_and(|window| window.eq_ignore_ascii_case(b"var("))
+        {
+            return true;
+        }
+        from = start + 1;
+    }
+    false
 }
 
 impl CssRule for CustomPropertyPattern {

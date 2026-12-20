@@ -250,7 +250,7 @@ crate::impl_rule_runner!(StringNoNewline, run_once);
 impl StringNoNewline {
     fn check_stylesheet<'a>(&self, _ast: &'a Stylesheet<'a>, ctx: &mut LintContext<'a>) {
         let bytes = ctx.source.as_bytes();
-        if !bytes.contains(&b'\n') && !bytes.contains(&b'\r') {
+        if memchr::memchr2(b'\n', b'\r', bytes).is_none() {
             return;
         }
         if memchr::memchr2(b'"', b'\'', bytes).is_none() {
