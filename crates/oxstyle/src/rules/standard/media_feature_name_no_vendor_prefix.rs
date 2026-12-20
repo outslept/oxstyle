@@ -87,14 +87,14 @@ fn features() -> &'static Regex {
             "|-o-max-device-pixel-ratio|min--moz-device-pixel-ratio",
             "|max--moz-device-pixel-ratio|-moz-device-pixel-ratio",
         ))
-        .unwrap()
+        .expect("vendor-prefixed media feature regex is valid")
     })
 }
 
 /// Returns the regex matching the `-moz-`, `-o-`, or `-webkit-` vendor prefix.
 fn prefix() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new("(?i)-moz-|-o-|-webkit-").unwrap())
+    RE.get_or_init(|| Regex::new("(?i)-moz-|-o-|-webkit-").expect("vendor prefix regex is valid"))
 }
 
 impl crate::rules::CssRule for MediaFeatureNameNoVendorPrefix {

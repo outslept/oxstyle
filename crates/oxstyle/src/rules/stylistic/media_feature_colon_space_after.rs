@@ -1237,11 +1237,15 @@ pub(super) fn parse_value(input: &str) -> Vec<VpNode> {
             {
                 before = token;
             } else {
-                stack.last_mut().unwrap().children.push(VpNode {
-                    source_index: pos,
-                    source_end_index: next.min(max),
-                    kind: VpKind::Space { value: token },
-                });
+                stack
+                    .last_mut()
+                    .expect("value parser stack has a root frame")
+                    .children
+                    .push(VpNode {
+                        source_index: pos,
+                        source_end_index: next.min(max),
+                        kind: VpKind::Space { value: token },
+                    });
             }
             pos = next;
             code = code_at(bytes, pos);
@@ -1268,11 +1272,15 @@ pub(super) fn parse_value(input: &str) -> Vec<VpNode> {
                 }
             };
             let end_pos = if unclosed { max } else { close_idx + 1 };
-            stack.last_mut().unwrap().children.push(VpNode {
-                source_index: pos,
-                source_end_index: end_pos,
-                kind: VpKind::String,
-            });
+            stack
+                .last_mut()
+                .expect("value parser stack has a root frame")
+                .children
+                .push(VpNode {
+                    source_index: pos,
+                    source_end_index: end_pos,
+                    kind: VpKind::String,
+                });
             pos = close_idx + 1;
             code = code_at(bytes, pos);
             continue;
@@ -1283,11 +1291,15 @@ pub(super) fn parse_value(input: &str) -> Vec<VpNode> {
                 Some(end) => (end, false),
                 None => (max, true),
             };
-            stack.last_mut().unwrap().children.push(VpNode {
-                source_index: pos,
-                source_end_index: end_pos,
-                kind: VpKind::Comment,
-            });
+            stack
+                .last_mut()
+                .expect("value parser stack has a root frame")
+                .children
+                .push(VpNode {
+                    source_index: pos,
+                    source_end_index: end_pos,
+                    kind: VpKind::Comment,
+                });
             pos = if unclosed { max + 2 } else { end_pos };
             code = code_at(bytes, pos);
             continue;
@@ -1301,7 +1313,11 @@ pub(super) fn parse_value(input: &str) -> Vec<VpNode> {
                     value: ch.to_string(),
                 },
             };
-            stack.last_mut().unwrap().children.push(node);
+            stack
+                .last_mut()
+                .expect("value parser stack has a root frame")
+                .children
+                .push(node);
             pos += 1;
             code = code_at(bytes, pos);
             continue;
@@ -1317,7 +1333,11 @@ pub(super) fn parse_value(input: &str) -> Vec<VpNode> {
                     after: String::new(),
                 },
             };
-            stack.last_mut().unwrap().children.push(node);
+            stack
+                .last_mut()
+                .expect("value parser stack has a root frame")
+                .children
+                .push(node);
             pos += 1;
             code = code_at(bytes, pos);
             continue;
@@ -1417,17 +1437,21 @@ pub(super) fn parse_value(input: &str) -> Vec<VpNode> {
                 } else {
                     (close_i.max(-1) + 1).max(0) as usize
                 };
-                stack.last_mut().unwrap().children.push(VpNode {
-                    source_index,
-                    source_end_index: end_pos,
-                    kind: VpKind::Function(VpFunction {
-                        name: "url".to_string(),
-                        before: before_str,
-                        after: token_after,
-                        nodes,
-                        unclosed,
-                    }),
-                });
+                stack
+                    .last_mut()
+                    .expect("value parser stack has a root frame")
+                    .children
+                    .push(VpNode {
+                        source_index,
+                        source_end_index: end_pos,
+                        kind: VpKind::Function(VpFunction {
+                            name: "url".to_string(),
+                            before: before_str,
+                            after: token_after,
+                            nodes,
+                            unclosed,
+                        }),
+                    });
                 pos = if unclosed {
                     max + 1
                 } else {
@@ -1448,7 +1472,7 @@ pub(super) fn parse_value(input: &str) -> Vec<VpNode> {
         }
         if code == b')' as u32 && balanced(&stack) > 0 {
             pos += 1;
-            let frame = stack.pop().unwrap();
+            let frame = stack.pop().expect("value parser stack is non-empty");
             let after_str = std::mem::take(&mut after);
             let end_pos = pos;
             let node = VpNode {
@@ -1462,7 +1486,11 @@ pub(super) fn parse_value(input: &str) -> Vec<VpNode> {
                     unclosed: false,
                 }),
             };
-            stack.last_mut().unwrap().children.push(node);
+            stack
+                .last_mut()
+                .expect("value parser stack has a root frame")
+                .children
+                .push(node);
             code = code_at(bytes, pos);
             continue;
         }
@@ -1498,17 +1526,21 @@ pub(super) fn parse_value(input: &str) -> Vec<VpNode> {
         if cur == b'(' as u32 {
             name = token;
         } else {
-            stack.last_mut().unwrap().children.push(VpNode {
-                source_index: start,
-                source_end_index: end,
-                kind: VpKind::Word { value: token },
-            });
+            stack
+                .last_mut()
+                .expect("value parser stack has a root frame")
+                .children
+                .push(VpNode {
+                    source_index: start,
+                    source_end_index: end,
+                    kind: VpKind::Word { value: token },
+                });
         }
         pos = next;
         code = code_at(bytes, pos);
     }
     while stack.len() > 1 {
-        let frame = stack.pop().unwrap();
+        let frame = stack.pop().expect("value parser stack is non-empty");
         let node = VpNode {
             source_index: frame.source_index,
             source_end_index: max,
@@ -1520,9 +1552,16 @@ pub(super) fn parse_value(input: &str) -> Vec<VpNode> {
                 unclosed: true,
             }),
         };
-        stack.last_mut().unwrap().children.push(node);
+        stack
+            .last_mut()
+            .expect("value parser stack has a root frame")
+            .children
+            .push(node);
     }
-    stack.pop().unwrap().children
+    stack
+        .pop()
+        .expect("value parser stack is non-empty")
+        .children
 }
 
 // Ported from the upstream stylelint-stylistic testRule suites.

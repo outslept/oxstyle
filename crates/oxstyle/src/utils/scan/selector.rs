@@ -127,7 +127,10 @@ pub fn strip_selector_comments_and_strings(s: &str) -> String {
             i = (i + 1).min(len);
             continue;
         }
-        let ch = s[i..].chars().next().unwrap();
+        let ch = s[i..]
+            .chars()
+            .next()
+            .expect("index stays on a character boundary below the source length");
         out.push(ch);
         i += ch.len_utf8();
     }

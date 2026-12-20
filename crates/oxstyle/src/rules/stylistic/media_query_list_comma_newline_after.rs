@@ -880,17 +880,17 @@ pub(super) fn check_after_violation(
             WsKind::Newline => {
                 if one == b'\r'
                     && two == Some(b'\n')
-                    && (only_one || three.is_none() || !is_css_ws(three.unwrap()))
+                    && (only_one || three.is_none_or(|byte| !is_css_ws(byte)))
                 {
                     return false;
                 }
-                if one == b'\n' && (only_one || two.is_none() || !is_css_ws(two.unwrap())) {
+                if one == b'\n' && (only_one || two.is_none_or(|byte| !is_css_ws(byte))) {
                     return false;
                 }
                 true
             }
             WsKind::Space => {
-                !(one == b' ' && (only_one || two.is_none() || !is_css_ws(two.unwrap())))
+                !(one == b' ' && (only_one || two.is_none_or(|byte| !is_css_ws(byte))))
             }
         }
     } else {
@@ -937,7 +937,7 @@ pub(super) fn check_before_violation(
         let two = two_chars_before(&combined, idx);
         !(matches!(kind, WsKind::Space)
             && one == Some(' ')
-            && (only_one || two.is_none() || !is_ws_char(two.unwrap())))
+            && (only_one || two.is_none_or(|character| !is_ws_char(character))))
     } else {
         char_before(&combined, idx).is_some_and(is_ws_char)
     }
@@ -1576,7 +1576,8 @@ fn read_the_parse(text: &str) -> ParseRead {
                         }
                         pair_index = open + 1;
                     } else {
-                        pair_index = close.unwrap() + 1;
+                        pair_index =
+                            close.expect("non-code parenthesis has a closing parenthesis") + 1;
                     }
                 }
                 if pair_index == open + 1 {

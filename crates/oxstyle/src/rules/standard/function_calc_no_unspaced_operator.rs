@@ -255,7 +255,8 @@ impl TermKind {
 /// tokenized as part of identifier/unit names while preserving byte offsets.
 fn mask_value<'a>(value: &'a str, span: Span, ctx: &LintContext<'a>) -> Cow<'a, str> {
     static ESCAPE: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"\\(?:[0-9a-fA-F]{1,6}(?:\r\n|[ \t\r\n\x0c])?|[^\r\n\x0c])").unwrap()
+        Regex::new(r"\\(?:[0-9a-fA-F]{1,6}(?:\r\n|[ \t\r\n\x0c])?|[^\r\n\x0c])")
+            .expect("escape regex is valid")
     });
 
     let comments = ctx.comments_in_range(span.start, span.end);
@@ -287,14 +288,15 @@ fn mask_value<'a>(value: &'a str, span: Span, ctx: &LintContext<'a>) -> Cow<'a, 
         }
     }
 
-    Cow::Owned(String::from_utf8(masked).unwrap())
+    Cow::Owned(String::from_utf8(masked).expect("masking preserves UTF-8"))
 }
 
 /// Converts a single [`ValueToken`] inside a math context into one or more [`Term`]s,
 /// splitting dimension units that contain embedded subtraction (e.g. `1px-2px`).
 fn push_term(terms: &mut Vec<Term>, token: ValueToken<'_>, mut span: Span) {
-    static NEGATIVE_NUMBER: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"^-[0-9]+(?:[eE]-[0-9]+)?").unwrap());
+    static NEGATIVE_NUMBER: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^-[0-9]+(?:[eE]-[0-9]+)?").expect("negative number regex is valid")
+    });
 
     let raw = token.raw;
     let mut signed = raw.starts_with(['+', '-']);

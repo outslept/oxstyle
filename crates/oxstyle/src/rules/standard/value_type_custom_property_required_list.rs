@@ -275,7 +275,10 @@ impl ValueTypeCustomPropertyRequiredList {
                 ValueTokenKind::Number => "number",
                 ValueTokenKind::Percentage => "percentage",
                 ValueTokenKind::Function => {
-                    let function = token.raw.strip_suffix('(').unwrap();
+                    let function = token
+                        .raw
+                        .strip_suffix('(')
+                        .expect("function token ends with an opening parenthesis");
                     span.end =
                         function_end(ctx.source, span.end as usize - 1, value_span.end as usize)
                             as u32;

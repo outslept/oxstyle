@@ -161,7 +161,8 @@ impl CssRule for StylisticBlockClosingBraceNewlineAfter {
                 {
                     continue;
                 }
-                let (node_parent, node_pos) = child_position(&tree, node_id).unwrap();
+                let (node_parent, node_pos) =
+                    child_position(&tree, node_id).expect("checked node has a parent position");
                 let before_span = raw_before_span(&tree, node_parent, node_pos);
                 let before = source.get(before_span.0..before_span.1).unwrap_or("");
                 let node_text = source

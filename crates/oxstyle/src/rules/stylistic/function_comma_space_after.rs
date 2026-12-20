@@ -284,12 +284,15 @@ pub(super) fn parse_value<'a>(input: &'a str) -> Vec<ValueNode<'a>> {
                 if let RawKind::Div(_) = prev_kind {
                     match stack.last().copied().flatten() {
                         Some(parent) => {
-                            let id = *arena[parent].children.last().unwrap();
+                            let id = *arena[parent]
+                                .children
+                                .last()
+                                .expect("division parent has a child");
                             arena[id].after = token;
                             arena[id].source_end_index += token.len();
                         }
                         None => {
-                            let id = *root_children.last().unwrap();
+                            let id = *root_children.last().expect("root division has a child");
                             arena[id].after = token;
                             arena[id].source_end_index += token.len();
                         }
@@ -3209,7 +3212,9 @@ pub(super) fn run_comma_checker(
                 return false;
             }
 
-            let (_, fn_nodes, _) = function_node.function_parts().unwrap();
+            let (_, fn_nodes, _) = function_node
+                .function_parts()
+                .expect("function value node has function parts");
             // Reproduce `commasOf`: one argument copy has block/inline comments removed
             // for line counting, while the other keeps comments standing for the run
             // beside each comma. False `//` openers are masked in both copies, and escapes

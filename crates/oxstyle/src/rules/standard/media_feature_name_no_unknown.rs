@@ -151,7 +151,9 @@ pub(super) fn for_each_media_feature<'a>(
                     _ => "{",
                 };
                 if stack.last().is_some_and(|&(_, kind)| kind == open) {
-                    let (start, _) = stack.pop().unwrap();
+                    let (start, _) = stack
+                        .pop()
+                        .expect("matched opening delimiter is on the stack");
                     closes[start] = Some(i);
                 }
             }

@@ -258,10 +258,17 @@ impl StylisticDeclarationBlockTrailingSemicolon {
                 warn_end = last.end;
             }
             if has_line_comment && !is_custom {
-                let first_line = records.iter().find(|r| r.is_line).unwrap();
+                let first_line = records
+                    .iter()
+                    .find(|r| r.is_line)
+                    .expect("has_line_comment guarantees a line comment");
                 insertion_end = first_line.start;
             } else if is_custom && has_line_comment {
-                let last = records.iter().rev().find(|r| r.is_line).unwrap();
+                let last = records
+                    .iter()
+                    .rev()
+                    .find(|r| r.is_line)
+                    .expect("has_line_comment guarantees a line comment");
                 insertion_end = after_line_break(source, last.end, inner_end);
                 custom_after_line_comment = true;
             } else {

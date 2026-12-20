@@ -287,14 +287,18 @@ impl<'a> Siblings<'a, '_> {
             let text = self.newline.repeat(if first_lf.is_some() { 1 } else { 2 });
             Fix::single(byte_span(at, at), text)
         } else {
-            let first_lf = first_lf.unwrap();
-            let first_break = first_break.unwrap();
+            let first_lf = first_lf.expect("non-empty gap contains a line break");
+            let first_break = first_break.expect("a line break starts a break position");
             let (offset, text) = if &before[first_break..=first_lf] == self.newline {
                 (first_lf + 1, "")
             } else {
                 (first_break, self.newline)
             };
-            let end = start + before.rfind('\n').unwrap() + 1;
+            let end = start
+                + before
+                    .rfind('\n')
+                    .expect("non-empty gap contains a line break")
+                + 1;
             Fix::single(byte_span(start + offset, end), text)
         }
         .with_node(self.container_span);

@@ -105,7 +105,7 @@ impl UnitDisallowedList {
                     dimensions.next();
                 }
                 let unit_start = if dimensions.peek().is_some_and(|d| d.0 == start) {
-                    dimensions.next().unwrap().2
+                    dimensions.next().expect("peeked dimension exists").2
                 } else if params.as_bytes()[end - 1] == b'%' {
                     end - 1
                 } else {
