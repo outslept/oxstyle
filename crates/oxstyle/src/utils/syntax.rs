@@ -47,28 +47,28 @@ const URL_EXPRESSION_PUNCTUATION: &[u8] = b"$_+-,./*'\"@#?";
 #[inline]
 #[must_use]
 pub fn has_less_interpolation(s: &str) -> bool {
-    has_delimited(s, "@{", b'}')
+    has_delimited(s, b"@{", b'}')
 }
 
 /// Returns `true` if `s` contains SCSS/Sass interpolation (`#{...}`).
 #[inline]
 #[must_use]
 pub fn has_scss_interpolation(s: &str) -> bool {
-    has_delimited(s, "#{", b'}')
+    has_delimited(s, b"#{", b'}')
 }
 
 /// Returns `true` if `s` contains PostCSS simple-vars interpolation (`$(...)`).
 #[inline]
 #[must_use]
 pub fn has_psv_interpolation(s: &str) -> bool {
-    has_delimited(s, "$(", b')')
+    has_delimited(s, b"$(", b')')
 }
 
 /// Returns `true` if `s` contains template literal or brace interpolation (`{...}`).
 #[inline]
 #[must_use]
 pub fn has_tpl_interpolation(s: &str) -> bool {
-    has_delimited(s, "{", b'}')
+    has_delimited(s, b"{", b'}')
 }
 
 /// Returns `true` if `s` contains any supported preprocessor or template interpolation.
@@ -80,18 +80,48 @@ pub fn has_tpl_interpolation(s: &str) -> bool {
 #[must_use]
 pub fn has_interpolation(s: &str) -> bool {
     // Every form needs a `{` or a `(`; most identifiers and values have neither,
-    // so one vectorised scan rejects them before the four substring searches.
-    memchr::memchr2(b'{', b'(', s.as_bytes()).is_some()
-        && (has_less_interpolation(s)
-            || has_scss_interpolation(s)
-            || has_psv_interpolation(s)
-            || has_tpl_interpolation(s))
+    // so one vectorised scan rejects them before the four delimiter checks.
+    let bytes = s.as_bytes();
+    if memchr::memchr2(b'{', b'(', bytes).is_none() {
+        return false;
+    }
+    // Values with functions or braces but no interpolation sigils only need the
+    // brace form; avoid three futile sigil scans on the common CSS value path.
+    if memchr::memchr3(b'@', b'#', b'$', bytes).is_none() {
+        return has_tpl_interpolation(s);
+    }
+    has_less_interpolation(s)
+        || has_scss_interpolation(s)
+        || has_psv_interpolation(s)
+        || has_tpl_interpolation(s)
 }
 
-fn has_delimited(s: &str, open: &str, close: u8) -> bool {
-    s.find(open)
-        .and_then(|i| s.as_bytes().get(i + open.len() + MIN_INTERPOLATION_BODY..))
-        .is_some_and(|rest| rest.contains(&close))
+fn has_delimited(s: &str, open: &[u8], close: u8) -> bool {
+    let bytes = s.as_bytes();
+    let Some(i) = find_delimiter(bytes, open) else {
+        return false;
+    };
+    bytes
+        .get(i + open.len() + MIN_INTERPOLATION_BODY..)
+        .is_some_and(|rest| memchr::memchr(close, rest).is_some())
+}
+
+fn find_delimiter(bytes: &[u8], open: &[u8]) -> Option<usize> {
+    match open {
+        [first] => memchr::memchr(*first, bytes),
+        [first, second] => {
+            let mut from = 0;
+            while let Some(relative) = memchr::memchr(*first, &bytes[from..]) {
+                let index = from + relative;
+                if bytes.get(index + 1) == Some(second) {
+                    return Some(index);
+                }
+                from = index + 1;
+            }
+            None
+        }
+        _ => bytes.windows(open.len()).position(|window| window == open),
+    }
 }
 
 /// Replaces contiguous runs of interpolation sigils (`#`, `@`, `{`, `}`) with `replacement`.
@@ -216,7 +246,9 @@ pub fn is_standard_syntax_value(value: &str) -> bool {
     if normalized.starts_with(['$', '@']) {
         return false;
     }
-    if value.find(".$").is_some_and(|idx| idx > 0) {
+    if memchr::memchr(b'$', value.as_bytes()).is_some()
+        && value.find(".$").is_some_and(|idx| idx > 0)
+    {
         return false;
     }
     !(has_interpolation(normalized)
@@ -227,6 +259,9 @@ pub fn is_standard_syntax_value(value: &str) -> bool {
 /// Returns `true` if `value` contains a non-empty, whitespace-free `__MSG_..__`
 /// placeholder. Only the first `__MSG_` is examined.
 fn has_msg_placeholder(value: &str) -> bool {
+    if memchr::memchr(b'_', value.as_bytes()).is_none() {
+        return false;
+    }
     let Some((_, rest)) = value.split_once(MSG_PLACEHOLDER_OPEN) else {
         return false;
     };
@@ -237,10 +272,11 @@ fn has_msg_placeholder(value: &str) -> bool {
 /// Returns `true` if the text before the first `(` ends in `namespace.function`
 /// (a SCSS module call such as `math.div(`).
 fn is_namespaced_function_call(value: &str) -> bool {
-    let Some((before_paren, _)) = value.split_once('(') else {
+    let Some(paren_idx) = memchr::memchr(b'(', value.as_bytes()) else {
         return false;
     };
-    let Some(dot_idx) = before_paren.rfind('.') else {
+    let before_paren = &value[..paren_idx];
+    let Some(dot_idx) = memchr::memrchr(b'.', before_paren.as_bytes()) else {
         return false;
     };
     if dot_idx == 0 {
