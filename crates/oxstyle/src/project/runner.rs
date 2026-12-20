@@ -7,7 +7,7 @@ use cow_utils::CowUtils;
 
 use super::file_kind::FileKind;
 pub use super::fix::FixMode;
-use super::fix::{FixRun, fix_with, non_overlapping_edit_info};
+use super::fix::{FixRun, Utf16Index, fix_with, non_overlapping_edit_info_with_index};
 use super::pass::lint_once_with_path;
 use crate::{
     config::ResolvedConfig,
@@ -240,11 +240,14 @@ fn guarded(source: &str, run: RunOptions, work: impl FnOnce() -> Outcome) -> Out
 #[must_use]
 pub fn edit_infos(source: &str, warnings: &[StylelintWarning]) -> Vec<Option<EditInfo>> {
     let mut taken = Vec::new();
+    let mut utf16 = None;
     warnings
         .iter()
         .map(|warning| {
             let fix = warning.fix.as_ref()?;
-            let (start, end, text) = non_overlapping_edit_info(source, fix, &mut taken)?;
+            let index = utf16.get_or_insert_with(|| Utf16Index::new(source));
+            let (start, end, text) =
+                non_overlapping_edit_info_with_index(source, index, fix, &mut taken)?;
             Some(EditInfo {
                 range: [start, end],
                 text,

@@ -93,12 +93,50 @@ fn common_suffix_len(a: &str, b: &str) -> usize {
     len
 }
 
-/// Length of `text` in UTF-16 code units.
-fn utf16_len(text: &str) -> u32 {
-    if text.is_ascii() {
-        text.len() as u32
-    } else {
-        text.chars().map(|c| c.len_utf16() as u32).sum()
+/// Precomputed UTF-16 offset conversion for one source text.
+///
+/// Byte offsets on ASCII sources map directly to UTF-16 code units. For
+/// non-ASCII sources, only the cumulative delta at each non-ASCII character end
+/// is stored, so lookups are O(log k) instead of rescanning the prefix.
+pub(crate) struct Utf16Index {
+    non_ascii: Vec<(usize, i64)>,
+}
+
+impl Utf16Index {
+    pub(crate) fn new(source: &str) -> Self {
+        if source.is_ascii() {
+            return Self {
+                non_ascii: Vec::new(),
+            };
+        }
+        let mut non_ascii = Vec::new();
+        let mut delta = 0i64;
+        for (index, character) in source.char_indices() {
+            if !character.is_ascii() {
+                delta += character.len_utf16() as i64 - character.len_utf8() as i64;
+                non_ascii.push((index + character.len_utf8(), delta));
+            }
+        }
+        Self { non_ascii }
+    }
+
+    fn offset(&self, byte_offset: usize) -> u32 {
+        let delta = if self.non_ascii.is_empty() {
+            0
+        } else {
+            let index = self
+                .non_ascii
+                .partition_point(|&(end, _)| end <= byte_offset);
+            if index == 0 {
+                0
+            } else {
+                self.non_ascii[index - 1].1
+            }
+        };
+        let units = i64::try_from(byte_offset)
+            .unwrap_or(i64::MAX)
+            .saturating_add(delta);
+        u32::try_from(units).unwrap_or(u32::MAX)
     }
 }
 
@@ -140,7 +178,12 @@ fn slid_edit(source: &str, at: usize, removed: &str, added: &str) -> (usize, usi
 /// beyond one scan to convert the byte offset to UTF-16.
 ///
 /// `None` for fixes that are out of range or change nothing.
+#[cfg(test)]
 fn edit_info(source: &str, fix: &Fix) -> Option<(u32, u32, String)> {
+    edit_info_with_index(source, &Utf16Index::new(source), fix)
+}
+
+fn edit_info_with_index(source: &str, utf16: &Utf16Index, fix: &Fix) -> Option<(u32, u32, String)> {
     let edit = fix.normalize_to_single_edit(source)?;
     let (start, end) = (edit.span.start as usize, edit.span.end as usize);
     if start > end
@@ -197,13 +240,11 @@ fn edit_info(source: &str, fix: &Fix) -> Option<(u32, u32, String)> {
     text.push_str(&inserted);
     text.push_str(after);
 
-    let start_utf16 = utf16_len(&source[..from]);
-    let end_utf16 = start_utf16 + utf16_len(&source[from..to]);
-    Some((start_utf16, end_utf16, text))
+    Some((utf16.offset(from), utf16.offset(to), text))
 }
 
 /// The UTF-16 range of the byte `span`, or `None` if it is out of range or splits a char.
-fn utf16_span(source: &str, span: Span) -> Option<(u32, u32)> {
+fn utf16_span(source: &str, utf16: &Utf16Index, span: Span) -> Option<(u32, u32)> {
     let (from, to) = (span.start as usize, span.end as usize);
     if from > to
         || to > source.len()
@@ -212,8 +253,7 @@ fn utf16_span(source: &str, span: Span) -> Option<(u32, u32)> {
     {
         return None;
     }
-    let start = utf16_len(&source[..from]);
-    Some((start, start + utf16_len(&source[from..to])))
+    Some((utf16.offset(from), utf16.offset(to)))
 }
 
 /// Computes [`edit_info`] and records its UTF-16 range in `seen_ranges`
@@ -222,15 +262,26 @@ fn utf16_span(source: &str, span: Span) -> Option<(u32, u32)> {
 /// As in Stylelint's edit info, the range checked for an overlap is the one of the
 /// fix's node (`Fix::node`) when the rule gave one, and otherwise the narrowed range
 /// of the edit. The range recorded is always the narrowed one.
+#[cfg(test)]
 pub(crate) fn non_overlapping_edit_info(
     source: &str,
     fix: &Fix,
     seen_ranges: &mut Vec<(u32, u32)>,
 ) -> Option<(u32, u32, String)> {
-    let (start, end, text) = edit_info(source, fix)?;
+    let utf16 = Utf16Index::new(source);
+    non_overlapping_edit_info_with_index(source, &utf16, fix, seen_ranges)
+}
+
+pub(crate) fn non_overlapping_edit_info_with_index(
+    source: &str,
+    utf16: &Utf16Index,
+    fix: &Fix,
+    seen_ranges: &mut Vec<(u32, u32)>,
+) -> Option<(u32, u32, String)> {
+    let (start, end, text) = edit_info_with_index(source, utf16, fix)?;
     let (from, to) = fix
         .node
-        .and_then(|node| utf16_span(source, node))
+        .and_then(|node| utf16_span(source, utf16, node))
         .unwrap_or((start, end));
     if seen_ranges.iter().any(|&(s, e)| from < e && s < to) {
         return None;
