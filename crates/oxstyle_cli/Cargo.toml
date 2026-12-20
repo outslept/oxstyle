@@ -3,10 +3,15 @@ name = "oxstyle_cli"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+authors.workspace = true
 repository.workspace = true
+homepage.workspace = true
 license.workspace = true
 publish = false
 description = "Command line interface and language server entry point for oxstyle"
+readme = "README.md"
+keywords = ["css", "scss", "lint", "stylelint", "cli"]
+categories = ["command-line-utilities", "development-tools"]
 
 [lints]
 workspace = true

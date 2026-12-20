@@ -7,7 +7,9 @@ resolver = "3"
 version = "0.0.3"
 edition = "2024"
 rust-version = "1.100.0"
+authors = ["outslept"]
 repository = "https://github.com/outslept/oxstyle"
+homepage = "https://github.com/outslept/oxstyle#readme"
 license = "MIT"
 
 [workspace.dependencies]

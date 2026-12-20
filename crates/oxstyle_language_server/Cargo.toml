@@ -3,10 +3,15 @@ name = "oxstyle_language_server"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+authors.workspace = true
 repository.workspace = true
+homepage.workspace = true
 license.workspace = true
 publish = false
 description = "Stylelint-compatible language server for oxstyle"
+readme = "README.md"
+keywords = ["css", "scss", "lint", "stylelint", "lsp"]
+categories = ["development-tools", "text-editors"]
 
 [lints]
 workspace = true
