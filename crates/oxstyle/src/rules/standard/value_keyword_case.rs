@@ -264,6 +264,19 @@ impl ValueKeywordCase {
             return;
         }
         let value = ctx.slice(value_span);
+        if value.is_ascii() {
+            let bytes = value.as_bytes();
+            let already_cased = match self.mode {
+                CaseMode::Lower if !self.camel_case_svg_keywords => {
+                    !bytes.iter().any(u8::is_ascii_uppercase)
+                }
+                CaseMode::Upper => !bytes.iter().any(u8::is_ascii_lowercase),
+                _ => false,
+            };
+            if already_cased {
+                return;
+            }
+        }
         if value.contains('#') || !is_standard_syntax_value(value) {
             return;
         }

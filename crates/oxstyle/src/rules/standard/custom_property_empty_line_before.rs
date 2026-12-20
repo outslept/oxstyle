@@ -494,6 +494,7 @@ impl CssRule for CustomPropertyEmptyLineBefore {
         }
         let newline = detect_newline(source);
         let mut stack: Vec<BlockState> = Vec::new();
+        let mut item_buffers: Vec<Vec<ChildItem>> = Vec::new();
         let mut i = 0;
 
         while i < len {
@@ -504,14 +505,23 @@ impl CssRule for CustomPropertyEmptyLineBefore {
             }
             if b == b'}' {
                 if let Some(popped) = stack.pop() {
+                    let depth = stack.len();
                     let block_end = i + 1;
+                    let block_start = popped.stmt_start;
+                    let mut items = popped.items;
                     if let Some(parent) = stack.last_mut() {
                         parent.items.push(ChildItem {
                             kind: ChildKind::Block,
-                            start: popped.stmt_start,
+                            start: block_start,
                             end: block_end,
                         });
                         parent.last_token_end = block_end;
+                    }
+                    items.clear();
+                    if depth < item_buffers.len() {
+                        item_buffers[depth] = items;
+                    } else {
+                        item_buffers.push(items);
                     }
                 }
                 i += 1;
@@ -552,7 +562,7 @@ impl CssRule for CustomPropertyEmptyLineBefore {
             }
 
             let stmt_start = i;
-            let starts_with_double_dash = source[stmt_start..].starts_with("--");
+            let starts_with_double_dash = bytes.get(stmt_start..stmt_start + 2) == Some(b"--");
             let mut seen_colon_in_custom_prop = false;
             let mut paren_depth = 0usize;
 
@@ -600,20 +610,24 @@ impl CssRule for CustomPropertyEmptyLineBefore {
                 let open_brace_pos = i;
                 let is_single_line = self.options.ignore_inside_single_line_block
                     && block_is_single_line(source, open_brace_pos);
+                let depth = stack.len();
+                if item_buffers.len() <= depth {
+                    item_buffers.resize_with(depth + 1, Vec::new);
+                }
+                let items = std::mem::take(&mut item_buffers[depth]);
                 stack.push(BlockState {
                     stmt_start,
                     open_brace_pos,
                     is_single_line,
                     last_token_end: open_brace_pos + 1,
-                    items: Vec::new(),
+                    items,
                 });
                 i += 1;
             } else {
                 let has_semi = i < len && bytes[i] == b';';
                 let stmt_end = if has_semi { i + 1 } else { i };
                 let decl_end = source[stmt_start..i].trim_end().len() + stmt_start;
-                let stmt_slice = &source[stmt_start..stmt_end];
-                let is_custom = is_custom_property_statement(stmt_slice);
+                let is_custom = seen_colon_in_custom_prop;
                 if is_custom && let Some(current) = stack.last() {
                     self.check_custom_property(
                         ctx,
