@@ -331,12 +331,10 @@ impl CssRule for StylisticIndentation {
             check_free_semicolons(
                 ctx,
                 self,
-                source,
                 raw_start,
                 &source[raw_start..],
                 level,
                 FreeMode::RootAfter,
-                false,
             );
         }
     }
@@ -830,7 +828,6 @@ fn process_node(
         check_free_semicolons(
             ctx,
             rule,
-            source,
             raw_before_start,
             raw_before,
             container_level,
@@ -839,7 +836,6 @@ fn process_node(
             } else {
                 FreeMode::Before
             },
-            false,
         );
     }
 
@@ -859,12 +855,10 @@ fn process_node(
         check_free_semicolons(
             ctx,
             rule,
-            source,
             tail_start,
             tail,
             container_level,
             FreeMode::BlockAfter,
-            false,
         );
     }
 
@@ -875,12 +869,10 @@ fn process_node(
         check_free_semicolons(
             ctx,
             rule,
-            source,
             raw_start,
             &source[raw_start..],
             container_level,
             FreeMode::RootAfter,
-            false,
         );
     }
 }
@@ -1192,12 +1184,10 @@ enum FreeMode {
 fn check_free_semicolons(
     ctx: &mut LintContext<'_>,
     rule: &StylisticIndentation,
-    _source: &str,
     abs_base: usize,
     raw: &str,
     expected_level: i64,
     mode: FreeMode,
-    _unused: bool,
 ) {
     let mut starts: Vec<usize> = Vec::new();
     if matches!(mode, FreeMode::BeforeHead) {

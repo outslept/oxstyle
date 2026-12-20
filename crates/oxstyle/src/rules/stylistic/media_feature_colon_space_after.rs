@@ -1142,17 +1142,12 @@ pub(super) struct VpNode {
     pub kind: VpKind,
 }
 
-#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub(super) enum VpKind {
     Word {
         value: String,
     },
-    String {
-        value: String,
-        quote: char,
-        unclosed: bool,
-    },
+    String,
     Div {
         value: char,
         before: String,
@@ -1161,10 +1156,7 @@ pub(super) enum VpKind {
     Space {
         value: String,
     },
-    Comment {
-        value: String,
-        unclosed: bool,
-    },
+    Comment,
     Function(VpFunction),
 }
 
@@ -1276,15 +1268,10 @@ pub(super) fn parse_value(input: &str) -> Vec<VpNode> {
                 }
             };
             let end_pos = if unclosed { max } else { close_idx + 1 };
-            let value = input[(pos + 1).min(max)..close_idx.min(max)].to_string();
             stack.last_mut().unwrap().children.push(VpNode {
                 source_index: pos,
                 source_end_index: end_pos,
-                kind: VpKind::String {
-                    value,
-                    quote,
-                    unclosed,
-                },
+                kind: VpKind::String,
             });
             pos = close_idx + 1;
             code = code_at(bytes, pos);
@@ -1296,21 +1283,10 @@ pub(super) fn parse_value(input: &str) -> Vec<VpNode> {
                 Some(end) => (end, false),
                 None => (max, true),
             };
-            let value_start = (pos + 2).min(max);
-            let value_end = if unclosed {
-                max
-            } else {
-                (end_pos.saturating_sub(2)).min(max)
-            };
-            let value = if value_start <= value_end {
-                input[value_start..value_end].to_string()
-            } else {
-                String::new()
-            };
             stack.last_mut().unwrap().children.push(VpNode {
                 source_index: pos,
                 source_end_index: end_pos,
-                kind: VpKind::Comment { value, unclosed },
+                kind: VpKind::Comment,
             });
             pos = if unclosed { max + 2 } else { end_pos };
             code = code_at(bytes, pos);

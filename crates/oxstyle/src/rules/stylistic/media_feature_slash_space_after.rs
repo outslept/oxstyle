@@ -233,13 +233,11 @@ pub(super) fn opens_an_address(node: &VpFunction, index: usize, siblings: &[VpNo
 
 /// Whether a `url()` call opens with a quoted string after only CSS whitespace.
 pub(super) fn quotes_its_address(node: &VpFunction) -> bool {
-    matches!(
-        node.nodes.first().map(|n| &n.kind),
-        Some(VpKind::String { .. })
-    ) && node
-        .before
-        .chars()
-        .all(|c| matches!(c, ' ' | '\n' | '\t' | '\r' | '\x0c'))
+    matches!(node.nodes.first().map(|n| &n.kind), Some(VpKind::String))
+        && node
+            .before
+            .chars()
+            .all(|c| matches!(c, ' ' | '\n' | '\t' | '\r' | '\x0c'))
 }
 
 fn is_standard_function(node: &VpFunction, index: usize, siblings: &[VpNode]) -> bool {

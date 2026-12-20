@@ -153,7 +153,7 @@ enum EditKind {
 
 fn collect_leaking_strings(nodes: &[VpNode], comments: &[CommentSpan], out: &mut Vec<usize>) {
     for node in nodes {
-        if let VpKind::String { .. } = &node.kind
+        if let VpKind::String = &node.kind
             && let Some(span) = comments
                 .iter()
                 .find(|c| node.source_index >= c.start && node.source_index < c.end)

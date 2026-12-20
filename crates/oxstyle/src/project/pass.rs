@@ -1495,13 +1495,7 @@ impl Run<'_> {
         let source = input.strip_prefix('\u{feff}').unwrap_or(input);
         let bom_len = (input.len() - source.len()) as u32;
 
-        let semantic = CssSemantic::build(
-            source,
-            self.syntax,
-            stylesheet,
-            comments,
-            recoverable_errors,
-        );
+        let semantic = CssSemantic::build(source, stylesheet);
         let line_index = semantic.line_index();
         let disables = DisableDirectives::parse(comments, source, line_index, self.options);
         let mut ctx = LintContext::new(

@@ -137,7 +137,7 @@ mod tests {
             .parse::<Stylesheet>()
             .unwrap_or_else(|e| panic!("parse failed for {src:?}: {e:?}"));
         let comments = parser.comments();
-        let semantic = CssSemantic::build(src, Syntax::Css, &sheet, comments, &[]);
+        let semantic = CssSemantic::build(src, &sheet);
         let disables = DisableDirectives::try_parse(
             comments,
             src,

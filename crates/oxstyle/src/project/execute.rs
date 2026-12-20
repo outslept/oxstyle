@@ -304,8 +304,6 @@ mod tests {
     #[derive(Debug, Clone)]
     pub struct StylesheetOnceRule {
         pub message: String,
-        #[allow(dead_code)]
-        pub padding: [u64; 2],
     }
 
     impl RuleMeta for StylesheetOnceRule {
@@ -322,7 +320,6 @@ mod tests {
             let msg = primary.and_then(|v| v.as_str()).unwrap_or("once");
             Some(Self {
                 message: msg.to_string(),
-                padding: [0; 2],
             })
         }
 
@@ -451,13 +448,7 @@ mod tests {
             .build();
         let stylesheet = parser.parse::<Stylesheet>().unwrap();
         let comments = parser.comments();
-        let semantic = CssSemantic::build(
-            source,
-            Syntax::Css,
-            &stylesheet,
-            comments,
-            parser.recoverable_errors(),
-        );
+        let semantic = CssSemantic::build(source, &stylesheet);
         let disables = DisableDirectives::try_parse(
             comments,
             source,

@@ -12,9 +12,7 @@
 use serde_json::Value;
 
 use super::block_closing_brace_space_before::{block_tail, find_first_js_whitespace};
-use super::common::{
-    Expectation, Tree, file_line_break, point, report_charset_warning, span, tree,
-};
+use super::common::{Tree, file_line_break, point, report_charset_warning, span, tree};
 use crate::{
     context::LintContext,
     diagnostic::Fix,
@@ -340,9 +338,6 @@ fn remove_empty_lines_after(text: &str) -> String {
     }
     out
 }
-
-#[allow(dead_code)]
-fn _unused(_: Expectation) {}
 
 // ---- Upstream testRule conformance tests ----
 

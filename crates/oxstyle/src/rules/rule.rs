@@ -309,34 +309,6 @@ macro_rules! declare_rule_enum {
                 }
             }
 
-            /// Returns the static rule category.
-            #[inline]
-            #[allow(dead_code)]
-            pub const fn category(&self) -> $crate::rules::RuleCategory {
-                match self {
-                    Self::_AlignmentAnchor(_) | Self::_TagAnchor => {
-                        panic!("_AlignmentAnchor and _TagAnchor are never constructed")
-                    }
-                    $(
-                        Self::$variant(_) => <$rule_ty as $crate::rules::RuleMeta>::CATEGORY,
-                    )*
-                }
-            }
-
-            /// Returns the static autofix metadata for this rule.
-            #[inline]
-            #[allow(dead_code)]
-            pub const fn fix_meta(&self) -> $crate::rules::RuleFixMeta {
-                match self {
-                    Self::_AlignmentAnchor(_) | Self::_TagAnchor => {
-                        panic!("_AlignmentAnchor and _TagAnchor are never constructed")
-                    }
-                    $(
-                        Self::$variant(_) => <$rule_ty as $crate::rules::RuleMeta>::FIX,
-                    )*
-                }
-            }
-
             /// Returns the bitset of AST node types this rule subscribes to,
             /// or `None` if it subscribes to all nodes or only `run_once`.
             #[inline]
@@ -812,10 +784,7 @@ LessNoDuplicateVariables(crate::rules::less::LessNoDuplicateVariables, Boxed),
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        lint::semantic::AstType,
-        rules::{RuleCategory, RuleFixMeta},
-    };
+    use crate::lint::semantic::AstType;
 
     mod inner {
         use crate::rules::{RuleCategory, RuleFixMeta};
@@ -893,8 +862,6 @@ mod tests {
         )
         .expect("should instantiate inline unit rule");
         assert_eq!(unit.name(), "sample-unit-rule");
-        assert_eq!(unit.category(), RuleCategory::Correctness);
-        assert_eq!(unit.fix_meta(), RuleFixMeta::None);
         assert_eq!(unit.run_functions(), RuleRunFunctionsImplemented::RUN);
         let types = unit.types().expect("should have node types");
         assert!(types.has(AstType::Declaration));
@@ -921,8 +888,6 @@ mod tests {
         )
         .expect("should instantiate boxed rule");
         assert_eq!(boxed.name(), "sample-boxed-rule");
-        assert_eq!(boxed.category(), RuleCategory::Style);
-        assert_eq!(boxed.fix_meta(), RuleFixMeta::Conditional);
         assert_eq!(boxed.run_functions(), RuleRunFunctionsImplemented::RUN_ONCE);
         assert!(boxed.types().is_none());
     }

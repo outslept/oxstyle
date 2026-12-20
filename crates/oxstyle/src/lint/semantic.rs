@@ -1,9 +1,7 @@
-use std::cell::OnceCell;
-use std::collections::HashMap;
 use std::ops::Index;
 
+use oxc_css_parser::Span;
 use oxc_css_parser::ast::*;
-use oxc_css_parser::{Span, Syntax, token::Comment};
 
 use crate::diagnostic::LineIndex;
 
@@ -680,7 +678,6 @@ impl<'a> AstNode<'a> {
 pub struct AstNodes<'a> {
     nodes: Vec<AstNode<'a>>,
     present_types: AstTypesBitset,
-    truncated: bool,
 }
 
 impl<'a> AstNodes<'a> {
@@ -702,7 +699,6 @@ impl<'a> AstNodes<'a> {
         Self {
             nodes: Vec::with_capacity(capacity),
             present_types: AstTypesBitset::EMPTY,
-            truncated: false,
         }
     }
 
@@ -760,18 +756,6 @@ impl<'a> AstNodes<'a> {
     #[inline]
     pub const fn present_types(&self) -> AstTypesBitset {
         self.present_types
-    }
-
-    /// Whether the builder stopped early because of [`MAX_DEPTH`] or [`MAX_NODES`].
-    ///
-    /// A truncated arena is incomplete, so rules must not run on it: the caller reports
-    /// the file as failed instead of producing partial results.
-    // Read by the lint pipeline once it is wired in (step 7); remove this `allow` then.
-    #[allow(dead_code)]
-    #[inline]
-    #[must_use]
-    pub const fn is_truncated(&self) -> bool {
-        self.truncated
     }
 
     /// Returns `true` if the stylesheet contains at least one node matching `bitmask`.
@@ -863,65 +847,8 @@ impl<'b, 'a> Iterator for AstNodeAncestors<'b, 'a> {
 /// level costs one to three guarded visits. Tune the value together with the stack test.
 const MAX_DEPTH: u32 = 256;
 
-/// Maximum bracket nesting accepted in a source file before parsing.
-///
-/// `oxc_css_parser` is recursive and a stack overflow aborts the process, so deeply
-/// nested input has to be rejected before the parser sees it. 22 is half of the
-/// shallowest depth that overflowed a 2 MiB debug stack (44 nested blocks), measured
-/// by hand; no test guards it, so re-measure when the parser is upgraded.
-// Remove the `allow` when the parse call site uses it (step 7).
-#[allow(dead_code)]
-pub const MAX_SOURCE_NESTING: u32 = 22;
-
 /// Maximum number of nodes in one arena. Keeps node ids far below the `u32::MAX` sentinel.
 const MAX_NODES: usize = 1 << 26;
-
-/// Returns `true` if `source` nests brackets deeper than `limit`.
-///
-/// This is a cheap pre-parse scan, so it must never under-count. It skips comments,
-/// quoted strings (which end at an unescaped newline, like CSS strings) and backslash
-/// escapes. Closers never push the depth below zero. Over-counting is the safe
-/// direction: an apostrophe inside a `//` comment only hides the rest of that line.
-// Remove the `allow` when the parse call site uses it (step 7).
-#[allow(dead_code)]
-#[must_use]
-pub fn exceeds_nesting_limit(source: &str, limit: u32) -> bool {
-    let bytes = source.as_bytes();
-    let mut depth: u32 = 0;
-    let mut i = 0;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'\\' => i += 1,
-            b'/' if bytes.get(i + 1) == Some(&b'*') => {
-                i += 2;
-                while i < bytes.len() && !(bytes[i] == b'*' && bytes.get(i + 1) == Some(&b'/')) {
-                    i += 1;
-                }
-                // Land on the closing `/`; the shared increment below steps past it.
-                i += 1;
-            }
-            quote @ (b'"' | b'\'') => {
-                i += 1;
-                while i < bytes.len() && bytes[i] != quote && bytes[i] != b'\n' {
-                    if bytes[i] == b'\\' {
-                        i += 1;
-                    }
-                    i += 1;
-                }
-            }
-            b'(' | b'[' | b'{' => {
-                depth += 1;
-                if depth > limit {
-                    return true;
-                }
-            }
-            b')' | b']' | b'}' => depth = depth.saturating_sub(1),
-            _ => {}
-        }
-        i += 1;
-    }
-    false
-}
 
 /// Single-pass pre-order builder that flattens an `oxc_css_parser` [`Stylesheet`]
 /// into [`AstNodes`].
@@ -930,7 +857,6 @@ pub struct CssSemanticBuilder<'a> {
     current_parent: Option<AstNodeId>,
     current_flags: NodeFlags,
     depth: u32,
-    limit_hit: bool,
 }
 
 impl<'a> CssSemanticBuilder<'a> {
@@ -942,10 +868,8 @@ impl<'a> CssSemanticBuilder<'a> {
             current_parent: None,
             current_flags: NodeFlags::EMPTY,
             depth: 0,
-            limit_hit: false,
         };
         builder.visit_stylesheet(stylesheet);
-        builder.nodes.truncated = builder.limit_hit;
         builder.nodes
     }
 
@@ -989,14 +913,13 @@ impl<'a> CssSemanticBuilder<'a> {
         self.current_flags = prev_flags;
     }
 
-    /// Runs `f` one level deeper, or records that the limits were hit and skips it.
+    /// Runs `f` one level deeper, or skips it once a nesting or node limit is reached.
     #[inline]
     fn descend<F>(&mut self, f: F)
     where
         F: FnOnce(&mut Self),
     {
         if self.depth >= MAX_DEPTH || self.nodes.len() >= MAX_NODES {
-            self.limit_hit = true;
             return;
         }
         self.depth += 1;
@@ -2242,236 +2165,19 @@ impl<'a> CssSemanticBuilder<'a> {
     }
 }
 
-/// File-level symbol table for `@keyframes`, `@custom-media`, and `--custom-properties`.
-///
-/// Constructed lazily via `OnceCell` only when a rule (e.g. `no-unknown-animations`,
-/// `value-no-unknown-custom-properties`, `no-duplicate-at-import-rules`) queries it,
-/// or when pre-building symbol tables from Stylelint `referenceFiles`.
-#[derive(Debug, Clone, Default)]
-pub struct CssSymbolTable {
-    /// `@keyframes <name>` declarations mapped to their `AtRule` spans.
-    pub keyframes: HashMap<String, Vec<Span>>,
-    /// `@custom-media <name>` declarations mapped to their `CustomMedia` spans.
-    pub custom_media: HashMap<String, Vec<Span>>,
-    /// `--custom-property` declarations mapped to their `Declaration` spans.
-    pub custom_properties: HashMap<String, Vec<Span>>,
-}
-
-impl CssSymbolTable {
-    /// Builds the symbol table from an indexed `AstNodes` arena.
-    #[must_use]
-    pub fn build(nodes: &AstNodes<'_>) -> Self {
-        let mut table = Self::default();
-        for node in nodes.iter() {
-            match node.kind() {
-                AstKind::AtRule(at_rule) => {
-                    if let Some(AtRulePrelude::Keyframes(kf_name)) = &at_rule.prelude {
-                        let name = match kf_name {
-                            KeyframesName::Ident(InterpolableIdent::Literal(ident)) => {
-                                Some(ident.name)
-                            }
-                            KeyframesName::Str(InterpolableStr::Literal(s)) => Some(s.value),
-                            _ => None,
-                        };
-                        if let Some(name) = name {
-                            table
-                                .keyframes
-                                .entry(name.to_string())
-                                .or_default()
-                                .push(at_rule.span);
-                        }
-                    }
-                }
-                AstKind::CustomMedia(cm) => {
-                    if let InterpolableIdent::Literal(ident) = &cm.name {
-                        table
-                            .custom_media
-                            .entry(ident.name.to_string())
-                            .or_default()
-                            .push(cm.span);
-                    }
-                }
-                AstKind::Declaration(decl) => {
-                    if let InterpolableIdent::Literal(ident) = &decl.name
-                        && !decl.name_prefix
-                        && !decl.name_suffix
-                        && ident.name.starts_with("--")
-                    {
-                        table
-                            .custom_properties
-                            .entry(ident.name.to_string())
-                            .or_default()
-                            .push(decl.span);
-                    }
-                }
-                _ => {}
-            }
-        }
-        table
-    }
-
-    /// Merges symbols from another `CssSymbolTable` (used for Stylelint `referenceFiles`).
-    #[allow(dead_code)]
-    pub fn merge(&mut self, other: &Self) {
-        for (k, spans) in &other.keyframes {
-            self.keyframes
-                .entry(k.clone())
-                .or_default()
-                .extend_from_slice(spans);
-        }
-        for (k, spans) in &other.custom_media {
-            self.custom_media
-                .entry(k.clone())
-                .or_default()
-                .extend_from_slice(spans);
-        }
-        for (k, spans) in &other.custom_properties {
-            self.custom_properties
-                .entry(k.clone())
-                .or_default()
-                .extend_from_slice(spans);
-        }
-    }
-
-    /// Returns `true` if a `@keyframes` with `name` is declared.
-    #[inline]
-    #[allow(dead_code)]
-    #[must_use]
-    pub fn has_keyframes(&self, name: &str) -> bool {
-        self.keyframes.contains_key(name)
-    }
-
-    /// Returns `true` if a `@custom-media` with `name` is declared.
-    #[inline]
-    #[allow(dead_code)]
-    #[must_use]
-    pub fn has_custom_media(&self, name: &str) -> bool {
-        self.custom_media.contains_key(name)
-    }
-
-    /// Returns `true` if a `--custom-property` with `name` is declared.
-    #[inline]
-    #[allow(dead_code)]
-    #[must_use]
-    pub fn has_custom_property(&self, name: &str) -> bool {
-        self.custom_properties.contains_key(name)
-    }
-}
-
-/// Complete semantic representation of a parsed CSS/SCSS/Less file.
-///
-/// Exposed to rules via `Deref` on `LintContext`.
-// Remove the `allow` when `CssSemantic::build` is called by the engine (step 7).
-#[allow(dead_code)]
+/// The semantic model of a parsed stylesheet: its flattened AST arena and line index.
 pub struct CssSemantic<'a> {
-    source_text: &'a str,
-    syntax: Syntax,
-    stylesheet: &'a Stylesheet<'a>,
-    recoverable_errors: &'a [oxc_css_parser::error::Error],
-    comments: &'a [Comment<'a>],
     nodes: AstNodes<'a>,
     line_index: LineIndex,
-    symbols: OnceCell<CssSymbolTable>,
 }
 
-// Remove the `allow` when `CssSemantic::build` is called by the engine (step 7).
-#[allow(dead_code)]
 impl<'a> CssSemantic<'a> {
-    /// Builds `CssSemantic` from a parsed `Stylesheet`, source text, comments, and parser errors.
+    /// Builds `CssSemantic` from the source text and its parsed `Stylesheet`.
     #[must_use]
-    pub fn build(
-        source_text: &'a str,
-        syntax: Syntax,
-        stylesheet: &'a Stylesheet<'a>,
-        comments: &'a [Comment<'a>],
-        recoverable_errors: &'a [oxc_css_parser::error::Error],
-    ) -> Self {
+    pub fn build(source_text: &'a str, stylesheet: &'a Stylesheet<'a>) -> Self {
         let nodes = CssSemanticBuilder::build_nodes(stylesheet);
         let line_index = LineIndex::new(source_text);
-        Self {
-            source_text,
-            syntax,
-            stylesheet,
-            recoverable_errors,
-            comments,
-            nodes,
-            line_index,
-            symbols: OnceCell::new(),
-        }
-    }
-
-    /// Builds `CssSemantic` reusing a precomputed `LineIndex`.
-    #[must_use]
-    #[allow(dead_code)]
-    pub fn with_line_index(
-        source_text: &'a str,
-        syntax: Syntax,
-        stylesheet: &'a Stylesheet<'a>,
-        comments: &'a [Comment<'a>],
-        recoverable_errors: &'a [oxc_css_parser::error::Error],
-        line_index: LineIndex,
-    ) -> Self {
-        let nodes = CssSemanticBuilder::build_nodes(stylesheet);
-        Self {
-            source_text,
-            syntax,
-            stylesheet,
-            recoverable_errors,
-            comments,
-            nodes,
-            line_index,
-            symbols: OnceCell::new(),
-        }
-    }
-
-    /// Raw source text of the linted file.
-    #[inline]
-    #[must_use]
-    pub const fn source_text(&self) -> &'a str {
-        self.source_text
-    }
-
-    /// Syntax mode used to parse the file (CSS, SCSS, Less).
-    #[inline]
-    #[must_use]
-    pub const fn syntax(&self) -> Syntax {
-        self.syntax
-    }
-
-    /// Root `Stylesheet` AST node.
-    #[inline]
-    #[must_use]
-    pub const fn stylesheet(&self) -> &'a Stylesheet<'a> {
-        self.stylesheet
-    }
-
-    /// Recoverable parser errors emitted by `oxc_css_parser`.
-    #[inline]
-    #[allow(dead_code)]
-    #[must_use]
-    pub const fn recoverable_errors(&self) -> &'a [oxc_css_parser::error::Error] {
-        self.recoverable_errors
-    }
-
-    /// Extracted comments in source order.
-    #[inline]
-    #[must_use]
-    pub const fn comments(&self) -> &'a [Comment<'a>] {
-        self.comments
-    }
-
-    /// Returns all comments whose spans fall within `[start, end]` (`O(log comments)`).
-    #[inline]
-    #[must_use]
-    #[allow(dead_code)]
-    pub fn comments_in_range(&self, start: u32, end: u32) -> &'a [Comment<'a>] {
-        let start_idx = self.comments.partition_point(|c| c.span.start < start);
-        let end_idx = self.comments.partition_point(|c| c.span.end <= end);
-        if start_idx < end_idx {
-            &self.comments[start_idx..end_idx]
-        } else {
-            &[]
-        }
+        Self { nodes, line_index }
     }
 
     /// Flattened indexed AST arena.
@@ -2486,29 +2192,6 @@ impl<'a> CssSemantic<'a> {
     #[must_use]
     pub const fn line_index(&self) -> &LineIndex {
         &self.line_index
-    }
-
-    /// Returns the source slice corresponding to `span`.
-    #[inline]
-    #[must_use]
-    #[allow(dead_code)]
-    pub fn span_text(&self, span: Span) -> &'a str {
-        let start = (span.start as usize).min(self.source_text.len());
-        let end = (span.end as usize).min(self.source_text.len());
-        if start <= end {
-            &self.source_text[start..end]
-        } else {
-            ""
-        }
-    }
-
-    /// Lazily builds and returns the file-level symbol table (`@keyframes`, `@custom-media`, `--custom-properties`).
-    #[inline]
-    #[allow(dead_code)]
-    #[must_use]
-    pub fn symbols(&self) -> &CssSymbolTable {
-        self.symbols
-            .get_or_init(|| CssSymbolTable::build(&self.nodes))
     }
 }
 
@@ -2710,40 +2393,6 @@ mod tests {
     }
 
     #[test]
-    fn semantic_builds_lazy_symbol_table_and_comments() {
-        let source = r#"
-              /* header comment */
-              @custom-media --small-viewport (max-width: 30em);
-              @keyframes slide-in {
-                  from { transform: translateX(0); }
-                  to { transform: translateX(100%); }
-              }
-              :root {
-                  --brand-color: #ff0000;
-              }
-          "#;
-
-        let allocator = Allocator::default();
-        let mut parser = ParserBuilder::new(&allocator, source)
-            .syntax(Syntax::Css)
-            .build();
-        let stylesheet = parser.parse::<Stylesheet>().unwrap();
-        let semantic = CssSemantic::build(source, Syntax::Css, &stylesheet, &[], &[]);
-
-        assert!(
-            semantic.symbols.get().is_none(),
-            "symbol table must be lazy"
-        );
-
-        let symbols = semantic.symbols();
-        assert!(symbols.has_keyframes("slide-in"));
-        assert!(symbols.has_custom_media("--small-viewport"));
-        assert!(symbols.has_custom_property("--brand-color"));
-        assert!(!symbols.has_keyframes("non-existent"));
-        assert!(semantic.symbols.get().is_some());
-    }
-
-    #[test]
     fn descendants_cover_exactly_the_subtree() {
         let source = "a:not([x]) [y] { color: red } b[z] {}";
         let allocator = Allocator::default();
@@ -2793,18 +2442,6 @@ mod tests {
             "@scope (.a[x]) {}",
             Syntax::Css
         ));
-    }
-
-    #[test]
-    fn ordinary_input_is_not_truncated() {
-        let source = "a:not(:is(.b, .c)) { color: calc(1px + 2px * 3) }";
-        let allocator = Allocator::default();
-        let mut parser = ParserBuilder::new(&allocator, source)
-            .syntax(Syntax::Css)
-            .build();
-        let stylesheet = parser.parse::<Stylesheet>().unwrap();
-        let nodes = CssSemanticBuilder::build_nodes(&stylesheet);
-        assert!(!nodes.is_truncated());
     }
 
     #[test]
