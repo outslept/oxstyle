@@ -1,6 +1,9 @@
 //! Declaration-level scanners: direct declarations, statement heads, custom properties, hex colours.
 
-use super::skip::*;
+use super::skip::{
+    FORM_FEED, NON_ASCII_BYTE, is_css_ident_char, skip_braces, skip_escape, skip_parens,
+    trim_trailing_ws_and_comments,
+};
 use crate::utils::text::{skip_comment, skip_quoted};
 #[cfg(test)]
 use crate::utils::{has_important, text::trim_subslice};

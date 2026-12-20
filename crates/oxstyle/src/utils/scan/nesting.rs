@@ -1,6 +1,6 @@
 //! Nested selector resolution.
 
-use super::skip::*;
+use super::skip::skip_escape;
 
 /// Formats the parent selector expression for CSS Nesting substitution, wrapping in `:is(...)`
 /// if there are multiple parent selectors or if the single parent selector is complex.

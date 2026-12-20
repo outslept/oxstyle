@@ -233,6 +233,7 @@ impl Config {
     }
 
     /// `ignoreFiles` globs (relative to [`Config::base_dir`]).
+    #[must_use]
     pub fn ignore_files(&self) -> &[String] {
         &self.ignore_files
     }
@@ -240,6 +241,7 @@ impl Config {
     /// The directory that `ignoreFiles`, `overrides[].files` and relative `referenceFiles`
     /// are resolved against. Absolute unless the working directory could not be determined
     /// when the config was created.
+    #[must_use]
     pub fn base_dir(&self) -> &Path {
         &self.base_dir
     }

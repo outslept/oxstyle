@@ -46,7 +46,7 @@ thread_local! {
 /// Executes static-dispatch rules over `semantic` using `RULE_BUCKETS` node-type dispatch.
 ///
 /// 1. Filters out rules whose required AST node types are absent
-///    (`!semantic.nodes().contains_any(&ast_types)`) or whose `should_run(ctx)` is `false`.
+///    (`!semantic.nodes().contains_any(ast_types)`) or whose `should_run(ctx)` is `false`.
 /// 2. Invokes `run_once` once for rules implementing `RUN_ONCE`.
 /// 3. Dispatches each node in `semantic.nodes()` only to rules subscribed to `node.kind().ty()`.
 /// 4. Under `debug_assertions`, re-runs the same rules without bucketing in a fresh context
@@ -70,7 +70,7 @@ pub(super) fn execute_rules<'a, R: ExecutableRule>(
             // Rules with `run_once` must stay: they do not depend on nodes.
             if rule.run_functions() == RuleRunFunctionsImplemented::RUN
                 && let Some(ast_types) = rule.types()
-                && !semantic.nodes().contains_any(&ast_types)
+                && !semantic.nodes().contains_any(ast_types)
             {
                 continue;
             }

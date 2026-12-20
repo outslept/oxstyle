@@ -631,7 +631,7 @@ impl StringOrRegex {
     ///
     /// A pattern that fails to compile silently falls back to an exact match.
     #[must_use]
-    pub fn parse(s: &str) -> Option<Self> {
+    pub fn parse(s: &str) -> Self {
         if s.starts_with('/')
             && s.len() >= 2
             && let Some(last_slash) = s[1..].rfind('/')
@@ -644,30 +644,28 @@ impl StringOrRegex {
                     prefix.push(flag);
                 }
             }
-            let full_pattern = if prefix.is_empty() {
-                pattern.to_string()
+            let full_pattern;
+            let regex_pattern = if prefix.is_empty() {
+                pattern
             } else {
-                format!("(?{prefix}){pattern}")
+                full_pattern = format!("(?{prefix}){pattern}");
+                full_pattern.as_str()
             };
-            if let Ok(re) = Regex::new(&full_pattern) {
-                return Some(Self::Regex(re));
+            if let Ok(re) = Regex::new(regex_pattern) {
+                return Self::Regex(re);
             }
         }
-        Some(Self::Exact(s.to_string()))
+        Self::Exact(s.to_string())
     }
 
     /// Collects [`StringOrRegex`] matchers from a JSON string or array of strings.
     pub fn collect_from_json(val: &serde_json::Value, out: &mut Vec<Self>) {
         if let Some(s) = val.as_str() {
-            if let Some(matcher) = Self::parse(s) {
-                out.push(matcher);
-            }
+            out.push(Self::parse(s));
         } else if let Some(arr) = val.as_array() {
             for item in arr {
-                if let Some(s) = item.as_str()
-                    && let Some(matcher) = Self::parse(s)
-                {
-                    out.push(matcher);
+                if let Some(s) = item.as_str() {
+                    out.push(Self::parse(s));
                 }
             }
         }
@@ -1368,31 +1366,25 @@ mod tests {
     }
 
     #[test]
-    fn string_or_regex_parse() -> Result<(), &'static str> {
+    fn string_or_regex_parse() {
         assert!(matches!(
             StringOrRegex::parse("foo"),
-            Some(StringOrRegex::Exact(s)) if s == "foo"
+            StringOrRegex::Exact(s) if s == "foo"
         ));
-        assert!(matches!(
-            StringOrRegex::parse("/"),
-            Some(StringOrRegex::Exact(_))
-        ));
-        let re = StringOrRegex::parse("/^a.c$/is").ok_or("parse returned None")?;
+        assert!(matches!(StringOrRegex::parse("/"), StringOrRegex::Exact(_)));
+        let re = StringOrRegex::parse("/^a.c$/is");
         assert!(matches!(re, StringOrRegex::Regex(_)));
         assert!(re.is_match("A\nC"));
         assert!(!re.is_match("abd"));
-        Ok(())
     }
 
     #[test]
-    fn string_or_regex_falls_back_to_an_exact_match_for_an_invalid_pattern()
-    -> Result<(), &'static str> {
+    fn string_or_regex_falls_back_to_an_exact_match_for_an_invalid_pattern() {
         // Pins the silent fallback; see the config-error decision for invalid regexes.
-        let matcher = StringOrRegex::parse("/(/").ok_or("parse returned None")?;
+        let matcher = StringOrRegex::parse("/(/");
         assert!(matches!(&matcher, StringOrRegex::Exact(s) if s == "/(/"));
         assert!(matcher.is_match("/(/"));
         assert!(!matcher.is_match("("));
-        Ok(())
     }
 
     #[test]

@@ -58,6 +58,7 @@ impl Error for ResolveError {
 }
 
 /// A config store together with the ignore matcher built from its `ignoreFiles`.
+#[derive(Debug)]
 pub struct LoadedConfig {
     store: ConfigStore,
     ignores: Gitignore,
@@ -86,6 +87,7 @@ impl LoadedConfig {
     ///
     /// Config discovery never falls back to this: a run without a config is an error,
     /// as in Stylelint. It exists for callers that opt in explicitly.
+    #[must_use]
     pub fn standard(patch: LintPatch) -> Self {
         Self {
             store: ConfigStore::new(Config::standard(), patch),
@@ -96,11 +98,21 @@ impl LoadedConfig {
     }
 
     /// Loads a config file.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ResolveError`] when the file cannot be read, parsed, or its
+    /// `ignoreFiles` patterns are invalid.
     pub fn from_file(path: &Path, patch: LintPatch) -> Result<Self, ResolveError> {
         Self::from_file_with_basedir(path, None, patch)
     }
 
     /// Loads a config file, resolving relative paths against `basedir` (`configBasedir`).
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ResolveError`] when the file cannot be read, parsed, or its
+    /// `ignoreFiles` patterns are invalid.
     pub fn from_file_with_basedir(
         path: &Path,
         basedir: Option<&Path>,
@@ -126,6 +138,11 @@ impl LoadedConfig {
     }
 
     /// Builds a config from an inline JSON object; `base_dir` anchors relative paths.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ResolveError`] when the object is not a valid config or its
+    /// `ignoreFiles` patterns are invalid.
     pub fn from_json(
         value: Value,
         base_dir: &Path,
@@ -136,6 +153,11 @@ impl LoadedConfig {
 
     /// Builds an inline config whose relative `extends` resolve from `base_dir`,
     /// falling back to `cwd` for package modules.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ResolveError`] when the object is not a valid config or its
+    /// `ignoreFiles` patterns are invalid.
     pub fn from_json_with_cwd(
         value: Value,
         base_dir: &Path,
@@ -205,6 +227,7 @@ fn ignored_by(ignorer: &Gitignore, path: &Path) -> bool {
 /// file's directory, then the one found from the working directory.
 ///
 /// Only paths are resolved here; parsing happens once per path in [`ConfigPool`].
+#[derive(Debug)]
 struct ConfigLookup {
     explicit: Option<PathBuf>,
     fallback: Option<PathBuf>,
@@ -254,6 +277,7 @@ impl ConfigLookup {
 }
 
 /// Every distinct config of a run, loaded once and addressed by index.
+#[derive(Debug)]
 pub struct ConfigPool {
     lookup: ConfigLookup,
     patch: LintPatch,
@@ -264,6 +288,7 @@ pub struct ConfigPool {
 }
 
 impl ConfigPool {
+    #[must_use]
     pub fn new(explicit: Option<&Path>, cwd: &Path, patch: LintPatch) -> Self {
         Self::with_config_basedir(explicit, cwd, patch, None)
     }
@@ -288,6 +313,11 @@ impl ConfigPool {
     ///
     /// `subject` is the file being linted (or the working directory for anonymous
     /// stdin). It is only used to name the culprit in the error.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ResolveError`] when no configuration applies or the discovered
+    /// config cannot be loaded.
     pub fn config_index(
         &mut self,
         directory: &Path,
@@ -300,6 +330,10 @@ impl ConfigPool {
     }
 
     /// Like [`Self::config_index`], but returns `None` when no config is found.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ResolveError`] when the discovered config cannot be loaded.
     pub fn maybe_config_index(
         &mut self,
         directory: &Path,
@@ -323,6 +357,7 @@ impl ConfigPool {
         Ok(Some(index))
     }
 
+    #[must_use]
     pub fn configs(&self) -> &[LoadedConfig] {
         &self.configs
     }

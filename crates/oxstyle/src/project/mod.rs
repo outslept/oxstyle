@@ -62,6 +62,7 @@ impl From<WalkError> for ProjectError {
 }
 
 /// Resolves `path` against `cwd` and removes `.`/`..` components.
+#[must_use]
 pub fn absolute(cwd: &Path, path: &Path) -> PathBuf {
     walk::absolute(cwd, path)
 }
@@ -164,6 +165,7 @@ pub struct LintFlags {
 }
 
 impl LintFlags {
+    #[must_use]
     pub fn patch(self) -> LintPatch {
         let truthy = |flag: Option<bool>| flag.filter(|&on| on);
         let report = |flag: Option<bool>| {
@@ -186,6 +188,7 @@ impl LintFlags {
 
 /// Run-wide ignores: `.oxstyleignore` (or `.stylelintignore` as fallback, or the given files),
 /// extra patterns and `node_modules`.
+#[derive(Debug)]
 pub struct Ignores {
     matcher: Gitignore,
     default_ignores: bool,
@@ -193,6 +196,11 @@ pub struct Ignores {
 
 impl Ignores {
     /// An empty `files` list means `.oxstyleignore` in `cwd`, falling back to `.stylelintignore`.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ProjectError::Lint`] error when an ignore pattern is invalid or an
+    /// ignore file cannot be read.
     pub fn new(
         cwd: &Path,
         files: &[PathBuf],
@@ -218,6 +226,11 @@ impl Ignores {
     }
 
     /// Expands files, directories and globs, dropping everything ignored.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ProjectError`] when the paths cannot be walked or the input matches
+    /// nothing and `allow_empty_input` is false.
     pub fn list_files(
         &self,
         paths: &[PathBuf],
@@ -237,12 +250,14 @@ impl Ignores {
 
     /// Run-wide ignores only (`.oxstyleignore`/`.stylelintignore`, patterns and default
     /// `node_modules`).
+    #[must_use]
     pub fn ignores_path_only(&self, path: &Path) -> bool {
         (self.default_ignores && default_ignored(path)) || ignored_by(&self.matcher, path)
     }
 
     /// For input that did not come from a directory walk (stdin, `code`): run-wide ignores
     /// plus the config's own `ignoreFiles`.
+    #[must_use]
     pub fn ignores_input(&self, path: &Path, config: &LoadedConfig) -> bool {
         self.ignores_path_only(path) || config.is_ignored(path)
     }
@@ -410,6 +425,10 @@ pub fn lint_file(
 
 /// Lints files in parallel. Each input is a path plus the index of its config in `configs`.
 /// The result is in input order.
+///
+/// # Errors
+///
+/// Returns the first [`ProjectError`] produced while reading or writing a file.
 pub fn lint_files(
     inputs: &[(PathBuf, usize)],
     configs: &[LoadedConfig],
@@ -423,6 +442,11 @@ pub fn lint_files(
 
 /// Lints files in input order, reusing clean results recorded in `cache` and updating the
 /// cache file at the end. With `use_cache` false the cache file is removed instead.
+///
+/// # Errors
+///
+/// Returns a [`ProjectError`] when a file cannot be read or written or the cache file
+/// cannot be persisted.
 pub fn lint_files_cached(
     inputs: &[(PathBuf, usize)],
     configs: &[LoadedConfig],
@@ -871,7 +895,7 @@ mod tests {
         let clean = dir.write("clean.css", b"a { color: red; }");
         let bad = dir.write("bad.css", b"a {}");
         let config = loaded(json!({"rules": {"block-no-empty": true}}));
-        let inputs = vec![(clean.clone(), 0), (bad.clone(), 0)];
+        let inputs = vec![(clean, 0), (bad, 0)];
         let settings = LintSettings::default();
         let mut cache = super::FileCache::new(None, "metadata", &dir.0).unwrap();
         let first =

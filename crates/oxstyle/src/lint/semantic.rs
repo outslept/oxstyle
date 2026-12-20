@@ -1,7 +1,30 @@
 use std::ops::Index;
 
 use oxc_css_parser::Span;
-use oxc_css_parser::ast::*;
+use oxc_css_parser::ast::{
+    AnPlusB, AtRule, AtRulePrelude, AttributeSelector, AttributeSelectorValue, BracketBlock, Calc,
+    CalcParenthesized, ClassSelector, ColorProfilePrelude, Combinator, ComplexSelector,
+    ComplexSelectorChild, ComponentValue, CompoundSelector, CompoundSelectorList,
+    ContainerCondition, ContainerConditionKind, ContainerPrelude, CustomMedia, CustomMediaValue,
+    CustomSelectorPrelude, Declaration, Delimiter, Dimension, DocumentPreludeMatcher,
+    FontFamilyName, Function, FunctionName, HexColor, IdSelector, Ident, ImportPrelude,
+    ImportPreludeHref, ImportPreludeLayer, ImportPreludeSupportsKind, ImportantAnnotation,
+    InterpolableIdent, InterpolableStr, KeyframeBlock, KeyframeSelector, KeyframesName,
+    LanguageRange, LayerName, LessCondition, LessConditions, LessDetachedRuleset, LessExtendList,
+    LessMixinArgument, LessMixinCall, LessMixinDefinition, LessMixinParameter, LessPluginPath,
+    LessVariableDeclaration, MediaCondition, MediaConditionKind, MediaFeature, MediaFeatureName,
+    MediaInParensKind, MediaQuery, MediaQueryList, NamespacePreludeUri, NestingSelector,
+    NsPrefixKind, Nth, NthIndex, Number, Percentage, Placeholder, PseudoClassSelector,
+    PseudoClassSelectorArgKind, PseudoElementSelector, PseudoElementSelectorArgKind, QualifiedRule,
+    QueryInParensKind, Ratio, RelativeSelector, RelativeSelectorList, SassAtRootKind,
+    SassAtRootQueryRule, SassIfAtRule, SassInterpolatedIdentElement, SassInterpolatedStrElement,
+    SassInterpolatedUrlElement, SassNestingDeclaration, SassParameters, SassVariableDeclaration,
+    ScopePrelude, SelectorList, SimpleBlock, SimpleSelector, Statement, Str, StyleCondition,
+    StyleConditionKind, StyleInParensKind, StyleQuery, Stylesheet, SupportsCondition,
+    SupportsConditionKind, SupportsDecl, SupportsInParensKind, TagNameSelector, TypeSelector,
+    UnicodeRange, UniversalSelector, UnknownAtRulePrelude, UnknownQualifiedRule, UnknownSassAtRule,
+    Url, UrlModifier, UrlValue,
+};
 
 use crate::diagnostic::LineIndex;
 
@@ -433,27 +456,27 @@ impl AstTypesBitset {
     }
 
     #[inline]
-    pub const fn has(&self, ty: AstType) -> bool {
+    pub const fn has(self, ty: AstType) -> bool {
         (self.0 & (1u64 << (ty as u8))) != 0
     }
 
     #[inline]
-    pub const fn intersects(&self, other: &Self) -> bool {
+    pub const fn intersects(self, other: Self) -> bool {
         (self.0 & other.0) != 0
     }
 
     #[inline]
-    pub const fn is_empty(&self) -> bool {
+    pub const fn is_empty(self) -> bool {
         self.0 == 0
     }
 
     #[inline]
-    pub const fn len(&self) -> u32 {
+    pub const fn len(self) -> u32 {
         self.0.count_ones()
     }
 
     #[inline]
-    pub const fn bits(&self) -> u64 {
+    pub const fn bits(self) -> u64 {
         self.0
     }
 
@@ -475,7 +498,7 @@ impl IntoIterator for AstTypesBitset {
 }
 
 /// Iterator over set [`AstType`] discriminant indices in an [`AstTypesBitset`].
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct AstTypesBitsetIter(u64);
 
 impl Iterator for AstTypesBitsetIter {
@@ -760,7 +783,7 @@ impl<'a> AstNodes<'a> {
 
     /// Returns `true` if the stylesheet contains at least one node matching `bitmask`.
     #[inline]
-    pub const fn contains_any(&self, bitmask: &AstTypesBitset) -> bool {
+    pub const fn contains_any(&self, bitmask: AstTypesBitset) -> bool {
         self.present_types.intersects(bitmask)
     }
 
@@ -822,7 +845,7 @@ impl<'b, 'a> IntoIterator for &'b AstNodes<'a> {
 }
 
 /// Iterator walking up the parent chain from a given [`AstNodeId`].
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct AstNodeAncestors<'b, 'a> {
     nodes: &'b AstNodes<'a>,
     current: Option<AstNodeId>,
@@ -2289,19 +2312,19 @@ mod tests {
         for &ty in AstType::ALL {
             assert!(all.has(ty));
             let single = AstTypesBitset::new().with(ty);
-            assert!(all.intersects(&single));
+            assert!(all.intersects(single));
             assert!(single.has(ty));
             assert_eq!(single.len(), 1);
         }
 
         let a = AstTypesBitset::from_types(&[AstType::AtRule, AstType::SelectorList]);
         let b = AstTypesBitset::from_types(&[AstType::Declaration, AstType::HexColor]);
-        assert!(!a.intersects(&b));
+        assert!(!a.intersects(b));
 
         let combined = a.union(b);
         assert_eq!(combined.len(), 4);
-        assert!(combined.intersects(&a));
-        assert!(combined.intersects(&b));
+        assert!(combined.intersects(a));
+        assert!(combined.intersects(b));
     }
 
     #[test]
@@ -2385,11 +2408,11 @@ mod tests {
         assert_eq!(ancestor_types.last().copied(), Some(AstType::Stylesheet));
 
         // Verify declarations inside `@-webkit-keyframes` carry `IN_KEYFRAMES`.
-        let keyframe_decls: Vec<&AstNode<'_>> = nodes
+        let keyframe_decls = nodes
             .iter()
             .filter(|n| n.ty() == AstType::Declaration && n.flags().in_keyframes())
-            .collect();
-        assert_eq!(keyframe_decls.len(), 2);
+            .count();
+        assert_eq!(keyframe_decls, 2);
     }
 
     #[test]

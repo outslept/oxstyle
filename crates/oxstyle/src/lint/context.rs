@@ -752,7 +752,7 @@ mod tests {
             let fresh = ctx.fresh();
             assert!(fresh.diagnostics().is_empty());
             assert_eq!(fresh.source, ctx.source);
-            assert!(fresh.current_severity == Severity::Error);
+            assert_eq!(fresh.current_severity, Severity::Error);
         });
     }
 }

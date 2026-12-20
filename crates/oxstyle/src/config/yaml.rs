@@ -53,7 +53,7 @@ impl Converter<'_> {
     fn node(&mut self, node: &Node<'_>) -> Result<Value, String> {
         let tag = node.props.tag.map(|tag| tag.span.slice(self.source));
         let value = match &node.content {
-            Content::Plain(plain) => self.plain(plain.span, plain.multiline, tag)?,
+            Content::Plain(plain) => self.plain(plain.span, plain.multiline, tag),
             Content::QuoteSingle(quote) => Value::String(self.single_quoted(quote.span)),
             Content::QuoteDouble(quote) => Value::String(self.double_quoted(quote.span)?),
             Content::BlockLiteral(block) => Value::String(self.block_scalar(block, false)),
@@ -146,7 +146,7 @@ impl Converter<'_> {
         Ok(Value::Array(values))
     }
 
-    fn plain(&self, span: Span, multiline: bool, tag: Option<&str>) -> Result<Value, String> {
+    fn plain(&self, span: Span, multiline: bool, tag: Option<&str>) -> Value {
         let raw = span.slice(self.source);
         let text = if multiline {
             fold_plain(raw)
@@ -154,18 +154,18 @@ impl Converter<'_> {
             raw.trim().to_owned()
         };
         if matches!(tag, Some("!!str" | "!<tag:yaml.org,2002:str>")) {
-            return Ok(Value::String(text));
+            return Value::String(text);
         }
         if let Some(boolean) = parse_bool(&text, tag) {
-            return Ok(Value::Bool(boolean));
+            return Value::Bool(boolean);
         }
         if is_null(&text, tag) {
-            return Ok(Value::Null);
+            return Value::Null;
         }
         if let Some(value) = parse_number(&text, tag) {
-            return Ok(value);
+            return value;
         }
-        Ok(Value::String(text))
+        Value::String(text)
     }
 
     fn single_quoted(&self, span: Span) -> String {

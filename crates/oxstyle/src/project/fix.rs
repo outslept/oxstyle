@@ -266,7 +266,9 @@ pub(crate) fn fix_with(source: &str, run: &FixRun<'_>, pass: LintPass) -> (Strin
         return (current, pass);
     }
     if run.rules.active.len() > 1 && run.rules.all_run_once() {
-        return fix_with_sequential(source, run, pass);
+        let syntax_errors = pass.syntax_errors;
+        drop(pass);
+        return fix_with_sequential(source, run, syntax_errors);
     }
 
     let mut pass = pass;
@@ -307,9 +309,12 @@ pub(crate) fn fix_with(source: &str, run: &FixRun<'_>, pass: LintPass) -> (Strin
 /// fixes earlier rules wrote. Running each rule alone on the current text and applying
 /// its safe fixes before moving to the next rule reproduces that ordering, including
 /// deferred lineness rules that decide whether a block is still single-line.
-fn fix_with_sequential(source: &str, run: &FixRun<'_>, initial: LintPass) -> (String, LintPass) {
+fn fix_with_sequential(
+    source: &str,
+    run: &FixRun<'_>,
+    allowed_syntax_errors: usize,
+) -> (String, LintPass) {
     let mut current = source.to_owned();
-    let allowed_syntax_errors = initial.syntax_errors;
     let empty_rules = RuleSet::default();
     let mut applied_fixers: Vec<(String, usize)> = Vec::new();
 

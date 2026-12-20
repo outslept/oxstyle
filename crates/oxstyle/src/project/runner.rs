@@ -22,13 +22,14 @@ use std::{
 
 pub const INTERNAL_ERROR_RULE: &str = "oxstyle-internal-error";
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct RunOptions {
     pub quiet: bool,
     /// `None` only reports; `Some(mode)` also applies safe fixes.
     pub fix: Option<FixMode>,
 }
 
+#[derive(Debug)]
 pub struct Outcome {
     pub warnings: Vec<StylelintWarning>,
     /// `Some` only with `fix` (the unchanged text if nothing was fixed).
@@ -236,6 +237,7 @@ fn guarded(source: &str, run: RunOptions, work: impl FnOnce() -> Outcome) -> Out
 /// `source` must be the whole file the warnings were produced for (fix data
 /// is in whole-file byte coordinates). Ranges are UTF-16 offsets. A fix that
 /// overlaps an earlier one yields `None`, as in stylelint.
+#[must_use]
 pub fn edit_infos(source: &str, warnings: &[StylelintWarning]) -> Vec<Option<EditInfo>> {
     let mut taken = Vec::new();
     warnings

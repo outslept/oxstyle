@@ -655,7 +655,7 @@ fn sanitize_parser_rejects(input: &str, syntax: Syntax) -> Option<String> {
                     bytes[i] = b'x';
                     changed = true;
                 } else {
-                    for (_, open) in stack.drain(..).rev() {
+                    while let Some((_, open)) = stack.pop() {
                         bytes[open] = b'x';
                         changed = true;
                     }
@@ -669,7 +669,7 @@ fn sanitize_parser_rejects(input: &str, syntax: Syntax) -> Option<String> {
             b':' => seen_colon = true,
             b';' => {
                 if !stack.is_empty() {
-                    for (_, open) in stack.drain(..).rev() {
+                    while let Some((_, open)) = stack.pop() {
                         bytes[open] = b'x';
                         changed = true;
                     }
@@ -678,7 +678,7 @@ fn sanitize_parser_rejects(input: &str, syntax: Syntax) -> Option<String> {
             }
             b'{' | b'}' => {
                 if !stack.is_empty() {
-                    for (_, open) in stack.drain(..).rev() {
+                    while let Some((_, open)) = stack.pop() {
                         bytes[open] = b'x';
                         changed = true;
                     }

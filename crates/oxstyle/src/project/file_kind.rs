@@ -33,6 +33,7 @@ pub const EXTENSIONS: &[(&str, FileKind)] = &[
 ];
 
 impl FileKind {
+    #[must_use]
     pub fn from_path(path: &Path) -> Option<Self> {
         let ext = path.extension()?.to_str()?;
         EXTENSIONS
@@ -42,12 +43,14 @@ impl FileKind {
     }
 
     /// Styles live inside markup (`<style>`) rather than filling the whole file.
+    #[must_use]
     pub fn is_embedded(self) -> bool {
         matches!(self, Self::Vue | Self::Svelte | Self::Astro | Self::Html)
     }
 
     /// Default syntax for the file kind; embedded kinds use CSS (the section `lang`
     /// picks the dialect).
+    #[must_use]
     pub fn syntax(self) -> Syntax {
         match self {
             Self::Scss => Syntax::Scss,
@@ -59,6 +62,7 @@ impl FileKind {
 }
 
 /// Syntax name from `--custom-syntax` / `customSyntax` (built-ins only; JS modules are unsupported).
+#[must_use]
 pub fn syntax_from_name(name: &str) -> Option<Syntax> {
     match name {
         "css" | "postcss" | "postcss-safe-parser" => Some(Syntax::Css),

@@ -1430,7 +1430,7 @@ mod tests {
         let root = dir.write(PACKAGE_JSON, PACKAGE_WITH_CONFIG);
         let inner = dir.dir("inner");
         dir.write("inner/.stylelintrc.json", "  \n");
-        assert_eq!(Config::find(&inner), Some(root.clone()));
+        assert_eq!(Config::find(&inner), Some(root));
 
         let null_dir = TempDir::new("find-skip-null");
         let root = null_dir.write(PACKAGE_JSON, PACKAGE_WITH_CONFIG);

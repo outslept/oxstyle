@@ -319,6 +319,7 @@ impl Issue {
         }
     }
 
+    #[must_use]
     pub fn is_error(&self) -> bool {
         self.level == Level::Error
     }
@@ -346,12 +347,14 @@ impl fmt::Display for Issue {
 
 /// Line start offsets of one source text. Columns count UTF-16 code units, as in
 /// JavaScript/PostCSS and therefore Stylelint.
+#[derive(Debug)]
 pub struct LineIndex {
     line_starts: Vec<u32>,
     is_ascii: bool,
 }
 
 impl LineIndex {
+    #[must_use]
     pub fn new(source: &str) -> Self {
         let bytes = source.as_bytes();
         let is_ascii = source.is_ascii();
@@ -367,6 +370,7 @@ impl LineIndex {
     }
 
     #[inline]
+    #[must_use]
     pub fn line_count(&self) -> usize {
         self.line_starts.len()
     }
@@ -375,6 +379,7 @@ impl LineIndex {
     ///
     /// Cheaper than [`LineIndex::line_col`]: no column, no character counting.
     #[inline]
+    #[must_use]
     pub fn line_of(&self, byte_offset: u32) -> usize {
         // `line_starts[0] == 0`, so the partition point is always at least 1.
         self.line_starts
@@ -409,6 +414,7 @@ impl LineIndex {
     /// A zero-width span is widened to the character that starts at its offset
     /// (or by one column at the end of the file).
     #[inline]
+    #[must_use]
     pub fn span_line_col(&self, source: &str, span: Span) -> (usize, usize, usize, usize) {
         let (line, column) = self.line_col(source, span.start);
         if span.end > span.start {
@@ -438,6 +444,7 @@ impl LineIndex {
 
     /// Converts 1-based `(line, column)` (where `column` counts UTF-16 code units)
     /// back into a UTF-8 byte offset, or `None` if `line` is out of bounds.
+    #[must_use]
     pub fn byte_offset(&self, source: &str, line: usize, column: usize) -> Option<u32> {
         let line_idx = line.checked_sub(1)?;
         let line_start = *self.line_starts.get(line_idx)? as usize;

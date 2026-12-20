@@ -390,7 +390,7 @@ mod tests {
     fn scope_lookups() {
         let scope = DisableScope::new(
             ["a".to_owned(), "b".to_owned()].into_iter().collect(),
-            ["a".to_owned()].into_iter().collect(),
+            std::iter::once("a".to_owned()).collect(),
         );
         assert!(scope.is_enabled("b") && !scope.is_enabled("c"));
         assert!(scope.reports_disables("a") && !scope.reports_disables("b"));

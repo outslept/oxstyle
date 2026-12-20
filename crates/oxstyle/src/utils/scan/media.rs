@@ -1,6 +1,6 @@
 //! Media feature scanners.
 
-use super::value::*;
+use super::value::ValueTokenKind;
 use crate::utils::at_rule_prelude_span;
 use oxc_css_parser::{Span, ast::AtRule};
 

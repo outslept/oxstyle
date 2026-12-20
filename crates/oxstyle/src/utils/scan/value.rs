@@ -2,7 +2,10 @@
 
 use cow_utils::CowUtils;
 
-use super::skip::*;
+use super::skip::{
+    is_css_ident_char, is_css_ident_start, is_word_prefix_char, skip_comment_or_string_bounded,
+    skip_escape, skip_escape_bounded, skip_parens,
+};
 use crate::utils::{
     decl_value_span,
     text::{skip_comment, skip_quoted},

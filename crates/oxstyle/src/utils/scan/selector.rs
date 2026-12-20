@@ -1,6 +1,6 @@
 //! Selector text helpers: comment and string stripping, top-level comma splitting, pseudo-class scanning.
 
-use super::skip::*;
+use super::skip::{is_css_ident_char, skip_escape};
 use crate::utils::text::skip_comment;
 use oxc_css_parser::{
     Span,

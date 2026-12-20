@@ -41,6 +41,7 @@ pub trait RuleMeta {
     const SHORT_DESCRIPTION: &'static str = "";
 
     /// Returns the rule's reference in Markdown when documentation is provided.
+    #[must_use]
     fn documentation() -> Option<&'static str> {
         None
     }
@@ -153,21 +154,25 @@ impl RuleRunFunctionsImplemented {
     pub const BOTH: Self = Self(Self::RUN.0 | Self::RUN_ONCE.0);
 
     #[inline]
+    #[must_use]
     pub const fn bits(self) -> u8 {
         self.0
     }
 
     #[inline]
+    #[must_use]
     pub const fn contains(self, other: Self) -> bool {
         (self.0 & other.0) == other.0
     }
 
     #[inline]
+    #[must_use]
     pub const fn union(self, other: Self) -> Self {
         Self(self.0 | other.0)
     }
 
     #[inline]
+    #[must_use]
     pub const fn is_empty(self) -> bool {
         self.0 == 0
     }

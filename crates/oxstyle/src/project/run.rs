@@ -290,7 +290,7 @@ pub fn run(request: RunRequest) -> Result<RunOutput, ProjectError> {
     let mut pool = ConfigPool::with_config_basedir(
         config_file.as_deref(),
         &cwd,
-        patch.clone(),
+        patch,
         config_basedir.as_deref(),
     );
 
@@ -366,7 +366,7 @@ pub fn run(request: RunRequest) -> Result<RunOutput, ProjectError> {
                 {
                     let invalid_option_warnings = invalid_warnings(config, validate);
                     let linted = lint_source(&text, path.as_deref(), config, settings);
-                    fixed_code = linted.fixed.clone();
+                    fixed_code.clone_from(&linted.fixed);
                     files.push(RunFile {
                         source: label,
                         linted: Some(linted),
