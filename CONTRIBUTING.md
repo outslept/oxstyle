@@ -354,6 +354,14 @@ with CLI archives, the Neovim plugin archive (`oxstyle-nvim-v<version>.tar.gz`) 
 `SHA256SUMS`. The other workspace crates have `publish = false`; only `oxstyle` is published to
 crates.io.
 
+After the published npm package is verified, the release workflow runs
+`node .github/scripts/sync-cargo-version.mjs --playground` (the `--playground` flag updates
+`playground/package.json`, the `pnpm-workspace.yaml` release-age exclusions and refreshes
+`pnpm-lock.yaml`) and opens a `chore: bump playground to oxstyle <version>` pull request. The
+playground bump is intentionally deferred until after publishing so
+`pnpm install --frozen-lockfile` never tries to resolve an unpublished version from the
+registry.
+
 After the GitHub release is created, `release.yml` calls the reusable
 `.github/workflows/publish-vscode.yml` workflow. It packages platform-specific VSIX files from
 the release CLI archives and publishes them in two independent jobs:

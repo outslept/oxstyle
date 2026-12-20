@@ -354,6 +354,66 @@ jobs:
           test "$status" -eq 2
           printf '%s\n' "$output" | grep -F 'color-no-invalid-hex' > /dev/null
 
+  playground:
+    name: Update playground dependency
+    needs: [check, verify]
+    if: needs.check.outputs.publish == 'true' && github.repository == 'outslept/oxstyle'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # pushes the post-release playground sync branch
+      pull-requests: write # opens the post-release playground sync pull request
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Sync playground dependency and open pull request
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          set -euo pipefail
+
+          current=$(node -p "require('./napi/package.json').version")
+          if [[ "$current" != "$VERSION" ]]; then
+            echo "Skipping playground sync: ${DEFAULT_BRANCH} is at oxstyle ${current}, published ${VERSION}."
+            exit 0
+          fi
+
+          node .github/scripts/sync-cargo-version.mjs --playground
+          git add playground/package.json pnpm-workspace.yaml pnpm-lock.yaml
+          if git diff --cached --quiet; then
+            echo "Playground already tracks oxstyle ${VERSION}."
+            exit 0
+          fi
+
+          branch="chore/playground-oxstyle-${VERSION}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$branch"
+          git commit -m "chore: bump playground to oxstyle ${VERSION}"
+          gh auth setup-git
+          git push --force origin "HEAD:refs/heads/${branch}"
+
+          existing=$(gh pr list --repo "$REPOSITORY" --head "$branch" --state open --json number --jq '.[0].number // empty')
+          if [[ -n "$existing" ]]; then
+            echo "Updated existing pull request #${existing}."
+          else
+            gh pr create --repo "$REPOSITORY" --base "$DEFAULT_BRANCH" --head "$branch" \
+              --title "chore: bump playground to oxstyle ${VERSION}" \
+              --body "Post-release sync: point playground at the published oxstyle package and refresh pnpm-lock.yaml."
+          fi
+
   github-release:
     name: Publish GitHub release
     needs: [check, attest, npm, crates, verify]
