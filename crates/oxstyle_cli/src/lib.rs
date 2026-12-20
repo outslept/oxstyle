@@ -400,7 +400,7 @@ fn finish(
 /// error when it is none of its built-in formatters, so clap does not check the name.
 #[cfg(test)]
 fn checked_formatter(cli: &Cli) -> Result<Formatter, &'static str> {
-    Formatter::from_name(cli.formatter_name()).ok_or(Formatter::invalid_option_message())
+    Formatter::from_name(cli.formatter_name()).ok_or_else(Formatter::invalid_option_message)
 }
 
 fn print_config(cli: &Cli) -> CliResult<Exit> {
