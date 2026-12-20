@@ -8,7 +8,7 @@
 use tower_lsp_server::gen_lsp_types::FormattingOptions;
 
 /// Applies the LSP formatting options to `text`.
-pub(crate) fn format_document(text: &str, options: &FormattingOptions) -> String {
+pub(crate) fn format_document(text: &str, options: FormattingOptions) -> String {
     let (bom, body) = match text.strip_prefix('\u{feff}') {
         Some(rest) => ("\u{feff}", rest),
         None => ("", text),
@@ -173,15 +173,15 @@ mod tests {
     fn trims_trailing_whitespace_and_inserts_the_final_newline() {
         let text = "a {  \n  color: red;  }";
         assert_eq!(
-            format_document(text, &options(true, 2, Some(true), Some(true))),
+            format_document(text, options(true, 2, Some(true), Some(true))),
             "a {\n  color: red;  }\n",
         );
         assert_eq!(
-            format_document("a {}", &options(true, 2, Some(false), Some(false))),
+            format_document("a {}", options(true, 2, Some(false), Some(false))),
             "a {}",
         );
         assert_eq!(
-            format_document("", &options(true, 2, Some(true), Some(true))),
+            format_document("", options(true, 2, Some(true), Some(true))),
             "",
             "empty files do not get a newline",
         );
@@ -191,11 +191,11 @@ mod tests {
     fn reindents_blocks_with_spaces_or_tabs() {
         let text = "a {\ncolor: red;\n@media print {\n.b { display: block; }\n}\n}\n";
         assert_eq!(
-            format_document(text, &options(true, 2, Some(true), Some(true))),
+            format_document(text, options(true, 2, Some(true), Some(true))),
             "a {\n  color: red;\n  @media print {\n    .b { display: block; }\n  }\n}\n",
         );
         assert_eq!(
-            format_document(text, &options(false, 2, Some(true), Some(true))),
+            format_document(text, options(false, 2, Some(true), Some(true))),
             "a {\n\tcolor: red;\n\t@media print {\n\t\t.b { display: block; }\n\t}\n}\n",
         );
     }
@@ -204,7 +204,7 @@ mod tests {
     fn ignores_braces_in_comments_and_strings_and_preserves_bom_and_crlf() {
         let text = "\u{feff}a {\r\n  content: \"{\"; /* } */\r\n  // }\r\n  color: red;   \r\n}";
         assert_eq!(
-            format_document(text, &options(true, 2, Some(true), Some(true))),
+            format_document(text, options(true, 2, Some(true), Some(true))),
             "\u{feff}a {\r\n  content: \"{\"; /* } */\r\n  // }\r\n  color: red;\r\n}\r\n",
         );
     }
@@ -213,7 +213,7 @@ mod tests {
     fn block_comments_keep_tracking_across_lines() {
         let text = "a {\n/* {\n} still comment\n*/\ncolor: red;\n}\n";
         assert_eq!(
-            format_document(text, &options(true, 2, Some(true), Some(true))),
+            format_document(text, options(true, 2, Some(true), Some(true))),
             "a {\n  /* {\n  } still comment\n  */\n  color: red;\n}\n",
         );
     }

@@ -130,12 +130,11 @@ impl Backend {
     }
 
     async fn validate_all(&self) {
-        let uris = {
+        let mut uris = {
             let state = self.state.lock().await;
-            let mut uris: Vec<Uri> = state.documents.keys().cloned().collect();
-            uris.sort_by(|a, b| a.as_str().cmp(b.as_str()));
-            uris
+            state.documents.keys().cloned().collect::<Vec<Uri>>()
         };
+        uris.sort_by(|a, b| a.as_str().cmp(b.as_str()));
         for uri in uris {
             self.validate(uri).await;
         }
@@ -192,12 +191,11 @@ impl Backend {
     }
 
     async fn register_open_formatters(&self) {
-        let uris = {
+        let mut uris = {
             let state = self.state.lock().await;
-            let mut uris: Vec<Uri> = state.documents.keys().cloned().collect();
-            uris.sort_by(|a, b| a.as_str().cmp(b.as_str()));
-            uris
+            state.documents.keys().cloned().collect::<Vec<Uri>>()
         };
+        uris.sort_by(|a, b| a.as_str().cmp(b.as_str()));
         for uri in uris {
             self.register_formatter(&uri).await;
         }
@@ -904,7 +902,7 @@ impl LanguageServer for Backend {
         state.client_info = params.client_info;
         state.show_document_support = show_document_support;
         if !folders.is_empty() {
-            state.root = folders[0].clone();
+            state.root.clone_from(&folders[0]);
             state.folders = folders;
         } else {
             state.folders = vec![state.root.clone()];
@@ -1101,8 +1099,9 @@ impl LanguageServer for Backend {
                     state.folders.push(path);
                 }
             }
-            if let Some(first) = state.folders.first() {
-                state.root = first.clone();
+            let ServerState { root, folders, .. } = &mut *state;
+            if let Some(first) = folders.first() {
+                root.clone_from(first);
             }
             state.settings_cache.clear();
             state.workspaces.clear();
@@ -1396,7 +1395,7 @@ impl LanguageServer for Backend {
         let text = Arc::clone(&doc.text);
         let options = params.options;
         let fixed_text = tokio::task::spawn_blocking(move || {
-            crate::formatting::format_document(text.as_str(), &options)
+            crate::formatting::format_document(text.as_str(), options)
         })
         .await
         .map_err(|_| Error::internal_error())?;

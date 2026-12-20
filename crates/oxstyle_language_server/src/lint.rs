@@ -274,8 +274,8 @@ impl CachedWorkspace {
         }
     }
 
-    fn config(&self, source: ConfigSource) -> Option<&LoadedConfig> {
-        match source {
+    fn config(&self, source: &ConfigSource) -> Option<&LoadedConfig> {
+        match *source {
             ConfigSource::Inline => match &self.inline_config {
                 InlineConfig::Ready(config) => Some(config),
                 _ => None,
@@ -357,7 +357,7 @@ pub(crate) fn lint_text(
         }
     };
     let ignores = workspace.ignores.as_ref();
-    let Some(config) = workspace.config(source) else {
+    let Some(config) = workspace.config(&source) else {
         output.fatal = true;
         return output;
     };
