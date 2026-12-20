@@ -26,7 +26,7 @@ use crate::{
     diagnostic::Fix,
     utils::{
         FONT_WEIGHT_NON_NUMERIC_KEYWORDS, FONT_WEIGHT_RELATIVE_KEYWORDS, ValueToken,
-        ValueTokenKind, decl_value_span, ident_name, is_standard_syntax_value, secondary_has_flag,
+        ValueTokenKind, ident_name, is_standard_syntax_value, secondary_has_flag,
         tokenize_value,
     },
 };
@@ -231,7 +231,7 @@ impl FontWeightNotation {
             return;
         }
 
-        let Some(value_span) = decl_value_span(ctx.source, decl) else {
+        let Some(value_span) = ctx.decl_value_span(decl) else {
             return;
         };
 

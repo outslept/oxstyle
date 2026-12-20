@@ -5,8 +5,7 @@ use oxc_css_parser::ast::Declaration;
 use crate::{
     context::LintContext,
     utils::{
-        LONGHAND_TIME_PROPERTIES, SHORTHAND_TIME_PROPERTIES, ValueToken, ValueTokenKind,
-        decl_value_span, ident_name, is_standard_syntax_value, secondary_has_flag, unprefixed,
+        LONGHAND_TIME_PROPERTIES, SHORTHAND_TIME_PROPERTIES, ValueToken, ValueTokenKind, ident_name, is_standard_syntax_value, secondary_has_flag, unprefixed,
     },
 };
 
@@ -136,7 +135,7 @@ impl TimeMinMilliseconds {
         if !is_longhand && !is_shorthand {
             return;
         }
-        let Some(value_span) = decl_value_span(ctx.source, decl) else {
+        let Some(value_span) = ctx.decl_value_span(decl) else {
             return;
         };
         let delay_ignored = self.ignore_delay && DELAY_PROPERTIES.contains(&property.as_ref());

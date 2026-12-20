@@ -4,7 +4,7 @@ use crate::lint::standard::is_unicode_range_descriptor_node;
 use crate::{
     context::LintContext,
     utils::{
-        OptionMatcher, at_rule_prelude_span, decl_value_span, ident_name,
+        OptionMatcher, at_rule_prelude_span, ident_name,
         is_standard_syntax_at_rule, is_standard_syntax_value, media_feature_groups,
         options_matches, parse_option_matchers, unprefixed,
     },
@@ -173,7 +173,7 @@ impl UnitNoUnknown {
         if is_unicode_range_descriptor_node(ctx, node, prop) {
             return;
         }
-        let Some(value_span) = decl_value_span(ctx.source, decl) else {
+        let Some(value_span) = ctx.decl_value_span(decl) else {
             return;
         };
         let value_str = ctx.slice(value_span);

@@ -26,7 +26,7 @@ use crate::{
     lint::semantic::{AstKind, AstNode},
     rules::CssRule,
     utils::{
-        ast::{at_rule_prelude_span, decl_value_raw},
+        ast::at_rule_prelude_span,
         reference::{BASIC_KEYWORDS, in_set_ignore_case},
         scan::{ValNode, parse_value_nodes},
         syntax::is_standard_syntax_value,
@@ -124,7 +124,7 @@ impl ContainerNamePattern {
         {
             return;
         }
-        let Some((value, value_span)) = decl_value_raw(ctx.source, decl) else {
+        let Some((value, value_span)) = ctx.decl_value_raw(decl) else {
             return;
         };
         for node in parse_value_nodes(value, 0) {

@@ -19,8 +19,7 @@ use crate::{
     context::LintContext,
     utils::{
         ANIMATION_NAME_KEYWORDS, ANIMATION_SHORTHAND_KEYWORDS, ValueTokenKind,
-        at_rule_prelude_span, collect_stylesheet_at_rules, collect_stylesheet_declarations,
-        decl_value_span, ident_name, is_standard_syntax_value,
+        at_rule_prelude_span, collect_stylesheet_at_rules, collect_stylesheet_declarations, ident_name, is_standard_syntax_value,
     },
 };
 use oxc_css_parser::{Span, ast::Stylesheet};
@@ -138,7 +137,7 @@ impl NoUnknownAnimations {
             {
                 continue;
             }
-            let Some(vspan) = decl_value_span(source, decl) else {
+            let Some(vspan) = ctx.decl_value_span(decl) else {
                 continue;
             };
             let mut depth = 0usize;

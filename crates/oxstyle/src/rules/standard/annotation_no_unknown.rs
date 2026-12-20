@@ -17,7 +17,7 @@ use crate::{
     lint::semantic::{AstKind, AstNode},
     rules::CssRule,
     utils::{
-        OptionMatcher, decl_value_raw, is_standard_syntax_value, options_matches,
+        OptionMatcher, is_standard_syntax_value, options_matches,
         parse_option_matchers, sass_variable_value_span,
     },
 };
@@ -123,7 +123,7 @@ impl CssRule for AnnotationNoUnknown {
                 if decl.important.is_some() {
                     return;
                 }
-                let Some((text, value)) = decl_value_raw(ctx.source, decl) else {
+                let Some((text, value)) = ctx.decl_value_raw(decl) else {
                     return;
                 };
                 self.check_value(decl.span.start, value.start, text, ctx);

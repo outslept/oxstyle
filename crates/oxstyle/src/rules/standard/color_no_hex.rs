@@ -15,7 +15,6 @@ use crate::{
     lint::semantic::{AstKind, AstNode},
     rules::CssRule,
     utils::{
-        ast::decl_value_raw,
         scan::{ValueNodeEvent, walk_declaration_value_nodes},
         text::StringOrRegex,
     },
@@ -85,7 +84,7 @@ impl CssRule for ColorNoHex {
         if node.flags().in_supports_decl() {
             return;
         }
-        let Some((value, value_span)) = decl_value_raw(ctx.source, decl) else {
+        let Some((value, value_span)) = ctx.decl_value_raw(decl) else {
             return;
         };
         if !value.contains('#') {

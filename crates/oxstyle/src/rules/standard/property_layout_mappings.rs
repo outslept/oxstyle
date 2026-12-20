@@ -30,7 +30,7 @@ use crate::{
         standard::nearest_container_ancestor,
     },
     utils::{
-        FLOW_RELATIVE_PROPERTIES, OptionMatcher, ValueTokenKind, decl_value_span, ident_name,
+        FLOW_RELATIVE_PROPERTIES, OptionMatcher, ValueTokenKind, ident_name,
         is_custom_property, options_matches, parse_option_matchers,
         physical_shorthand_to_flow_relative_by_axis, physical_to_flow_relative_property,
     },
@@ -182,7 +182,7 @@ impl PropertyLayoutMappings {
 
     /// Checks property names referenced inside `transition`, `transition-property`, and `will-change`.
     fn check_references(&self, decl: &Declaration<'_>, ctx: &mut LintContext<'_>) {
-        let Some(val_span) = decl_value_span(ctx.source, decl) else {
+        let Some(val_span) = ctx.decl_value_span(decl) else {
             return;
         };
         let flow = resolve_directionality(ctx);
@@ -227,7 +227,7 @@ impl PropertyLayoutMappings {
         is_axis_shorthand: bool,
         ctx: &mut LintContext<'_>,
     ) {
-        let Some(val_span) = decl_value_span(ctx.source, decl) else {
+        let Some(val_span) = ctx.decl_value_span(decl) else {
             return;
         };
         let raw_val = ctx.slice(val_span);

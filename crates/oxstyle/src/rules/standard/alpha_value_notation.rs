@@ -40,7 +40,7 @@ use crate::{
     lint::semantic::{AstKind, AstNode},
     rules::CssRule,
     utils::{
-        OptionMatcher, decl_value_span, ident_span, options_matches, parse_option_matchers,
+        OptionMatcher, ident_span, options_matches, parse_option_matchers,
         sass_variable_value_span,
     },
 };
@@ -220,7 +220,7 @@ impl CssRule for AlphaValueNotation {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &mut LintContext<'a>) {
         match node.kind() {
             AstKind::Declaration(decl) => {
-                let Some(value) = decl_value_span(ctx.source, decl) else {
+                let Some(value) = ctx.decl_value_span(decl) else {
                     return;
                 };
                 let property = slice(ctx, ident_span(&decl.name));

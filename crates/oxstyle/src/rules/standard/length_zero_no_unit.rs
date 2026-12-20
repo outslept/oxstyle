@@ -338,9 +338,9 @@ impl LengthZeroNoUnit {
         {
             return;
         }
-        let imp_start = decl.important.as_ref().map(|i| i.span.start);
+        let _imp_start = decl.important.as_ref().map(|i| i.span.start);
         let Some(val_span) =
-            declaration_value_span(ctx.source, ident.span.end, decl.span.end, imp_start)
+            ctx.decl_value_span(decl)
         else {
             return;
         };

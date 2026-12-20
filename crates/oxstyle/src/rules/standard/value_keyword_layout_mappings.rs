@@ -4,7 +4,7 @@ use crate::{
     context::LintContext,
     diagnostic::Fix,
     utils::{
-        OptionMatcher, ValueTokenKind, decl_value_span, flow_relative_value_keywords_for_property,
+        OptionMatcher, ValueTokenKind, flow_relative_value_keywords_for_property,
         ident_name, is_standard_syntax_value, options_matches, parse_option_matchers,
         physical_to_flow_relative_value_keyword,
     },
@@ -186,7 +186,7 @@ impl ValueKeywordLayoutMappings {
         let Some(flow_list) = flow_relative_value_keywords_for_property(&prop_lower) else {
             return;
         };
-        let Some(vspan) = decl_value_span(ctx.source, decl) else {
+        let Some(vspan) = ctx.decl_value_span(decl) else {
             return;
         };
         let flow = if self.physical {

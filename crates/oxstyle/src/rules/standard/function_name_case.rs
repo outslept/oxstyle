@@ -26,7 +26,7 @@ use crate::{
     context::LintContext,
     diagnostic::Fix,
     utils::{
-        CAMEL_CASE_FUNCTIONS, OptionMatcher, ValueTokenKind, decl_value_span,
+        CAMEL_CASE_FUNCTIONS, OptionMatcher, ValueTokenKind,
         is_standard_syntax_function, is_standard_syntax_value, options_matches,
         parse_option_matchers,
     },
@@ -142,7 +142,7 @@ crate::impl_rule_runner!(FunctionNameCase, run = [Declaration]);
 
 impl FunctionNameCase {
     fn check_declaration<'a>(&self, decl: &'a Declaration<'a>, ctx: &mut LintContext<'a>) {
-        let Some(value_span) = decl_value_span(ctx.source, decl) else {
+        let Some(value_span) = ctx.decl_value_span(decl) else {
             return;
         };
         let value = ctx.slice(value_span);

@@ -24,7 +24,7 @@ use crate::{
     lint::semantic::{AstKind, AstNode},
     rules::CssRule,
     utils::{
-        ast::{decl_value_span, sass_variable_value_span},
+        ast::sass_variable_value_span,
         options::{OptionMatcher, options_matches, parse_option_matchers, secondary_has_flag},
         scan::{ValueNodeEvent, walk_declaration_value_nodes},
         syntax::{is_standard_syntax_function, is_standard_syntax_value},
@@ -152,7 +152,7 @@ impl CssRule for ColorNamed {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &mut LintContext<'a>) {
         let source = ctx.source;
         let (decl_start, value_span) = match node.kind() {
-            AstKind::Declaration(decl) => (decl.span.start, decl_value_span(source, decl)),
+            AstKind::Declaration(decl) => (decl.span.start, ctx.decl_value_span(decl)),
             AstKind::SassVariableDeclaration(decl) => {
                 (decl.span.start, sass_variable_value_span(source, decl))
             }

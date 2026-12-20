@@ -8,7 +8,7 @@ use crate::{
     lint::{semantic::AstKind, standard::nearest_container_ancestor},
     utils::{
         COLOR_FUNCTIONS, COLOR_PROPERTIES, LENGTH_UNITS, NAMED_COLORS_KEYWORDS, OptionMatcher,
-        ValueTokenKind, decl_value_span, ident_name, in_set_ignore_case, is_custom_property,
+        ValueTokenKind, ident_name, in_set_ignore_case, is_custom_property,
         is_standard_syntax_property, is_standard_syntax_value, options_matches,
         parse_option_matchers, parse_primary_option_matchers,
     },
@@ -239,7 +239,7 @@ impl ValueTypeCustomPropertyRequiredList {
         {
             return;
         }
-        let Some(value_span) = decl_value_span(ctx.source, decl) else {
+        let Some(value_span) = ctx.decl_value_span(decl) else {
             return;
         };
         if !is_standard_syntax_value(ctx.slice(value_span)) {

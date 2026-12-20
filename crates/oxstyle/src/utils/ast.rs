@@ -273,9 +273,10 @@ pub fn sass_variable_value_span(source: &str, decl: &SassVariableDeclaration<'_>
 }
 
 /// Returns both the raw slice and [`Span`] of `decl`'s value (excluding `!important`).
+#[cfg(test)]
 #[inline]
 #[must_use]
-pub fn decl_value_raw<'a>(source: &'a str, decl: &Declaration<'a>) -> Option<(&'a str, Span)> {
+fn decl_value_raw<'a>(source: &'a str, decl: &Declaration<'a>) -> Option<(&'a str, Span)> {
     let span = decl_value_span(source, decl)?;
     let raw = span_text(source, span)?;
     Some((raw, span))

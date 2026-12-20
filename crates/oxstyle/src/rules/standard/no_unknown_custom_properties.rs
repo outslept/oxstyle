@@ -16,7 +16,7 @@
 
 use crate::{
     context::LintContext,
-    utils::{ValueTokenKind, at_rule_prelude_span, decl_value_span, tokenize_value},
+    utils::{ValueTokenKind, at_rule_prelude_span, tokenize_value},
 };
 use oxc_css_parser::ast::{Statement, Stylesheet};
 use rustc_hash::FxHashSet;
@@ -148,7 +148,7 @@ fn check_statements<'a>(
     for statement in statements {
         match statement {
             Statement::Declaration(decl) => {
-                let Some(value_span) = decl_value_span(source, decl) else {
+                let Some(value_span) = ctx.decl_value_span(decl) else {
                     continue;
                 };
                 if !value_span

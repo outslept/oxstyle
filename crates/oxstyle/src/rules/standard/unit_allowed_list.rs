@@ -3,7 +3,7 @@ use oxc_css_parser::ast::{AtRule, Declaration};
 use crate::{
     context::LintContext,
     utils::{
-        OptionMatcher, at_rule_prelude_span, decl_value_span, for_each_value_token_unit,
+        OptionMatcher, at_rule_prelude_span, for_each_value_token_unit,
         ident_name, parse_option_matchers, parse_primary_strings_lower, parse_unit_ignore_map,
         unit_ignore_map_matches,
     },
@@ -113,7 +113,7 @@ crate::impl_rule_runner!(UnitAllowedList, run = [Declaration, AtRule]);
 impl UnitAllowedList {
     fn check_declaration<'a>(&self, decl: &'a Declaration<'a>, ctx: &mut LintContext<'a>) {
         let prop = ident_name(&decl.name);
-        let Some(sp) = decl_value_span(ctx.source, decl) else {
+        let Some(sp) = ctx.decl_value_span(decl) else {
             return;
         };
         self.check_tokens(crate::utils::value_tokens(ctx.source, sp), prop, ctx);

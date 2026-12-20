@@ -25,7 +25,7 @@ use crate::{
     context::LintContext,
     diagnostic::Fix,
     utils::{
-        OptionMatcher, ValueTokenKind, decl_value_span, ident_name, options_matches,
+        OptionMatcher, ValueTokenKind, ident_name, options_matches,
         parse_option_matchers,
     },
 };
@@ -195,7 +195,7 @@ impl PropertyNoDeprecated {
         };
 
         if normalized == "-webkit-box-orient"
-            && let Some(value_span) = decl_value_span(ctx.source, decl)
+            && let Some(value_span) = ctx.decl_value_span(decl)
             && is_single_ident_value(ctx.source, value_span, "vertical")
         {
             return;
@@ -209,7 +209,7 @@ impl PropertyNoDeprecated {
 
         let mut remapped_spans = Vec::new();
         if (normalized == "page-break-before" || normalized == "page-break-after")
-            && let Some(value_span) = decl_value_span(ctx.source, decl)
+            && let Some(value_span) = ctx.decl_value_span(decl)
         {
             for token in crate::utils::value_tokens(ctx.source, value_span) {
                 if token.kind == ValueTokenKind::Ident && token.raw.eq_ignore_ascii_case("always") {

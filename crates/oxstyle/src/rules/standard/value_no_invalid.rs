@@ -3,7 +3,7 @@ use cow_utils::CowUtils;
 use crate::{
     context::LintContext,
     utils::{
-        ValueToken, ValueTokenKind, decl_value_span, ident_name, is_custom_property,
+        ValueToken, ValueTokenKind, ident_name, is_custom_property,
         is_standard_syntax_property, is_standard_syntax_value, tokenize_value,
     },
 };
@@ -254,7 +254,7 @@ impl ValueNoInvalid {
         let Some(prop) = ident_name(&decl.name) else {
             return;
         };
-        let Some(span) = decl_value_span(ctx.source, decl) else {
+        let Some(span) = ctx.decl_value_span(decl) else {
             return;
         };
         self.check_prop_value_span(prop, span, ctx);

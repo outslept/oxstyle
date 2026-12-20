@@ -21,7 +21,7 @@ use crate::{
     lint::semantic::{AstKind, AstNode},
     rules::CssRule,
     utils::{
-        ast::{decl_value_span, sass_variable_value_span},
+        ast::sass_variable_value_span,
         scan::{ValueNodeEvent, walk_declaration_value_nodes},
         syntax::{is_valid_hex, may_include_hex_color},
     },
@@ -97,7 +97,7 @@ impl CssRule for ColorHexLength {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &mut LintContext<'a>) {
         let source = ctx.source;
         let span = match node.kind() {
-            AstKind::Declaration(decl) => decl_value_span(source, decl),
+            AstKind::Declaration(decl) => ctx.decl_value_span(decl),
             AstKind::SassVariableDeclaration(decl) => sass_variable_value_span(source, decl),
             _ => None,
         };

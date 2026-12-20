@@ -14,7 +14,7 @@ use crate::{
         },
     },
     utils::{
-        ValueToken, ValueTokenKind, decl_value_span, ident_span, is_math_function, tokenize_value,
+        ValueToken, ValueTokenKind, ident_span, is_math_function, tokenize_value,
     },
 };
 use oxc_css_parser::Span;
@@ -109,7 +109,7 @@ impl ScssDeclarationPropertyValueNoUnknown {
         if prop.starts_with("--") {
             return;
         }
-        let value_span = decl_value_span(ctx.source, decl);
+        let value_span = ctx.decl_value_span(decl);
         let value = value_span.map_or("", |span| ctx.slice(span));
         if value.contains("${")
             || value.contains("#{")

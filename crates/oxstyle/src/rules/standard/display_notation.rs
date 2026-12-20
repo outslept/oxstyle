@@ -24,7 +24,7 @@ use crate::{
     diagnostic::Fix,
     utils::{
         DISPLAY_INSIDE_KEYWORDS, DISPLAY_LIST_ITEM_KEYWORD, DISPLAY_OUTSIDE_KEYWORDS,
-        ValueTokenKind, decl_value_span, ident_name, is_standard_syntax_value, tokenize_value,
+        ValueTokenKind, ident_name, is_standard_syntax_value, tokenize_value,
     },
 };
 
@@ -199,7 +199,7 @@ impl DisplayNotation {
             return;
         }
 
-        let Some(value_span) = decl_value_span(ctx.source, decl) else {
+        let Some(value_span) = ctx.decl_value_span(decl) else {
             return;
         };
         let value_raw = ctx.slice(value_span);

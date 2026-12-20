@@ -9,7 +9,7 @@ use oxc_css_parser::{
 use crate::{
     context::LintContext,
     utils::{
-        OptionMatcher, at_rule_prelude_span, decl_value_span, for_each_value_token_unit,
+        OptionMatcher, at_rule_prelude_span, for_each_value_token_unit,
         ident_name, media_feature_groups, parse_option_matchers, parse_primary_strings_lower,
         parse_unit_ignore_map, unit_ignore_map_matches,
     },
@@ -204,7 +204,7 @@ impl UnitDisallowedList {
         if is_unicode_range_descriptor_node(ctx, node, prop) {
             return;
         }
-        let Some(sp) = decl_value_span(ctx.source, decl) else {
+        let Some(sp) = ctx.decl_value_span(decl) else {
             return;
         };
         self.check_tokens(crate::utils::value_tokens(ctx.source, sp), prop, ctx);

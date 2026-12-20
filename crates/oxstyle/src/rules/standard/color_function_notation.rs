@@ -31,7 +31,7 @@ use crate::{
     lint::semantic::{AstKind, AstNode},
     rules::CssRule,
     utils::{
-        ast::{decl_value_span, sass_variable_value_span},
+        ast::sass_variable_value_span,
         find_matching_paren_bounded, for_each_function_call_in_range,
         options::secondary_has_flag,
         reference::{
@@ -259,7 +259,7 @@ impl CssRule for ColorFunctionNotation {
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &mut LintContext<'a>) {
         let (value_span, decl_span) = match node.kind() {
-            AstKind::Declaration(decl) => (decl_value_span(ctx.source, decl), decl.span),
+            AstKind::Declaration(decl) => (ctx.decl_value_span(decl), decl.span),
             AstKind::SassVariableDeclaration(decl) => {
                 (sass_variable_value_span(ctx.source, decl), decl.span)
             }

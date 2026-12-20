@@ -3,7 +3,7 @@ use cow_utils::CowUtils;
 use crate::{
     context::{Fix, LintContext},
     utils::{
-        OptionMatcher, ValueTokenKind, declaration_value_span, is_standard_syntax_property,
+        OptionMatcher, ValueTokenKind, is_standard_syntax_property,
         options_matches, parse_option_matchers,
     },
 };
@@ -223,9 +223,9 @@ impl ValueNoVendorPrefix {
         if !is_standard_syntax_property(ident.name) {
             return;
         }
-        let imp_start = decl.important.as_ref().map(|i| i.span.start);
+        let _imp_start = decl.important.as_ref().map(|i| i.span.start);
         let Some(val_span) =
-            declaration_value_span(ctx.source, ident.span.end, decl.span.end, imp_start)
+            ctx.decl_value_span(decl)
         else {
             return;
         };

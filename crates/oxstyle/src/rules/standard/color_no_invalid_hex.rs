@@ -15,7 +15,6 @@ use crate::{
     lint::semantic::{AstKind, AstNode},
     rules::CssRule,
     utils::{
-        ast::decl_value_raw,
         scan::{ValueNodeEvent, walk_declaration_value_nodes},
         syntax::is_valid_hex,
     },
@@ -72,7 +71,7 @@ impl CssRule for ColorNoInvalidHex {
         let AstKind::Declaration(decl) = node.kind() else {
             return;
         };
-        let Some((value, value_span)) = decl_value_raw(ctx.source, decl) else {
+        let Some((value, value_span)) = ctx.decl_value_raw(decl) else {
             return;
         };
         if !value.contains('#') || !is_standard_syntax_hex_color(value.trim()) {

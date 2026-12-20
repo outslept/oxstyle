@@ -20,7 +20,7 @@ use crate::{
     lint::semantic::{AstKind, AstNode},
     rules::CssRule,
     utils::{
-        OptionMatcher, decl_value_span, ident_name, is_standard_syntax_value, skip_comment,
+        OptionMatcher, ident_name, is_standard_syntax_value, skip_comment,
         skip_escape, skip_quoted,
     },
 };
@@ -108,7 +108,7 @@ impl CssRule for DeclarationPropertyMaxValues {
         else {
             return;
         };
-        let Some(value_span) = decl_value_span(ctx.source, decl) else {
+        let Some(value_span) = ctx.decl_value_span(decl) else {
             return;
         };
         let value = ctx.slice(value_span);

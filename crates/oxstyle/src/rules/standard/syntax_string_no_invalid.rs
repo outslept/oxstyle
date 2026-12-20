@@ -1,6 +1,6 @@
 use crate::{
     context::LintContext,
-    utils::{ValueTokenKind, decl_value_span, ident_name, tokenize_value},
+    utils::{ValueTokenKind, ident_name, tokenize_value},
 };
 use oxc_css_parser::{
     Allocator, ParserBuilder, Span, Syntax,
@@ -142,7 +142,7 @@ impl SyntaxStringNoInvalid {
             if !prop.eq_ignore_ascii_case("syntax") {
                 continue;
             }
-            let Some(vspan) = decl_value_span(source, decl) else {
+            let Some(vspan) = ctx.decl_value_span(decl) else {
                 continue;
             };
             for token in crate::utils::value_tokens(source, vspan) {

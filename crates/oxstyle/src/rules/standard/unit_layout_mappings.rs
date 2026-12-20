@@ -4,7 +4,7 @@ use crate::{
     context::LintContext,
     diagnostic::Fix,
     utils::{
-        FLOW_RELATIVE_UNITS, OptionMatcher, ValueTokenKind, decl_value_span,
+        FLOW_RELATIVE_UNITS, OptionMatcher, ValueTokenKind,
         is_standard_syntax_value, options_matches, parse_option_matchers,
         physical_to_flow_relative_unit, tokenize_value,
     },
@@ -118,7 +118,7 @@ impl UnitLayoutMappings {
         if !ctx.is_standard_declaration(decl) {
             return;
         }
-        let Some(vspan) = decl_value_span(ctx.source, decl) else {
+        let Some(vspan) = ctx.decl_value_span(decl) else {
             return;
         };
         let horizontal_inline = inline_is_horizontal(ctx);

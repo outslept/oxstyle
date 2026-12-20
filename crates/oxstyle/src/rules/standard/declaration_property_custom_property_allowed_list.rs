@@ -24,7 +24,7 @@ use crate::{
     lint::semantic::{AstKind, AstNode},
     rules::CssRule,
     utils::{
-        OptionMatcher, ValueTokenKind, decl_value_span, ident_name, is_custom_property,
+        OptionMatcher, ValueTokenKind, ident_name, is_custom_property,
         is_standard_syntax_property, is_standard_syntax_value, parse_property_matcher_entries,
         tokenize_value,
     },
@@ -112,7 +112,7 @@ impl CssRule for DeclarationPropertyCustomPropertyAllowedList {
         let Some(prop) = ident_name(&decl.name) else {
             return;
         };
-        let Some(value_span) = decl_value_span(ctx.source, decl) else {
+        let Some(value_span) = ctx.decl_value_span(decl) else {
             return;
         };
         if !contains_var_function(ctx.slice(value_span)) {

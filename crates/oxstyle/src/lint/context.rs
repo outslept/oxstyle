@@ -54,6 +54,7 @@ pub struct LintContext<'a> {
     scss_tree: Option<Tree<'a>>,
     scss_operator_sites: Option<Arc<[OperatorSite<'a>]>>,
     custom_property_stmts: Option<Arc<[CustomPropertyStmt<'a>]>>,
+    decl_value_cache: Option<(u32, Option<Span>)>,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -89,8 +90,31 @@ impl<'a> LintContext<'a> {
             scss_tree: None,
             scss_operator_sites: None,
             custom_property_stmts: None,
+            decl_value_cache: None,
             diagnostics: Vec::new(),
         }
+    }
+
+    /// Returns the declaration value span, caching the result for the last declaration.
+    #[inline]
+    pub fn decl_value_span(&mut self, decl: &Declaration<'_>) -> Option<Span> {
+        let key = decl.span.start;
+        if let Some((cached_key, cached)) = self.decl_value_cache
+            && cached_key == key
+        {
+            return cached;
+        }
+        let span = crate::utils::decl_value_span(self.source, decl);
+        self.decl_value_cache = Some((key, span));
+        span
+    }
+
+    /// Returns the declaration value text and span, caching the span for the last declaration.
+    #[inline]
+    pub fn decl_value_raw(&mut self, decl: &Declaration<'_>) -> Option<(&'a str, Span)> {
+        let span = self.decl_value_span(decl)?;
+        let raw = self.source.get(span.start as usize..span.end as usize)?;
+        Some((raw, span))
     }
 
     /// The PostCSS-like SCSS/Less/stylistic node tree, built once per pass on first use.
@@ -477,6 +501,7 @@ impl<'a> LintContext<'a> {
             scss_tree: None,
             scss_operator_sites: None,
             custom_property_stmts: None,
+            decl_value_cache: None,
             diagnostics: Vec::new(),
         }
     }

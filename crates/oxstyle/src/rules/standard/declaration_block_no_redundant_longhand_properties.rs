@@ -39,7 +39,7 @@ use crate::{
     lint::semantic::{AstKind, AstNode},
     rules::CssRule,
     utils::{
-        OptionMatcher, SHORTHAND_PROPERTIES, decl_value_raw, is_css_wide_keyword,
+        OptionMatcher, SHORTHAND_PROPERTIES, is_css_wide_keyword,
         longhand_sub_properties_of_shorthand, options_matches, parse_option_matchers,
         secondary_str_list, vendor_prefix,
     },
@@ -413,7 +413,7 @@ fn removal_span(source: &str, decl: &Declaration<'_>) -> Span {
 
 /// Builds the autofix combining `parts` into a single shorthand declaration on the first node.
 fn shorthand_fix(
-    ctx: &LintContext<'_>,
+    ctx: &mut LintContext<'_>,
     name: &str,
     shorthand: &str,
     ordered: &[&str],
@@ -443,7 +443,7 @@ fn shorthand_fix(
         return None;
     }
     let first = parts.iter().min_by_key(|part| part.index)?;
-    let (_, value_span) = decl_value_raw(ctx.source, first.decl)?;
+    let (_, value_span) = ctx.decl_value_raw(first.decl)?;
     let InterpolableIdent::Literal(ident) = &first.decl.name else {
         return None;
     };
@@ -498,7 +498,7 @@ impl CssRule for DeclarationBlockNoRedundantLonghandProperties {
             {
                 continue;
             }
-            let Some((value, _)) = decl_value_raw(ctx.source, decl) else {
+            let Some((value, _)) = ctx.decl_value_raw(decl) else {
                 continue;
             };
             let lower = ident

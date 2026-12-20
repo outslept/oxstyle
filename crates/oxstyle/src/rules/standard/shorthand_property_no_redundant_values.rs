@@ -4,7 +4,7 @@ use crate::{
     context::LintContext,
     diagnostic::Fix,
     utils::{
-        decl_value_raw, ident_name, is_standard_syntax_property, is_standard_syntax_value,
+        ident_name, is_standard_syntax_property, is_standard_syntax_value,
         secondary_str_list, unprefixed,
     },
 };
@@ -298,7 +298,7 @@ impl ShorthandPropertyNoRedundantValues {
         let Some(prop) = ident_name(&decl.name) else {
             return;
         };
-        let Some((value, span)) = decl_value_raw(ctx.source, decl) else {
+        let Some((value, span)) = ctx.decl_value_raw(decl) else {
             return;
         };
         if !value.contains(|c: char| c.is_whitespace())

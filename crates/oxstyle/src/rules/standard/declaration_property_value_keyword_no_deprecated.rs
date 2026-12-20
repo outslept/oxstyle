@@ -30,7 +30,7 @@ use crate::{
     lint::semantic::{AstKind, AstNode},
     rules::CssRule,
     utils::{
-        COLOR_FUNCTIONS, OptionMatcher, ValueTokenKind, decl_value_span, ident_name,
+        COLOR_FUNCTIONS, OptionMatcher, ValueTokenKind, ident_name,
         is_standard_syntax_value, options_matches, parse_option_matchers,
     },
 };
@@ -257,7 +257,7 @@ impl CssRule for DeclarationPropertyValueKeywordNoDeprecated {
         if !ctx.is_standard_declaration(decl) {
             return;
         };
-        let Some(value_span) = decl_value_span(ctx.source, decl) else {
+        let Some(value_span) = ctx.decl_value_span(decl) else {
             return;
         };
         let value = ctx.slice(value_span);

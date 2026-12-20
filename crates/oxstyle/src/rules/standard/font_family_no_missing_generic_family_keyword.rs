@@ -22,7 +22,7 @@ use crate::{
     context::LintContext,
     lint::{semantic::AstKind, standard::nearest_container_ancestor},
     utils::{
-        OptionMatcher, ValueToken, ValueTokenKind, decl_value_span, ident_name,
+        OptionMatcher, ValueToken, ValueTokenKind, ident_name,
         is_generic_font_family_keyword, is_standard_syntax_value, join_value_token_group,
         options_matches, parse_option_matchers, split_value_tokens_by_comma, tokenize_value,
     },
@@ -376,7 +376,7 @@ impl FontFamilyNoMissingGenericFamilyKeyword {
         if !is_shorthand && !prop.eq_ignore_ascii_case("font-family") {
             return;
         }
-        let Some(val_span) = decl_value_span(ctx.source, decl) else {
+        let Some(val_span) = ctx.decl_value_span(decl) else {
             return;
         };
         let raw_val = ctx.slice(val_span).trim();
