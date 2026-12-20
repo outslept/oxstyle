@@ -93,7 +93,6 @@ Rust, Node.js and `just`, and installs the toolchain pinned by `rust-toolchain.t
 - `tasks/conformance/` extracts and runs upstream rule tests; `tasks/benchmark/` contains
   Criterion, system and single-rule benchmarks, with the real-world Stylelint comparison under
   `tasks/benchmark/stylelint-comparison/`.
-- `playground/` contains the local browser playground.
 
 Read [`AGENTS.md`](AGENTS.md) before changing shared architecture or parser behavior. It
 records the project's compatibility contract, layer rules and implementation rules.
@@ -117,7 +116,6 @@ just benchmark         # Criterion benchmarks
 just benchmark-system  # generated-workspace API and CLI benchmarks
 just benchmark-rule value-keyword-case lower # one rule benchmark
 just deny              # dependency advisories, licenses and bans
-just playground        # local playground dev server
 ```
 
 From `crates/oxstyle`, a focused unit test can be run with:
@@ -357,14 +355,6 @@ publishing, verifies the published npm package, and creates the `v<version>` Git
 with CLI archives, the Neovim plugin archive (`oxstyle-nvim-v<version>.tar.gz`) and
 `SHA256SUMS`. The other workspace crates have `publish = false`; only `oxstyle` is published to
 crates.io.
-
-After the published npm package is verified, the release workflow runs
-`node .github/scripts/sync-cargo-version.mjs --playground` (the `--playground` flag updates
-`playground/package.json`, the `pnpm-workspace.yaml` release-age exclusions and refreshes
-`pnpm-lock.yaml`) and opens a `chore: bump playground to oxstyle <version>` pull request. The
-playground bump is intentionally deferred until after publishing so
-`pnpm install --frozen-lockfile` never tries to resolve an unpublished version from the
-registry.
 
 After the GitHub release is created, `release.yml` calls the reusable
 `.github/workflows/publish-vscode.yml` workflow. It packages platform-specific VSIX files from

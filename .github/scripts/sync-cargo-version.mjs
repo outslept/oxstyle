@@ -3,22 +3,17 @@
 //
 // Run after `changeset version`: changesets updates napi/package.json and
 // napi/CHANGELOG.md; this script propagates the version to the Cargo workspace,
-// the VS Code and Zed extensions, and regenerates all editor extension
-// CHANGELOG.md files from napi/CHANGELOG.md.
-//
-// Pass --playground to also point playground/package.json at the published
-// oxstyle version and refresh pnpm-lock.yaml. Run that mode only after the
-// version is published to npm, because pnpm resolves it from the registry.
+// the VS Code and Zed extensions, and generates the per-crate and per-extension
+// CHANGELOG.md copies from napi/CHANGELOG.md.
 //
 // Pass --check to verify the files are already in sync without writing them.
 
-import { execFileSync, execSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import process from 'node:process'
 
 const check = process.argv.includes('--check')
-const includePlayground = process.argv.includes('--playground')
 const root = fileURLToPath(new URL('../..', import.meta.url))
 const napiDir = `${root}/napi`
 
@@ -161,50 +156,6 @@ function updatePackageJsonVersion(text) {
   return `${JSON.stringify(json, null, 2)}\n`
 }
 
-function updatePlaygroundPackageJson(text) {
-  const json = JSON.parse(text)
-  if (!json.dependencies || typeof json.dependencies.oxstyle !== 'string') {
-    console.error('playground/package.json has no dependencies.oxstyle')
-    process.exit(1)
-  }
-  json.dependencies.oxstyle = version
-  return `${JSON.stringify(json, null, 2)}\n`
-}
-
-function updateReleaseAgeExclude(text) {
-  const newline = newlineOf(text)
-  let inSection = false
-  let updated = 0
-  const output = text
-    .split(/\r?\n/)
-    .map((line) => {
-      const trimmed = line.trim()
-      if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
-        inSection = false
-        return line
-      }
-      if (trimmed === 'minimumReleaseAgeExclude:') {
-        inSection = true
-        return line
-      }
-      if (inSection) {
-        const match = line.match(/^(\s*-\s*)([A-Za-z0-9._-]+)@[^\s]+(\s*)$/)
-        if (match) {
-          updated += 1
-          return `${match[1]}${match[2]}@${version}${match[3]}`
-        }
-        if (trimmed && !trimmed.startsWith('#')) inSection = false
-      }
-      return line
-    })
-    .join(newline)
-  if (updated === 0) {
-    console.error('pnpm-workspace.yaml has no minimumReleaseAgeExclude entries')
-    process.exit(1)
-  }
-  return output
-}
-
 function renderGeneratedChangelog(label) {
   const source = readFileSync(`${napiDir}/CHANGELOG.md`, 'utf8').trimEnd()
   const lines = source.split(/\r?\n/)
@@ -269,13 +220,6 @@ const updates = [
   ),
 ]
 
-if (includePlayground) {
-  updates.push(
-    updateFile(`${root}/pnpm-workspace.yaml`, updateReleaseAgeExclude),
-    updateFile(`${root}/playground/package.json`, updatePlaygroundPackageJson),
-  )
-}
-
 const mismatches = []
 for (const update of updates) {
   let current = null
@@ -298,8 +242,7 @@ if (check) {
     console.error(
       `Release metadata is out of sync with napi/package.json (${version}):\n` +
         mismatches.map((path) => `- ${path}`).join('\n') +
-        '\nRun `pnpm run version` to regenerate it, or' +
-        '\n`node .github/scripts/sync-cargo-version.mjs --playground` after publishing.',
+        '\nRun `pnpm run version` to regenerate it.',
     )
     process.exit(1)
   }
@@ -313,11 +256,5 @@ if (check) {
     cwd: root,
     stdio: ['ignore', 'ignore', 'inherit'],
   })
-  if (includePlayground) {
-    execSync('pnpm install --lockfile-only --ignore-scripts', {
-      cwd: root,
-      stdio: ['ignore', 'inherit', 'inherit'],
-    })
-  }
   console.log(`Synced release metadata to ${version}`)
 }

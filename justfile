@@ -116,10 +116,6 @@ napi-test:
 # Node-API tests never build without the .node binary, so chain the install.
 napi: napi-install napi-build napi-test
 
-# Run the local playground dev server.
-playground:
-    pnpm --dir playground dev
-
 # --- VS Code extension -------------------------------------------------------
 
 vscode-install:
