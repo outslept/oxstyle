@@ -11,7 +11,7 @@
 //! 2. **Ignored**: `url(...)` arguments, colors that cannot be shortened losslessly
 //!    (`#123456`), words of any other length, interpolations, comments and strings.
 
-use memchr::{memchr, memchr_iter};
+use memchr::memchr;
 use oxc_css_parser::Span;
 use serde_json::Value;
 
@@ -23,6 +23,7 @@ use crate::{
     utils::{
         ast::{decl_value_span, sass_variable_value_span},
         scan::{ValueNodeEvent, walk_declaration_value_nodes},
+        syntax::{is_valid_hex, may_include_hex_color},
     },
 };
 
@@ -102,14 +103,14 @@ impl CssRule for ColorHexLength {
         };
         let Some(span) = span else { return };
         let value = &source[span.start as usize..span.end as usize];
-        if !may_include_hex(value) {
+        if !may_include_hex_color(value) {
             return;
         }
         let base = span.start;
         walk_declaration_value_nodes(value, |event| match event {
             ValueNodeEvent::Word { start, end } => {
                 let word = &value[start..end];
-                if !is_hex_color(word) {
+                if !is_valid_hex(word) {
                     return true;
                 }
                 let replacement = match self.mode {
@@ -136,24 +137,6 @@ impl CssRule for ColorHexLength {
 }
 
 crate::impl_rule_runner!(ColorHexLength, run = [Declaration, SassVariableDeclaration]);
-
-/// Returns `true` if `word` is `#` followed by 3, 4, 6 or 8 hex digits.
-fn is_hex_color(word: &str) -> bool {
-    let Some(digits) = word.strip_prefix('#') else {
-        return false;
-    };
-    matches!(digits.len(), 3 | 4 | 6 | 8) && digits.bytes().all(|b| b.is_ascii_hexdigit())
-}
-
-/// Cheap prefilter: a `#` followed by at least three hex digits.
-fn may_include_hex(value: &str) -> bool {
-    let bytes = value.as_bytes();
-    memchr_iter(b'#', bytes).any(|i| {
-        bytes
-            .get(i + 1..i + 4)
-            .is_some_and(|digits| digits.iter().all(u8::is_ascii_hexdigit))
-    })
-}
 
 /// Returns `true` if a 6- or 8-digit hex color can be written with 3 or 4 digits.
 fn can_shrink(hex: &str) -> bool {

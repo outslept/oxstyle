@@ -7,7 +7,7 @@
 //! 2. **Ignored**: `url(...)` arguments, words of any other length (`#12`, `#12345`),
 //!    interpolations (`#{f}`), comments and strings, selectors and at-rule preludes.
 
-use memchr::{memchr, memchr_iter};
+use memchr::memchr;
 use oxc_css_parser::Span;
 use serde_json::Value;
 
@@ -18,6 +18,7 @@ use crate::{
     utils::{
         ast::{decl_value_span, sass_variable_value_span},
         scan::{ValueNodeEvent, walk_declaration_value_nodes},
+        syntax::{is_valid_hex, may_include_hex_color},
     },
 };
 
@@ -102,14 +103,14 @@ impl CssRule for ColorHexAlpha {
         };
         let Some(span) = span else { return };
         let value = &source[span.start as usize..span.end as usize];
-        if !may_include_hex(value) {
+        if !may_include_hex_color(value) {
             return;
         }
         let base = span.start;
         walk_declaration_value_nodes(value, |event| match event {
             ValueNodeEvent::Word { start, end } => {
                 let word = &value[start..end];
-                if !is_hex_color(word) {
+                if !is_valid_hex(word) {
                     return true;
                 }
                 let has_alpha = matches!(word.len(), 5 | 9);
@@ -132,24 +133,6 @@ impl CssRule for ColorHexAlpha {
 }
 
 crate::impl_rule_runner!(ColorHexAlpha, run = [Declaration, SassVariableDeclaration]);
-
-/// Returns `true` if `word` is `#` followed by 3, 4, 6 or 8 hex digits.
-fn is_hex_color(word: &str) -> bool {
-    let Some(digits) = word.strip_prefix('#') else {
-        return false;
-    };
-    matches!(digits.len(), 3 | 4 | 6 | 8) && digits.bytes().all(|b| b.is_ascii_hexdigit())
-}
-
-/// Cheap prefilter: a `#` followed by at least three hex digits.
-fn may_include_hex(value: &str) -> bool {
-    let bytes = value.as_bytes();
-    memchr_iter(b'#', bytes).any(|i| {
-        bytes
-            .get(i + 1..i + 4)
-            .is_some_and(|digits| digits.iter().all(u8::is_ascii_hexdigit))
-    })
-}
 
 #[cfg(test)]
 mod tests {

@@ -14,7 +14,7 @@
 //!    `grid`, `grid-template`, and `grid-template-areas` declaration values
 //!    are checked for irregular whitespace.
 
-use crate::context::LintContext;
+use crate::{context::LintContext, utils::skip_escape};
 use oxc_css_parser::{Span, ast::Stylesheet};
 
 /// Diagnostic message emitted when irregular whitespace is found.
@@ -85,21 +85,6 @@ fn is_grid_string_checked_prop(prop: &str) -> bool {
     prop.eq_ignore_ascii_case("grid")
         || prop.eq_ignore_ascii_case("grid-template")
         || prop.eq_ignore_ascii_case("grid-template-areas")
-}
-
-/// Advances past a backslash escape sequence in a UTF-8 safe manner.
-#[inline]
-#[must_use]
-fn skip_escape(s: &str, backslash_idx: usize) -> usize {
-    if backslash_idx + 1 >= s.len() {
-        return s.len();
-    }
-    backslash_idx
-        + 1
-        + s[backslash_idx + 1..]
-            .chars()
-            .next()
-            .map_or(1, char::len_utf8)
 }
 
 /// Checks whether a `:` at `after_colon_idx` belongs to a CSS declaration

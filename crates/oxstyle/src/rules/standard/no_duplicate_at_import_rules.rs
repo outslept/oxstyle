@@ -17,7 +17,10 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::{context::LintContext, utils::at_rule_prelude_span};
+use crate::{
+    context::LintContext,
+    utils::{at_rule_prelude_span, skip_escape},
+};
 use oxc_css_parser::ast::{AtRule, Statement, Stylesheet};
 
 crate::define_oxstyle_rule! {
@@ -406,21 +409,6 @@ fn skip_block_comment(bytes: &[u8], start_idx: usize) -> usize {
         i += 1;
     }
     len
-}
-
-/// Advances past a backslash escape sequence in `s`, respecting UTF-8 character boundaries.
-#[inline]
-#[must_use]
-fn skip_escape(s: &str, backslash_idx: usize) -> usize {
-    if backslash_idx + 1 >= s.len() {
-        return s.len();
-    }
-    backslash_idx
-        + 1
-        + s[backslash_idx + 1..]
-            .chars()
-            .next()
-            .map_or(1, char::len_utf8)
 }
 
 /// Strips matching surrounding single or double quotes from `value`.

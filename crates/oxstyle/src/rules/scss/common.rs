@@ -936,41 +936,19 @@ fn fill_rule_fields<'a>(source: &'a str, statement: &'a Statement<'a>, node: &mu
     }
 }
 
-fn fill_declaration_fields<'a>(source: &'a str, decl: &'a Declaration<'a>, node: &mut Node<'a>) {
-    let prop_span = Span {
-        start: decl.span.start,
-        end: decl.colon_span.start,
-    };
-    let prop_raw = source
-        .get(prop_span.start as usize..prop_span.end as usize)
-        .unwrap_or("")
-        .trim_end();
-    let prop_span = Span {
-        start: prop_span.start,
-        end: prop_span.start + prop_raw.len() as u32,
-    };
+fn fill_declaration_fields<'a>(source: &'a str, decl: &Declaration<'a>, node: &mut Node<'a>) {
     let value_end = nested_declaration_block(decl)
         .map_or_else(|| decl.span.end.min(node.end), |block| block.span.start);
-    let raw_value = source
-        .get(decl.colon_span.end as usize..value_end as usize)
-        .unwrap_or("");
-    let trimmed_value = raw_value.trim();
-    let leading = raw_value.len() - raw_value.trim_start().len();
-    let value_start = decl.colon_span.end + leading as u32;
-    let value_span = Span {
-        start: value_start,
-        end: value_start + trimmed_value.len() as u32,
-    };
-    let between = source
-        .get(prop_span.end as usize..value_span.start as usize)
-        .unwrap_or("");
-    node.kind = NodeKind::Declaration {
-        prop: prop_raw,
-        prop_span,
-        value: trimmed_value,
-        value_span,
-        between,
-    };
+    fill_declaration_fields_from_parts(
+        source,
+        Span {
+            start: decl.span.start,
+            end: decl.colon_span.start,
+        },
+        decl.colon_span.end,
+        value_end,
+        node,
+    );
 }
 
 fn fill_sass_variable_fields<'a>(
@@ -978,38 +956,16 @@ fn fill_sass_variable_fields<'a>(
     decl: &'a oxc_css_parser::ast::SassVariableDeclaration<'a>,
     node: &mut Node<'a>,
 ) {
-    let prop_span = Span {
-        start: decl.span.start,
-        end: decl.colon_span.start,
-    };
-    let prop_raw = source
-        .get(prop_span.start as usize..prop_span.end as usize)
-        .unwrap_or("")
-        .trim_end();
-    let prop_span = Span {
-        start: prop_span.start,
-        end: prop_span.start + prop_raw.len() as u32,
-    };
-    let raw_value = source
-        .get(decl.colon_span.end as usize..decl.span.end as usize)
-        .unwrap_or("");
-    let trimmed_value = raw_value.trim();
-    let leading = raw_value.len() - raw_value.trim_start().len();
-    let value_start = decl.colon_span.end + leading as u32;
-    let value_span = Span {
-        start: value_start,
-        end: value_start + trimmed_value.len() as u32,
-    };
-    let between = source
-        .get(prop_span.end as usize..value_span.start as usize)
-        .unwrap_or("");
-    node.kind = NodeKind::Declaration {
-        prop: prop_raw,
-        prop_span,
-        value: trimmed_value,
-        value_span,
-        between,
-    };
+    fill_declaration_fields_from_parts(
+        source,
+        Span {
+            start: decl.span.start,
+            end: decl.colon_span.start,
+        },
+        decl.colon_span.end,
+        decl.span.end,
+        node,
+    );
 }
 
 fn fill_postcss_var_fields<'a>(
@@ -1017,24 +973,40 @@ fn fill_postcss_var_fields<'a>(
     decl: &'a oxc_css_parser::ast::PostcssSimpleVarDeclaration<'a>,
     node: &mut Node<'a>,
 ) {
-    let prop_span = Span {
-        start: decl.span.start,
-        end: decl.colon_span.start,
-    };
+    fill_declaration_fields_from_parts(
+        source,
+        Span {
+            start: decl.span.start,
+            end: decl.colon_span.start,
+        },
+        decl.colon_span.end,
+        decl.span.end,
+        node,
+    );
+}
+
+/// Fills a declaration node from its property-name span and value bounds.
+fn fill_declaration_fields_from_parts<'a>(
+    source: &'a str,
+    raw_prop_span: Span,
+    colon_end: u32,
+    value_end: u32,
+    node: &mut Node<'a>,
+) {
     let prop_raw = source
-        .get(prop_span.start as usize..prop_span.end as usize)
+        .get(raw_prop_span.start as usize..raw_prop_span.end as usize)
         .unwrap_or("")
         .trim_end();
     let prop_span = Span {
-        start: prop_span.start,
-        end: prop_span.start + prop_raw.len() as u32,
+        start: raw_prop_span.start,
+        end: raw_prop_span.start + prop_raw.len() as u32,
     };
     let raw_value = source
-        .get(decl.colon_span.end as usize..decl.span.end as usize)
+        .get(colon_end as usize..value_end as usize)
         .unwrap_or("");
     let trimmed_value = raw_value.trim();
     let leading = raw_value.len() - raw_value.trim_start().len();
-    let value_start = decl.colon_span.end + leading as u32;
+    let value_start = colon_end + leading as u32;
     let value_span = Span {
         start: value_start,
         end: value_start + trimmed_value.len() as u32,
@@ -1099,15 +1071,50 @@ fn trim_segment(segment: &str) -> (&str, usize) {
     (trimmed, lead)
 }
 
-fn fill_at_rule_fields<'a>(source: &'a str, at_rule: &'a AtRule<'a>, node: &mut Node<'a>) {
+fn fill_at_rule_fields<'a>(source: &'a str, at_rule: &AtRule<'a>, node: &mut Node<'a>) {
     let name_span = at_rule.name.span;
     let name = source
         .get(name_span.start as usize..name_span.end as usize)
         .unwrap_or(at_rule.name.name);
+    fill_at_rule_fields_from_parts(
+        source,
+        name,
+        name_span,
+        at_rule.block.as_ref().map(|block| block.span.start),
+        node,
+    );
+}
+
+fn fill_unknown_sass_at_rule_fields<'a>(
+    source: &'a str,
+    rule: &'a oxc_css_parser::ast::UnknownSassAtRule<'a>,
+    node: &mut Node<'a>,
+) {
+    let name_span = ident_span(&rule.name);
+    let name = source
+        .get(name_span.start as usize..name_span.end as usize)
+        .unwrap_or("");
+    fill_at_rule_fields_from_parts(
+        source,
+        name,
+        name_span,
+        rule.block.as_ref().map(|block| block.span.start),
+        node,
+    );
+}
+
+/// Fills an at-rule node from its name, optional block start, and source segment.
+fn fill_at_rule_fields_from_parts<'a>(
+    source: &'a str,
+    name: &'a str,
+    name_span: Span,
+    block_start: Option<u32>,
+    node: &mut Node<'a>,
+) {
     let (params, params_start, params_end, after_name, between) =
-        if let Some(block) = &at_rule.block {
+        if let Some(block_start) = block_start {
             let segment = source
-                .get(name_span.end as usize..block.span.start as usize)
+                .get(name_span.end as usize..block_start as usize)
                 .unwrap_or("");
             let (trimmed, lead) = trim_segment(segment);
             let params_start = name_span.end + lead as u32;
@@ -1120,7 +1127,7 @@ fn fill_at_rule_fields<'a>(source: &'a str, at_rule: &'a AtRule<'a>, node: &mut 
                     .unwrap_or("")
             };
             let between = source
-                .get(params_end as usize..block.span.start as usize)
+                .get(params_end as usize..block_start as usize)
                 .unwrap_or("");
             (trimmed, params_start, params_end, after, between)
         } else {
@@ -1153,72 +1160,7 @@ fn fill_at_rule_fields<'a>(source: &'a str, at_rule: &'a AtRule<'a>, node: &mut 
             end: params_end,
         },
         after_name,
-        has_block: at_rule.block.is_some(),
-        is_variable: false,
-        is_mixin: false,
-        is_function: false,
-    };
-    node.block_between = between;
-}
-
-fn fill_unknown_sass_at_rule_fields<'a>(
-    source: &'a str,
-    rule: &'a oxc_css_parser::ast::UnknownSassAtRule<'a>,
-    node: &mut Node<'a>,
-) {
-    let name_span = ident_span(&rule.name);
-    let name = source
-        .get(name_span.start as usize..name_span.end as usize)
-        .unwrap_or("");
-    let (params, params_start, params_end, after_name, between) = if let Some(block) = &rule.block {
-        let segment = source
-            .get(name_span.end as usize..block.span.start as usize)
-            .unwrap_or("");
-        let (trimmed, lead) = trim_segment(segment);
-        let params_start = name_span.end + lead as u32;
-        let params_end = params_start + trimmed.len() as u32;
-        let after = if trimmed.is_empty() {
-            ""
-        } else {
-            source
-                .get(name_span.end as usize..params_start as usize)
-                .unwrap_or("")
-        };
-        let between = source
-            .get(params_end as usize..block.span.start as usize)
-            .unwrap_or("");
-        (trimmed, params_start, params_end, after, between)
-    } else {
-        let semi = scan_semicolon(source, node.end, node.range.end + 1);
-        let between_limit = semi.unwrap_or(node.end);
-        let segment = source
-            .get(name_span.end as usize..node.end as usize)
-            .unwrap_or("");
-        let (trimmed, lead) = trim_segment(segment);
-        let params_start = name_span.end + lead as u32;
-        let params_end = params_start + trimmed.len() as u32;
-        let after = if trimmed.is_empty() {
-            ""
-        } else {
-            source
-                .get(name_span.end as usize..params_start as usize)
-                .unwrap_or("")
-        };
-        let between = source
-            .get(params_end as usize..between_limit as usize)
-            .unwrap_or("");
-        (trimmed, params_start, params_end, after, between)
-    };
-    node.kind = NodeKind::AtRule {
-        name,
-        name_span,
-        params,
-        params_span: Span {
-            start: params_start,
-            end: params_end,
-        },
-        after_name,
-        has_block: rule.block.is_some(),
+        has_block: block_start.is_some(),
         is_variable: false,
         is_mixin: false,
         is_function: false,

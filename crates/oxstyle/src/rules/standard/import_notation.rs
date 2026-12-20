@@ -17,7 +17,7 @@ use oxc_css_parser::{Span, ast::AtRule};
 use crate::{
     context::LintContext,
     diagnostic::Fix,
-    utils::{ValueTokenKind, at_rule_prelude_span},
+    utils::{ValueTokenKind, at_rule_prelude_span, skip_escape},
 };
 
 /// Primary option mode for [`ImportNotation`].
@@ -232,21 +232,6 @@ impl ImportNotation {
             }
         }
     }
-}
-
-/// Advances past a backslash escape sequence in a UTF-8 string.
-#[inline]
-#[must_use]
-fn skip_escape(s: &str, backslash_idx: usize) -> usize {
-    if backslash_idx + 1 >= s.len() {
-        return s.len();
-    }
-    backslash_idx
-        + 1
-        + s[backslash_idx + 1..]
-            .chars()
-            .next()
-            .map_or(1, char::len_utf8)
 }
 
 #[cfg(test)]

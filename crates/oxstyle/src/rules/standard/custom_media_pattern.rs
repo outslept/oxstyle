@@ -18,7 +18,7 @@ use crate::{
     context::LintContext,
     lint::semantic::{AstKind, AstNode},
     rules::CssRule,
-    utils::{ast::at_rule_prelude_span, text::compile_pattern},
+    utils::{ast::at_rule_prelude_span, skip_escape, text::compile_pattern},
 };
 
 crate::define_oxstyle_rule! {
@@ -242,16 +242,6 @@ fn skip_string(source: &str, start: usize) -> usize {
         }
     }
     bytes.len()
-}
-
-/// Index after the backslash escape at `i`, respecting UTF-8 boundaries.
-fn skip_escape(source: &str, i: usize) -> usize {
-    let len = source.len();
-    if i + 1 >= len {
-        return len;
-    }
-    let next_len = source[i + 1..].chars().next().map_or(1, char::len_utf8);
-    (i + 1 + next_len).min(len)
 }
 
 crate::impl_rule_runner!(CustomMediaPattern, both = [AtRule]);

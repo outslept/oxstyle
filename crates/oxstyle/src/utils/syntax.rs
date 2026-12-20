@@ -29,6 +29,8 @@ const DATA_SCHEME: &str = "data";
 const AUTHORITY_SCHEMES: [&str; 5] = ["http", "https", "ws", "wss", "ftp"];
 /// Lengths (without `#`) of valid CSS hex colors.
 const HEX_COLOR_LENGTHS: [usize; 4] = [3, 4, 6, 8];
+/// Leading hex digits required by the shortest valid color form (`#rgb`).
+const HEX_COLOR_MIN_DIGITS: usize = 3;
 /// Unary or binary operators that may precede a value token.
 const VALUE_OPERATORS: [char; 4] = ['+', '-', '*', '/'];
 /// Punctuation allowed in a SCSS expression inside `url()`, besides ASCII
@@ -406,6 +408,18 @@ pub fn is_valid_hex(value: &str) -> bool {
         return false;
     };
     HEX_COLOR_LENGTHS.contains(&hex.len()) && hex.bytes().all(|ch| ch.is_ascii_hexdigit())
+}
+
+/// Cheap prefilter for [`is_valid_hex`]: whether `value` contains a `#` followed by at least
+/// three hex digits.
+#[must_use]
+pub fn may_include_hex_color(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    memchr::memchr_iter(b'#', bytes).any(|i| {
+        bytes
+            .get(i + 1..i + 1 + HEX_COLOR_MIN_DIGITS)
+            .is_some_and(|digits| digits.iter().all(u8::is_ascii_hexdigit))
+    })
 }
 
 /// Checks an identifier using ASCII name rules after trimming whitespace and
@@ -1594,6 +1608,19 @@ mod tests {
     }
 
     #[test]
+    fn may_include_hex_color_finds_shortest_hex_prefix() {
+        for (value, expected) in [
+            ("#fff", true),
+            ("x #0aF y", true),
+            ("#12", false),
+            ("#ggg", false),
+            ("", false),
+        ] {
+            assert_eq!(may_include_hex_color(value), expected, "{value:?}");
+        }
+    }
+
+    #[test]
     fn is_valid_identifier_upstream() {
         check(
             is_valid_identifier,
@@ -1937,7 +1964,7 @@ mod tests {
         '-',
     ];
 
-    const PREDICATES: [fn(&str) -> bool; 25] = [
+    const PREDICATES: [fn(&str) -> bool; 26] = [
         has_less_interpolation,
         has_scss_interpolation,
         has_psv_interpolation,
@@ -1962,6 +1989,7 @@ mod tests {
         is_standard_syntax_url,
         is_numbery,
         is_valid_hex,
+        may_include_hex_color,
         is_valid_identifier,
     ];
 

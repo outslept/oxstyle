@@ -20,6 +20,8 @@ use serde_json::Value;
 use super::common::{NodeKind, is_charset_at_rule, point, report_charset_warning, span, tree};
 use crate::{context::LintContext, diagnostic::Fix, rules::CssRule};
 
+use crate::utils::{find_string_end, read_css_ident, read_escape_bytes};
+
 crate::define_oxstyle_rule! {
     /// Specify single or double quotes around strings.
     ///
@@ -298,40 +300,6 @@ struct AddressToken {
     end: usize,
 }
 
-fn read_escape_bytes(bytes: &[u8], start: usize, len: usize) -> Option<(usize, bool)> {
-    if start >= len || bytes[start] != b'\\' || start + 1 >= len {
-        return None;
-    }
-    let next = bytes[start + 1];
-    if matches!(next, b'\n' | b'\r' | 0x0c) {
-        return None;
-    }
-    if is_hex(next) {
-        let mut j = start + 1;
-        let mut digits = 0usize;
-        while j < len && digits < 6 && is_hex(bytes[j]) {
-            j += 1;
-            digits += 1;
-        }
-        let mut terminated = false;
-        if j < len {
-            if bytes[j] == b'\r' && j + 1 < len && bytes[j + 1] == b'\n' {
-                j += 2;
-                terminated = true;
-            } else if matches!(bytes[j], b' ' | b'\t' | b'\n' | b'\r' | 0x0c) {
-                j += 1;
-                terminated = true;
-            }
-        }
-        return Some((j, terminated));
-    }
-    let ch_len = std::str::from_utf8(&bytes[start + 1..len])
-        .ok()
-        .and_then(|s| s.chars().next())
-        .map_or(1, char::len_utf8);
-    Some(((start + 1 + ch_len).min(len), false))
-}
-
 fn is_token_word_char(b: u8) -> bool {
     !matches!(
         b,
@@ -596,34 +564,6 @@ fn scan_code(
     }
 }
 
-fn find_string_end(bytes: &[u8], open: usize, to: usize) -> Option<usize> {
-    let quote = bytes[open];
-    let mut i = open + 1;
-    while i < to {
-        if bytes[i] == b'\\' {
-            if i + 1 >= to {
-                return None;
-            }
-            // Skip the escaped character (a CRLF continuation counts as one).
-            if bytes[i + 1] == b'\r' && i + 2 < to && bytes[i + 2] == b'\n' {
-                i += 3;
-            } else {
-                let ch_len = std::str::from_utf8(&bytes[i + 1..to])
-                    .ok()
-                    .and_then(|s| s.chars().next())
-                    .map_or(1, char::len_utf8);
-                i += 1 + ch_len;
-            }
-            continue;
-        }
-        if bytes[i] == quote {
-            return Some(i);
-        }
-        i += 1;
-    }
-    None
-}
-
 fn skip_block_comment(bytes: &[u8], i: usize, to: usize) -> usize {
     let mut j = i + 2;
     while j + 1 < to {
@@ -696,74 +636,6 @@ fn preceded_by_name(bytes: &[u8], i: usize) -> bool {
     prev.is_ascii_alphanumeric()
         || matches!(prev, b'_' | b'-' | b'#' | b'@' | b'\\')
         || prev >= 0x80
-}
-
-fn is_hex(b: u8) -> bool {
-    b.is_ascii_hexdigit()
-}
-
-/// Reads a CSS identifier starting at `start`, resolving escapes, and returns
-/// the resolved text and the index after it.
-fn read_css_ident(bytes: &[u8], start: usize, to: usize) -> Option<(usize, String)> {
-    let mut out = String::new();
-    let mut i = start;
-    let mut consumed = false;
-    while i < to {
-        let b = bytes[i];
-        if b == b'\\' {
-            if i + 1 >= to {
-                break;
-            }
-            let next = bytes[i + 1];
-            if matches!(next, b'\n' | b'\r' | 0x0c) {
-                break;
-            }
-            consumed = true;
-            if is_hex(next) {
-                let mut j = i + 1;
-                let mut digits = 0usize;
-                while j < to && digits < 6 && is_hex(bytes[j]) {
-                    j += 1;
-                    digits += 1;
-                }
-                let point = u32::from_str_radix(
-                    std::str::from_utf8(&bytes[i + 1..j]).ok().unwrap_or("0"),
-                    16,
-                )
-                .unwrap_or(0);
-                if let Some(ch) = char::from_u32(point) {
-                    out.push(ch);
-                }
-                if j < to {
-                    if bytes[j] == b'\r' && j + 1 < to && bytes[j + 1] == b'\n' {
-                        j += 2;
-                    } else if matches!(bytes[j], b' ' | b'\t' | b'\n' | b'\r' | 0x0c) {
-                        j += 1;
-                    }
-                }
-                i = j;
-                continue;
-            }
-            let ch = std::str::from_utf8(&bytes[i + 1..to])
-                .ok()
-                .and_then(|s| s.chars().next());
-            let ch = ch?;
-            out.push(ch);
-            i += 1 + ch.len_utf8();
-            continue;
-        }
-        if b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-') || b >= 0x80 {
-            consumed = true;
-            let ch = std::str::from_utf8(&bytes[i..to])
-                .ok()
-                .and_then(|s| s.chars().next())?;
-            out.push(ch);
-            i += ch.len_utf8();
-            continue;
-        }
-        break;
-    }
-    consumed.then_some((i, out))
 }
 
 fn is_quoted_address(bytes: &[u8], open: usize, to: usize) -> bool {

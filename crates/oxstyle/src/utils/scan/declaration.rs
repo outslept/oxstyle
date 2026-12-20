@@ -341,6 +341,278 @@ pub fn collect_stylesheet_declarations<'a>(
     out
 }
 
+const IMPORTANT: &[u8] = b"important";
+
+/// Returns `true` for the five CSS whitespace bytes (`space`, tab, LF, CR, form feed).
+#[inline]
+fn is_css_ws_byte(byte: u8) -> bool {
+    matches!(byte, b' ' | b'\t' | b'\n' | b'\r' | FORM_FEED)
+}
+
+/// UTF-8 byte length of a character from its leading byte.
+///
+/// Lead bytes below `NON_ASCII_BYTE` are ASCII; below `0xE0` they open a two-byte
+/// sequence, below `0xF0` a three-byte one, and the rest a four-byte sequence.
+#[inline]
+fn utf8_width(first: u8) -> usize {
+    if first < NON_ASCII_BYTE {
+        1
+    } else if first < 0xE0 {
+        2
+    } else if first < 0xF0 {
+        3
+    } else {
+        4
+    }
+}
+
+fn trim_css_ws_end_len(text: &str) -> usize {
+    let bytes = text.as_bytes();
+    let mut end = bytes.len();
+    while end > 0 && is_css_ws_byte(bytes[end - 1]) {
+        end -= 1;
+    }
+    end
+}
+
+/// Returns the source range of a declaration value as the syntax prints it for rules.
+///
+/// Leading whitespace and comments belong to PostCSS's `raws.between` rather than the
+/// value; trailing whitespace before a semicolon is kept, while whitespace before a
+/// block closing brace is not. `!important` and the whitespace before it are excluded.
+pub fn declaration_value_region(
+    source: &str,
+    prop_end: u32,
+    between: &str,
+    syntax: oxc_css_parser::Syntax,
+) -> Option<(usize, usize)> {
+    let colon_rel = between.find(':')?;
+    let colon_end = prop_end as usize + colon_rel + 1;
+    let (mut limit, terminated_by_semicolon) = scan_declaration_end(source, colon_end, syntax);
+    if limit < colon_end {
+        limit = colon_end;
+    }
+    let base_start = colon_end;
+    let body = &source[base_start..limit];
+    if let Some(important_start) = find_important_start(body) {
+        limit = base_start + important_start;
+        limit = base_start + trim_css_ws_end_len(&source[base_start..limit]);
+    } else if !terminated_by_semicolon {
+        limit = base_start + trim_css_ws_end_len(body);
+    }
+    let spells_inline = syntax != oxc_css_parser::Syntax::Css;
+    let ends_on_form_feed = matches!(
+        syntax,
+        oxc_css_parser::Syntax::Scss | oxc_css_parser::Syntax::Sass
+    );
+    let mut start = base_start;
+    let bytes = source.as_bytes();
+    loop {
+        while start < limit && is_css_ws_byte(bytes[start]) {
+            start += 1;
+        }
+        if start + 1 < limit && bytes[start] == b'/' && bytes[start + 1] == b'*' {
+            match source[start + 2..limit].find("*/") {
+                Some(rel) => {
+                    start = start + 2 + rel + 2;
+                    continue;
+                }
+                None => {
+                    start = limit;
+                    break;
+                }
+            }
+        }
+        if spells_inline && start + 1 < limit && bytes[start] == b'/' && bytes[start + 1] == b'/' {
+            start += 2;
+            while start < limit
+                && bytes[start] != b'\n'
+                && bytes[start] != b'\r'
+                && !(ends_on_form_feed && bytes[start] == FORM_FEED)
+            {
+                start += 1;
+            }
+            continue;
+        }
+        break;
+    }
+    if start > limit {
+        start = limit;
+    }
+    Some((start, limit))
+}
+
+/// Finds the end of a declaration value from its byte after the colon.
+///
+/// Runs an independent CSS tokenizer scan instead of trusting parser declaration
+/// spans: oxc can stop early at strings holding line breaks or quotes in a bare
+/// `url()`. Strings, comments, escapes and bare url addresses are skipped as units,
+/// and only a `;` or `}` outside parentheses/brackets/braces ends the value.
+fn scan_declaration_end(
+    source: &str,
+    start: usize,
+    syntax: oxc_css_parser::Syntax,
+) -> (usize, bool) {
+    let bytes = source.as_bytes();
+    let len = bytes.len();
+    let spells_inline = syntax != oxc_css_parser::Syntax::Css;
+    let ends_on_form_feed = matches!(
+        syntax,
+        oxc_css_parser::Syntax::Scss | oxc_css_parser::Syntax::Sass
+    );
+    let mut i = start;
+    let mut paren_depth = 0usize;
+    let mut bracket_depth = 0usize;
+    let mut brace_depth = 0usize;
+    while i < len {
+        let b = bytes[i];
+        if b == b'"' || b == b'\'' {
+            i = skip_quoted_bytes(source, i);
+            continue;
+        }
+        if b == b'/' && i + 1 < len && bytes[i + 1] == b'*' {
+            i = skip_block_comment_bytes(source, i);
+            continue;
+        }
+        if spells_inline && b == b'/' && i + 1 < len && bytes[i + 1] == b'/' {
+            i += 2;
+            while i < len
+                && bytes[i] != b'\n'
+                && bytes[i] != b'\r'
+                && !(ends_on_form_feed && bytes[i] == FORM_FEED)
+            {
+                i += 1;
+            }
+            continue;
+        }
+        if b == b'\\' {
+            i += 1;
+            if i < len {
+                i += utf8_width(bytes[i]);
+            }
+            continue;
+        }
+        if (b == b'u' || b == b'U')
+            && i + 3 < len
+            && bytes[i + 1].eq_ignore_ascii_case(&b'r')
+            && bytes[i + 2].eq_ignore_ascii_case(&b'l')
+            && bytes[i + 3] == b'('
+            && (i == 0 || !is_css_ident_char(bytes[i - 1]))
+        {
+            let mut p = i + 4;
+            while p < len && is_css_ws_byte(bytes[p]) {
+                p += 1;
+            }
+            if p < len && (bytes[p] == b'"' || bytes[p] == b'\'') {
+                i = skip_quoted_bytes(source, p);
+                continue;
+            }
+            let mut close = None;
+            let mut scan = p;
+            while scan < len {
+                if bytes[scan] == b')' {
+                    let mut before = scan;
+                    let mut backslashes = 0usize;
+                    while before > 0 && bytes[before - 1] == b'\\' {
+                        before -= 1;
+                        backslashes += 1;
+                    }
+                    if backslashes.is_multiple_of(2) {
+                        close = Some(scan);
+                        break;
+                    }
+                }
+                scan += 1;
+            }
+            i = close.map_or(len, |c| c + 1);
+            continue;
+        }
+        match b {
+            b'(' => {
+                paren_depth += 1;
+                i += 1;
+            }
+            b')' => {
+                paren_depth = paren_depth.saturating_sub(1);
+                i += 1;
+            }
+            b'[' => {
+                bracket_depth += 1;
+                i += 1;
+            }
+            b']' => {
+                bracket_depth = bracket_depth.saturating_sub(1);
+                i += 1;
+            }
+            b'{' => {
+                brace_depth += 1;
+                i += 1;
+            }
+            b'}' if brace_depth == 0 && paren_depth == 0 && bracket_depth == 0 => {
+                return (i, false);
+            }
+            b'}' => {
+                brace_depth = brace_depth.saturating_sub(1);
+                i += 1;
+            }
+            b';' if paren_depth == 0 && bracket_depth == 0 && brace_depth == 0 => {
+                return (i, true);
+            }
+            _ => {
+                i += utf8_width(b);
+            }
+        }
+    }
+    (len, false)
+}
+
+/// Skips a CSS string to behind its closing quote, or to the source end if unclosed.
+fn skip_quoted_bytes(source: &str, open: usize) -> usize {
+    let bytes = source.as_bytes();
+    let quote = bytes[open];
+    let mut i = open + 1;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'\\' {
+            i += 1;
+            if i < bytes.len() {
+                i += utf8_width(bytes[i]);
+            }
+            continue;
+        }
+        if b == quote {
+            return i + 1;
+        }
+        i += utf8_width(b);
+    }
+    bytes.len()
+}
+
+/// Skips a block comment to behind its closing `*/`, or to the source end.
+fn skip_block_comment_bytes(source: &str, open: usize) -> usize {
+    source[open + 2..]
+        .find("*/")
+        .map_or(source.len(), |rel| open + 2 + rel + 2)
+}
+
+/// Returns the byte offset of the `!` opening a trailing `!important` annotation, if
+/// any; only whitespace is skipped around the `!` and the keyword.
+fn find_important_start(text: &str) -> Option<usize> {
+    let bytes = text.as_bytes();
+    let end = trim_css_ws_end_len(text);
+    if end < IMPORTANT.len() || !bytes[end - IMPORTANT.len()..end].eq_ignore_ascii_case(IMPORTANT) {
+        return None;
+    }
+    let mut cut = end - IMPORTANT.len();
+    while cut > 0 && is_css_ws_byte(bytes[cut - 1]) {
+        cut -= 1;
+    }
+    if cut == 0 || bytes[cut - 1] != b'!' {
+        return None;
+    }
+    Some(cut - 1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -18,6 +18,8 @@ use serde_json::Value;
 use super::common::{NodeKind, report_charset_warning, span, tree};
 use crate::{context::LintContext, diagnostic::Fix, rules::CssRule};
 
+use crate::utils::ends_with_escape;
+
 crate::define_oxstyle_rule! {
     /// Disallow multiple whitespaces.
     ///
@@ -229,41 +231,6 @@ fn preceded_by_ident(byte: Option<u8>) -> bool {
             || matches!(b, b'_' | b'-' | b'#' | b'@' | b'\\' | b'}')
             || b >= 0x80
     })
-}
-
-fn ends_with_escape(prefix: &[u8]) -> bool {
-    if prefix.is_empty() {
-        return false;
-    }
-    // Backslash run at the end.
-    let mut run = 0usize;
-    let mut i = prefix.len();
-    while i > 0 && prefix[i - 1] == b'\\' {
-        run += 1;
-        i -= 1;
-    }
-    if run % 2 == 1 {
-        return true;
-    }
-    // A hex escape whose one closing whitespace is the final byte.
-    let mut end = prefix.len();
-    if matches!(prefix[end - 1], b' ' | b'\t' | b'\n' | b'\r' | 0x0c) {
-        if end >= 2 && prefix[end - 1] == b'\n' && prefix[end - 2] == b'\r' {
-            end -= 1;
-        }
-        end -= 1;
-        let mut j = end;
-        let mut digits = 0usize;
-        while j > 0 && digits < 6 && is_hex_digit(prefix[j - 1]) {
-            j -= 1;
-            digits += 1;
-        }
-        if digits > 0 && j > 0 && prefix[j - 1] == b'\\' {
-            let backslashes = (0..j).rev().take_while(|&k| prefix[k] == b'\\').count() - 1;
-            return backslashes % 2 == 0;
-        }
-    }
-    false
 }
 
 fn bare_address_end(bytes: &[u8], name_at: usize, end: usize) -> Option<usize> {

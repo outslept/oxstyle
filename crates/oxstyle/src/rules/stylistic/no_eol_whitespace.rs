@@ -20,6 +20,8 @@ use serde_json::Value;
 use super::common::{point, report_charset_warning, span};
 use crate::{context::LintContext, diagnostic::Fix, rules::CssRule};
 
+use crate::utils::{ends_with_escape, find_string_end};
+
 crate::define_oxstyle_rule! {
     /// Disallow end-of-line whitespace.
     ///
@@ -416,33 +418,6 @@ fn find_string_spans(
     spans
 }
 
-fn find_string_end(bytes: &[u8], open: usize, len: usize) -> Option<usize> {
-    let quote = bytes[open];
-    let mut i = open + 1;
-    while i < len {
-        if bytes[i] == b'\\' {
-            if i + 1 >= len {
-                return None;
-            }
-            if bytes[i + 1] == b'\r' && i + 2 < len && bytes[i + 2] == b'\n' {
-                i += 3;
-            } else {
-                let ch_len = std::str::from_utf8(&bytes[i + 1..len])
-                    .ok()
-                    .and_then(|s| s.chars().next())
-                    .map_or(1, char::len_utf8);
-                i += 1 + ch_len;
-            }
-            continue;
-        }
-        if bytes[i] == quote {
-            return Some(i);
-        }
-        i += 1;
-    }
-    None
-}
-
 fn skip_block_comment(bytes: &[u8], i: usize, len: usize) -> usize {
     let mut j = i + 2;
     while j + 1 < len {
@@ -460,39 +435,6 @@ fn preceded_by_ident(byte: Option<u8>) -> bool {
             || matches!(b, b'_' | b'-' | b'#' | b'@' | b'\\' | b'}')
             || b >= 0x80
     })
-}
-
-fn ends_with_escape(prefix: &[u8]) -> bool {
-    if prefix.is_empty() {
-        return false;
-    }
-    let mut run = 0usize;
-    let mut i = prefix.len();
-    while i > 0 && prefix[i - 1] == b'\\' {
-        run += 1;
-        i -= 1;
-    }
-    if run % 2 == 1 {
-        return true;
-    }
-    let mut end = prefix.len();
-    if matches!(prefix[end - 1], b' ' | b'\t' | b'\n' | b'\r' | 0x0c) {
-        if end >= 2 && prefix[end - 1] == b'\n' && prefix[end - 2] == b'\r' {
-            end -= 1;
-        }
-        end -= 1;
-        let mut j = end;
-        let mut digits = 0usize;
-        while j > 0 && digits < 6 && prefix[j - 1].is_ascii_hexdigit() {
-            j -= 1;
-            digits += 1;
-        }
-        if digits > 0 && j > 0 && prefix[j - 1] == b'\\' {
-            let backslashes = (0..j).rev().take_while(|&k| prefix[k] == b'\\').count() - 1;
-            return backslashes % 2 == 0;
-        }
-    }
-    false
 }
 
 crate::impl_rule_runner!(StylisticNoEolWhitespace, run_once);

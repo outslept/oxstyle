@@ -3,7 +3,7 @@
 use serde_json::Value;
 
 use super::common::{hex_words_in_value, is_standard_syntax_at_rule, is_valid_variable, tree};
-use crate::{context::LintContext, rules::CssRule};
+use crate::{context::LintContext, rules::CssRule, utils::is_valid_hex};
 
 crate::define_oxstyle_rule! {
     /// Disallow invalid hexadecimal colors in Less variables.
@@ -82,16 +82,6 @@ fn hex_prefix(word: &str) -> Option<&str> {
         .position(|b| !b.is_ascii_alphanumeric())
         .unwrap_or(rest.len());
     (end > 0).then(|| &word[..end + 1])
-}
-
-fn is_valid_hex(hex: &str) -> bool {
-    let Some(rest) = hex.strip_prefix('#') else {
-        return false;
-    };
-    if !rest.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return false;
-    }
-    matches!(rest.len(), 3 | 4 | 6 | 8)
 }
 
 #[cfg(test)]

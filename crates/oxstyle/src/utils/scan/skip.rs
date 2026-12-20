@@ -12,6 +12,15 @@ use oxc_css_parser::Span;
 /// skipped instead of recursed into, so hostile input cannot overflow the stack.
 pub(super) const MAX_NESTING: usize = 256;
 
+/// CSS form feed (`\f`) byte.
+pub(super) const FORM_FEED: u8 = 0x0c;
+
+/// First byte of a non-ASCII UTF-8 sequence.
+pub(super) const NON_ASCII_BYTE: u8 = 0x80;
+
+/// Maximum number of hexadecimal digits in a CSS escape.
+pub(super) const MAX_HEX_ESCAPE_DIGITS: usize = 6;
+
 /// Builds a [`Span`], saturating offsets that do not fit in `u32`.
 #[inline]
 #[must_use]
@@ -320,6 +329,183 @@ pub(super) const fn is_ascii_ident_char(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'-' || b == b'_'
 }
 
+/// Finds the closing quote of a CSS string opening at `open` within `..limit`.
+///
+/// Returns the byte offset of the closing quote, or `None` when the string is unclosed
+/// within the limit. Backslash escapes skip one character (a CRLF pair counts as one).
+#[must_use]
+pub fn find_string_end(bytes: &[u8], open: usize, limit: usize) -> Option<usize> {
+    let quote = *bytes.get(open)?;
+    let limit = limit.min(bytes.len());
+    let mut i = open + 1;
+    while i < limit {
+        if bytes[i] == b'\\' {
+            if i + 1 >= limit {
+                return None;
+            }
+            if bytes[i + 1] == b'\r' && i + 2 < limit && bytes[i + 2] == b'\n' {
+                i += 3;
+            } else {
+                let ch_len = std::str::from_utf8(&bytes[i + 1..limit])
+                    .ok()
+                    .and_then(|s| s.chars().next())
+                    .map_or(1, char::len_utf8);
+                i += 1 + ch_len;
+            }
+            continue;
+        }
+        if bytes[i] == quote {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Reads a CSS escape sequence starting at `start` within `..limit`.
+///
+/// Returns `(end, terminated)` where `terminated` is true when the escape ended with a
+/// whitespace terminator (consumed as part of a hexadecimal escape). Returns `None` for a
+/// backslash before a line break or at the end of the limit.
+#[must_use]
+pub fn read_escape_bytes(bytes: &[u8], start: usize, limit: usize) -> Option<(usize, bool)> {
+    let limit = limit.min(bytes.len());
+    if start >= limit || bytes[start] != b'\\' || start + 1 >= limit {
+        return None;
+    }
+    let next = bytes[start + 1];
+    if matches!(next, b'\n' | b'\r' | FORM_FEED) {
+        return None;
+    }
+    if next.is_ascii_hexdigit() {
+        let mut j = start + 1;
+        let mut digits = 0usize;
+        while j < limit && digits < MAX_HEX_ESCAPE_DIGITS && bytes[j].is_ascii_hexdigit() {
+            j += 1;
+            digits += 1;
+        }
+        let mut terminated = false;
+        if j < limit {
+            if bytes[j] == b'\r' && j + 1 < limit && bytes[j + 1] == b'\n' {
+                j += 2;
+                terminated = true;
+            } else if matches!(bytes[j], b' ' | b'\t' | b'\n' | b'\r' | FORM_FEED) {
+                j += 1;
+                terminated = true;
+            }
+        }
+        return Some((j, terminated));
+    }
+    let ch_len = std::str::from_utf8(&bytes[start + 1..limit])
+        .ok()
+        .and_then(|s| s.chars().next())
+        .map_or(1, char::len_utf8);
+    Some(((start + 1 + ch_len).min(limit), false))
+}
+
+/// Reads a CSS identifier starting at `start` within `..limit`, resolving escape sequences.
+///
+/// Returns the resolved identifier and the offset immediately after it. Returns `None` when
+/// no identifier character is consumed.
+#[must_use]
+pub fn read_css_ident(bytes: &[u8], start: usize, limit: usize) -> Option<(usize, String)> {
+    let limit = limit.min(bytes.len());
+    let mut out = String::new();
+    let mut i = start;
+    let mut consumed = false;
+    while i < limit {
+        let b = bytes[i];
+        if b == b'\\' {
+            if i + 1 >= limit {
+                break;
+            }
+            let next = bytes[i + 1];
+            if matches!(next, b'\n' | b'\r' | FORM_FEED) {
+                break;
+            }
+            consumed = true;
+            if next.is_ascii_hexdigit() {
+                let mut j = i + 1;
+                let mut digits = 0usize;
+                while j < limit && digits < MAX_HEX_ESCAPE_DIGITS && bytes[j].is_ascii_hexdigit() {
+                    j += 1;
+                    digits += 1;
+                }
+                let point = u32::from_str_radix(
+                    std::str::from_utf8(&bytes[i + 1..j]).ok().unwrap_or("0"),
+                    16,
+                )
+                .unwrap_or(0);
+                if let Some(ch) = char::from_u32(point) {
+                    out.push(ch);
+                }
+                if j < limit {
+                    if bytes[j] == b'\r' && j + 1 < limit && bytes[j + 1] == b'\n' {
+                        j += 2;
+                    } else if matches!(bytes[j], b' ' | b'\t' | b'\n' | b'\r' | FORM_FEED) {
+                        j += 1;
+                    }
+                }
+                i = j;
+                continue;
+            }
+            let ch = std::str::from_utf8(&bytes[i + 1..limit])
+                .ok()
+                .and_then(|s| s.chars().next())?;
+            out.push(ch);
+            i += 1 + ch.len_utf8();
+            continue;
+        }
+        if b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-') || b >= NON_ASCII_BYTE {
+            consumed = true;
+            let ch = std::str::from_utf8(&bytes[i..limit])
+                .ok()
+                .and_then(|s| s.chars().next())?;
+            out.push(ch);
+            i += ch.len_utf8();
+            continue;
+        }
+        break;
+    }
+    consumed.then_some((i, out))
+}
+
+/// Whether the bytes end with a backslash escape or a hexadecimal escape whose closing
+/// whitespace is the final byte.
+#[must_use]
+pub fn ends_with_escape(prefix: &[u8]) -> bool {
+    if prefix.is_empty() {
+        return false;
+    }
+    let mut run = 0usize;
+    let mut i = prefix.len();
+    while i > 0 && prefix[i - 1] == b'\\' {
+        run += 1;
+        i -= 1;
+    }
+    if run % 2 == 1 {
+        return true;
+    }
+    let mut end = prefix.len();
+    if matches!(prefix[end - 1], b' ' | b'\t' | b'\n' | b'\r' | FORM_FEED) {
+        if end >= 2 && prefix[end - 1] == b'\n' && prefix[end - 2] == b'\r' {
+            end -= 1;
+        }
+        end -= 1;
+        let mut j = end;
+        let mut digits = 0usize;
+        while j > 0 && digits < MAX_HEX_ESCAPE_DIGITS && prefix[j - 1].is_ascii_hexdigit() {
+            j -= 1;
+            digits += 1;
+        }
+        if digits > 0 && j > 0 && prefix[j - 1] == b'\\' {
+            let backslashes = (0..j).rev().take_while(|&k| prefix[k] == b'\\').count() - 1;
+            return backslashes.is_multiple_of(2);
+        }
+    }
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -468,5 +654,57 @@ mod tests {
     fn byte_span_saturates() {
         let span = byte_span(1, usize::MAX);
         assert_eq!((span.start, span.end), (1, u32::MAX));
+    }
+
+    #[test]
+    fn string_ends_skip_escaped_characters_and_respect_the_limit() {
+        assert_eq!(find_string_end(b"\"a\\\"b\"", 0, 6), Some(5));
+        assert_eq!(find_string_end(b"'a\r\nb'", 0, 6), Some(5));
+        assert_eq!(find_string_end(b"\"a", 0, 2), None);
+        assert_eq!(find_string_end(b"", 0, 0), None);
+        assert_eq!(find_string_end(b"\"a\"", 0, usize::MAX), Some(2));
+    }
+
+    #[test]
+    fn escapes_read_hex_terms_and_escape_bytes() {
+        type EscapeCase<'a> = (&'a [u8], usize, Option<(usize, bool)>);
+        let cases: &[EscapeCase<'_>] = &[
+            (b"\\41 x", 0, Some((4, true))),
+            (b"\\41\r\nx", 0, Some((5, true))),
+            (b"\\41x", 0, Some((3, false))),
+            (b"\\z", 0, Some((2, false))),
+            (b"\\\n", 0, None),
+            (b"\\", 0, None),
+            (b"x\\a", 1, Some((3, false))),
+            (b"\\41", 0, Some((3, false))),
+        ];
+        for (src, start, expected) in cases {
+            assert_eq!(
+                read_escape_bytes(src, *start, usize::MAX),
+                *expected,
+                "{src:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn identifiers_resolve_escapes_and_stop_at_other_bytes() {
+        assert_eq!(
+            read_css_ident(b"a\\2d b!", 0, usize::MAX),
+            Some((6, "a-b".to_owned()))
+        );
+        assert_eq!(read_css_ident(b"a!", 0, 1), Some((1, "a".to_owned())));
+        assert_eq!(read_css_ident(b"!", 0, 1), None);
+        assert_eq!(read_css_ident(b"", 0, 0), None);
+        assert_eq!(read_css_ident(b"\\\n", 0, 2), None);
+    }
+
+    #[test]
+    fn escaped_whitespace_counts_hex_terminators() {
+        assert!(ends_with_escape(b"a\\"));
+        assert!(!ends_with_escape(b"a\\\\"));
+        assert!(ends_with_escape(b"a\\41 "));
+        assert!(!ends_with_escape(b"a\\\\41 "));
+        assert!(ends_with_escape(b"a\\41\r\n"));
     }
 }

@@ -20,7 +20,7 @@ use crate::{
     context::LintContext,
     diagnostic::Fix,
     rules::{CssRule, scss::common::NodeKind},
-    utils::is_custom_property,
+    utils::{is_custom_property, line_break_runs},
 };
 
 type PendingTextReport = (usize, String, Option<(usize, usize, String)>);
@@ -308,40 +308,10 @@ fn count_breaks(run: &str) -> usize {
     count
 }
 
-/// Iterates runs of `\r?\n` in text: returns (start, end) byte ranges.
-fn break_runs(text: &str) -> Vec<(usize, usize)> {
-    let bytes = text.as_bytes();
-    let mut runs = Vec::new();
-    let mut i = 0usize;
-    while i < bytes.len() {
-        if bytes[i] == b'\n' || (bytes[i] == b'\r' && i + 1 < bytes.len() && bytes[i + 1] == b'\n')
-        {
-            let start = i;
-            loop {
-                if i < bytes.len()
-                    && bytes[i] == b'\r'
-                    && i + 1 < bytes.len()
-                    && bytes[i + 1] == b'\n'
-                {
-                    i += 2;
-                } else if i < bytes.len() && bytes[i] == b'\n' {
-                    i += 1;
-                } else {
-                    break;
-                }
-            }
-            runs.push((start, i));
-        } else {
-            i += 1;
-        }
-    }
-    runs
-}
-
 /// Tests whether the blanked slice contains adjacent line breaks beyond the limit.
 /// A CRLF pair counts as one break, and only adjacent breaks form one run.
 fn holds_longer_break_run(blanked: &str, max_breaks: usize) -> bool {
-    break_runs(blanked)
+    line_break_runs(blanked)
         .into_iter()
         .any(|(start, end)| count_breaks(&blanked[start..end]) > max_breaks)
 }
@@ -351,7 +321,7 @@ fn holds_longer_break_run(blanked: &str, max_breaks: usize) -> bool {
 fn collapse_break_runs(text: &str, blanked: &str, max_breaks: usize) -> String {
     let mut out = String::with_capacity(text.len());
     let mut index = 0usize;
-    for (start, end) in break_runs(blanked) {
+    for (start, end) in line_break_runs(blanked) {
         if start < index || end > text.len() {
             continue;
         }

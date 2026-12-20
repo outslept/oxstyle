@@ -19,6 +19,8 @@ use serde_json::Value;
 use super::common::{NodeKind, recase_ascii, report_charset_warning, span, tree};
 use crate::{context::LintContext, diagnostic::Fix, rules::CssRule};
 
+use crate::utils::{ends_with_escape, find_string_end, read_css_ident, read_escape_bytes};
+
 crate::define_oxstyle_rule! {
     /// Specify lowercase or uppercase for units.
     ///
@@ -495,39 +497,6 @@ fn find_url_in_comment(bytes: &[u8], from: usize, end: usize) -> Option<usize> {
     None
 }
 
-fn ends_with_escape(prefix: &[u8]) -> bool {
-    if prefix.is_empty() {
-        return false;
-    }
-    let mut run = 0usize;
-    let mut i = prefix.len();
-    while i > 0 && prefix[i - 1] == b'\\' {
-        run += 1;
-        i -= 1;
-    }
-    if run % 2 == 1 {
-        return true;
-    }
-    let mut end = prefix.len();
-    if matches!(prefix[end - 1], b' ' | b'\t' | b'\n' | b'\r' | 0x0c) {
-        if end >= 2 && prefix[end - 1] == b'\n' && prefix[end - 2] == b'\r' {
-            end -= 1;
-        }
-        end -= 1;
-        let mut j = end;
-        let mut digits = 0usize;
-        while j > 0 && digits < 6 && prefix[j - 1].is_ascii_hexdigit() {
-            j -= 1;
-            digits += 1;
-        }
-        if digits > 0 && j > 0 && prefix[j - 1] == b'\\' {
-            let backslashes = (0..j).rev().take_while(|&k| prefix[k] == b'\\').count() - 1;
-            return backslashes % 2 == 0;
-        }
-    }
-    false
-}
-
 fn is_ident_start(b: u8) -> bool {
     b.is_ascii_alphabetic() || matches!(b, b'_' | b'-' | b'\\') || b >= 0x80
 }
@@ -548,106 +517,6 @@ fn preceded_by_name(bytes: &[u8], i: usize) -> bool {
 
 fn is_hex(b: u8) -> bool {
     b.is_ascii_hexdigit()
-}
-
-fn read_escape_bytes(bytes: &[u8], start: usize, len: usize) -> Option<(usize, bool)> {
-    // Returns (end, has_terminator_whitespace). `None` when the backslash sits
-    // in front of a line break or at the end of the text.
-    if start >= len || bytes[start] != b'\\' {
-        return None;
-    }
-    if start + 1 >= len {
-        return None;
-    }
-    let next = bytes[start + 1];
-    if matches!(next, b'\n' | b'\r' | 0x0c) {
-        return None;
-    }
-    if is_hex(next) {
-        let mut j = start + 1;
-        let mut digits = 0usize;
-        while j < len && digits < 6 && is_hex(bytes[j]) {
-            j += 1;
-            digits += 1;
-        }
-        let mut terminated = false;
-        if j < len {
-            if bytes[j] == b'\r' && j + 1 < len && bytes[j + 1] == b'\n' {
-                j += 2;
-                terminated = true;
-            } else if matches!(bytes[j], b' ' | b'\t' | b'\n' | b'\r' | 0x0c) {
-                j += 1;
-                terminated = true;
-            }
-        }
-        return Some((j, terminated));
-    }
-    let ch_len = std::str::from_utf8(&bytes[start + 1..len])
-        .ok()
-        .and_then(|s| s.chars().next())
-        .map_or(1, char::len_utf8);
-    Some(((start + 1 + ch_len).min(len), false))
-}
-
-fn read_css_ident(bytes: &[u8], start: usize, len: usize) -> Option<(usize, String)> {
-    let mut out = String::new();
-    let mut i = start;
-    let mut consumed = false;
-    while i < len {
-        let b = bytes[i];
-        if b == b'\\' {
-            if i + 1 >= len {
-                break;
-            }
-            let next = bytes[i + 1];
-            if matches!(next, b'\n' | b'\r' | 0x0c) {
-                break;
-            }
-            consumed = true;
-            if is_hex(next) {
-                let mut j = i + 1;
-                let mut digits = 0usize;
-                while j < len && digits < 6 && is_hex(bytes[j]) {
-                    j += 1;
-                    digits += 1;
-                }
-                let point = u32::from_str_radix(
-                    std::str::from_utf8(&bytes[i + 1..j]).ok().unwrap_or("0"),
-                    16,
-                )
-                .unwrap_or(0);
-                if let Some(ch) = char::from_u32(point) {
-                    out.push(ch);
-                }
-                if j < len {
-                    if bytes[j] == b'\r' && j + 1 < len && bytes[j + 1] == b'\n' {
-                        j += 2;
-                    } else if matches!(bytes[j], b' ' | b'\t' | b'\n' | b'\r' | 0x0c) {
-                        j += 1;
-                    }
-                }
-                i = j;
-                continue;
-            }
-            let ch = std::str::from_utf8(&bytes[i + 1..len])
-                .ok()
-                .and_then(|s| s.chars().next())?;
-            out.push(ch);
-            i += 1 + ch.len_utf8();
-            continue;
-        }
-        if is_ident_char(b) {
-            consumed = true;
-            let ch = std::str::from_utf8(&bytes[i..len])
-                .ok()
-                .and_then(|s| s.chars().next())?;
-            out.push(ch);
-            i += ch.len_utf8();
-            continue;
-        }
-        break;
-    }
-    consumed.then_some((i, out))
 }
 
 /// Parses a CSS/Less number token. Less reads no exponent, so `1E5` is the Less
@@ -848,33 +717,6 @@ fn find_matching_paren(bytes: &[u8], open: usize, len: usize) -> Option<usize> {
                 }
             }
             _ => {}
-        }
-        i += 1;
-    }
-    None
-}
-
-fn find_string_end(bytes: &[u8], open: usize, len: usize) -> Option<usize> {
-    let quote = bytes[open];
-    let mut i = open + 1;
-    while i < len {
-        if bytes[i] == b'\\' {
-            if i + 1 >= len {
-                return None;
-            }
-            if bytes[i + 1] == b'\r' && i + 2 < len && bytes[i + 2] == b'\n' {
-                i += 3;
-            } else {
-                let ch_len = std::str::from_utf8(&bytes[i + 1..len])
-                    .ok()
-                    .and_then(|s| s.chars().next())
-                    .map_or(1, char::len_utf8);
-                i += 1 + ch_len;
-            }
-            continue;
-        }
-        if bytes[i] == quote {
-            return Some(i);
         }
         i += 1;
     }

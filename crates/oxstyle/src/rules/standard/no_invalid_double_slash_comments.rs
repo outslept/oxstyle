@@ -9,7 +9,7 @@
 //!    `url(...)` functions, and valid single-line `//` comments in preprocessor
 //!    syntaxes such as SCSS and Less.
 
-use crate::context::LintContext;
+use crate::{context::LintContext, utils::skip_escape};
 use oxc_css_parser::{Span, ast::Stylesheet, token::CommentKind};
 
 crate::define_oxstyle_rule! {
@@ -64,21 +64,6 @@ crate::define_oxstyle_rule! {
 #[must_use]
 pub const fn rejected_message() -> &'static str {
     "Invalid double-slash CSS comment"
-}
-
-/// Advances past a backslash escape sequence in `s` starting at `backslash_idx`.
-#[inline]
-#[must_use]
-fn skip_escape(s: &str, backslash_idx: usize) -> usize {
-    if backslash_idx + 1 >= s.len() {
-        return s.len();
-    }
-    backslash_idx
-        + 1
-        + s[backslash_idx + 1..]
-            .chars()
-            .next()
-            .map_or(1, char::len_utf8)
 }
 
 /// Returns `true` if `b` can be part of a CSS identifier before `url(`.

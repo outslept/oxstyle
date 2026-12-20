@@ -338,6 +338,37 @@ pub fn is_single_line(s: &str) -> bool {
     !s.bytes().any(|b| b == b'\n' || b == b'\r')
 }
 
+/// Byte ranges of contiguous runs of line breaks (`\n`, `\r\n`, or mixed spellings).
+#[must_use]
+pub fn line_break_runs(s: &str) -> Vec<(usize, usize)> {
+    let bytes = s.as_bytes();
+    let mut runs = Vec::new();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'\n' || (bytes[i] == b'\r' && i + 1 < bytes.len() && bytes[i + 1] == b'\n')
+        {
+            let start = i;
+            loop {
+                if i < bytes.len()
+                    && bytes[i] == b'\r'
+                    && i + 1 < bytes.len()
+                    && bytes[i + 1] == b'\n'
+                {
+                    i += 2;
+                } else if i < bytes.len() && bytes[i] == b'\n' {
+                    i += 1;
+                } else {
+                    break;
+                }
+            }
+            runs.push((start, i));
+        } else {
+            i += 1;
+        }
+    }
+    runs
+}
+
 /// Computes the 1-based `(line, column)` for a byte offset in `source`.
 ///
 /// Offsets past the end are clamped, and offsets inside a multi-byte character
@@ -1273,6 +1304,15 @@ mod tests {
         assert!(is_single_line_string(""));
         assert!(is_single_line_string("a\tb\x0c"));
         assert!(!is_single_line_string("\r\n"));
+    }
+
+    #[test]
+    fn line_break_runs_groups_adjacent_breaks_preserving_spelling() {
+        assert_eq!(line_break_runs(""), []);
+        assert_eq!(line_break_runs("a\rb"), []);
+        assert_eq!(line_break_runs("a\nb"), [(1, 2)]);
+        assert_eq!(line_break_runs("a\r\n\n\r\nb"), [(1, 6)]);
+        assert_eq!(line_break_runs("\n\na\n\nb"), [(0, 2), (3, 5)]);
     }
 
     #[test]

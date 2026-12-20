@@ -13,7 +13,7 @@ use super::common::{point, report_charset_warning, span};
 use super::function_comma_space_after::{reading_of, scan_comments_and_addresses};
 use super::function_max_empty_lines::bare_address_spans;
 use super::max_line_length::{AddressSpan, CommentReading, blank_comments, find_string_spans};
-use crate::{context::LintContext, diagnostic::Fix, rules::CssRule};
+use crate::{context::LintContext, diagnostic::Fix, rules::CssRule, utils::line_break_runs};
 
 crate::define_oxstyle_rule! {
     /// Limit the number of adjacent empty lines.
@@ -81,35 +81,6 @@ fn break_slices(run: &str) -> Vec<&str> {
         }
     }
     breaks
-}
-
-fn break_runs(text: &str) -> Vec<(usize, usize)> {
-    let bytes = text.as_bytes();
-    let mut runs = Vec::new();
-    let mut i = 0usize;
-    while i < bytes.len() {
-        if bytes[i] == b'\n' || (bytes[i] == b'\r' && i + 1 < bytes.len() && bytes[i + 1] == b'\n')
-        {
-            let start = i;
-            loop {
-                if i < bytes.len()
-                    && bytes[i] == b'\r'
-                    && i + 1 < bytes.len()
-                    && bytes[i + 1] == b'\n'
-                {
-                    i += 2;
-                } else if i < bytes.len() && bytes[i] == b'\n' {
-                    i += 1;
-                } else {
-                    break;
-                }
-            }
-            runs.push((start, i));
-        } else {
-            i += 1;
-        }
-    }
-    runs
 }
 
 fn in_spans(index: usize, spans: &[AddressSpan]) -> bool {
@@ -288,7 +259,7 @@ impl CssRule for StylisticMaxEmptyLines {
             i
         };
         let mut edits: Vec<(usize, usize, String)> = Vec::new();
-        for (start, end) in break_runs(source) {
+        for (start, end) in line_break_runs(source) {
             let Some(run) = source.get(start..end) else {
                 continue;
             };

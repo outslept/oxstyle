@@ -15,7 +15,11 @@
 
 use oxc_css_parser::{Span, ast::Stylesheet};
 
-use crate::{context::LintContext, diagnostic::Fix, utils::is_standard_syntax_value};
+use crate::{
+    context::LintContext,
+    diagnostic::Fix,
+    utils::{is_standard_syntax_value, skip_escape},
+};
 
 /// Primary option mode for [`HueDegreeNotation`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -500,21 +504,6 @@ impl HueDegreeNotation {
             }
         }
     }
-}
-
-/// Advances past a backslash escape sequence in a UTF-8 string.
-#[inline]
-#[must_use]
-fn skip_escape(s: &str, backslash_idx: usize) -> usize {
-    if backslash_idx + 1 >= s.len() {
-        return s.len();
-    }
-    backslash_idx
-        + 1
-        + s[backslash_idx + 1..]
-            .chars()
-            .next()
-            .map_or(1, char::len_utf8)
 }
 
 #[cfg(test)]
