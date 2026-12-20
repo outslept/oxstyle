@@ -271,10 +271,24 @@ impl<'a> Siblings<'a, '_> {
             .map(|prev| prev.span.end)
             .or(self.opening_brace_end);
         let prefix = ctx.slice_range(floor.unwrap_or(0), span.start);
-        let before = &prefix[prefix.trim_end_matches(is_whitespace).len()..];
-        let has_empty = before.split_inclusive('\n').skip(1).any(|line| {
-            line.strip_suffix('\n')
-                .is_some_and(|line| line.trim_matches(['\r', '\t', ' ']).is_empty())
+        let before_bytes = prefix.as_bytes();
+        let mut trailing_start = before_bytes.len();
+        while trailing_start > 0 {
+            let byte = before_bytes[trailing_start - 1];
+            if matches!(byte, b' ' | b'\n' | b'\t' | b'\r' | 0x0c) {
+                trailing_start -= 1;
+            } else {
+                break;
+            }
+        }
+        let before = &prefix[trailing_start..];
+        let has_empty = memchr::memchr(b'\n', before.as_bytes()).is_some_and(|first| {
+            let rest = &before.as_bytes()[first + 1..];
+            memchr::memchr(b'\n', rest).is_some_and(|second| {
+                rest[..second]
+                    .iter()
+                    .all(|&byte| matches!(byte, b'\r' | b'\t' | b' '))
+            })
         });
         if expect_empty == has_empty {
             return;
@@ -326,7 +340,7 @@ fn byte_span(start: usize, end: usize) -> Span {
 #[inline]
 #[must_use]
 fn same_line(ctx: &LintContext<'_>, start: u32, end: u32) -> bool {
-    !ctx.slice_range(start, end).contains('\n')
+    memchr::memchr(b'\n', ctx.slice_range(start, end).as_bytes()).is_none()
 }
 
 /// Walks all statement and comment siblings across the stylesheet and nested blocks.

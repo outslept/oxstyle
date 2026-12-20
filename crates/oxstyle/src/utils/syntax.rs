@@ -257,6 +257,11 @@ pub fn is_standard_syntax_value(value: &str) -> bool {
     {
         return false;
     }
+    // Interpolation, MSG placeholders and namespaced function calls each need
+    // one of these bytes; a single scan rejects the common simple value.
+    if memchr::memchr3(b'{', b'(', b'_', value.as_bytes()).is_none() {
+        return true;
+    }
     !(has_interpolation(normalized)
         || has_msg_placeholder(value)
         || is_namespaced_function_call(value))

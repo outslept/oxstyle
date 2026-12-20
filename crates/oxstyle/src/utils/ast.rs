@@ -29,11 +29,13 @@ fn to_offset(len: usize) -> u32 {
 
 /// The text of `source` covered by `span`, or `None` if the range is out of
 /// bounds or splits a character.
+#[inline]
 fn span_text(source: &str, span: Span) -> Option<&str> {
     source.get(span.start as usize..span.end as usize)
 }
 
 /// Byte length of the whitespace at the start of `text`.
+#[inline]
 fn leading_whitespace_len(text: &str) -> usize {
     text.len() - text.trim_start().len()
 }
@@ -219,6 +221,7 @@ pub fn attribute_operator(kind: &AttributeSelectorMatcherKind) -> &'static str {
 /// there is no colon before the limit or the value cannot be sliced. An empty
 /// value returns a zero-length span after the colon.
 #[must_use]
+#[inline]
 pub fn declaration_value_span(
     source: &str,
     name_end: u32,
@@ -244,6 +247,7 @@ pub fn declaration_value_span(
 }
 
 /// Returns the byte [`Span`] of `decl`'s value (excluding `!important` and trailing `;`).
+#[inline]
 #[must_use]
 pub fn decl_value_span(source: &str, decl: &Declaration<'_>) -> Option<Span> {
     let name_end = ident_span(&decl.name).end;
@@ -269,6 +273,7 @@ pub fn sass_variable_value_span(source: &str, decl: &SassVariableDeclaration<'_>
 }
 
 /// Returns both the raw slice and [`Span`] of `decl`'s value (excluding `!important`).
+#[inline]
 #[must_use]
 pub fn decl_value_raw<'a>(source: &'a str, decl: &Declaration<'a>) -> Option<(&'a str, Span)> {
     let span = decl_value_span(source, decl)?;
