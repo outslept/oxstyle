@@ -554,7 +554,6 @@ function normCaseBase(testCase, groupSkip, groupAutoStrip, suiteName) {
   return {
     code,
     codeFilename: filename(testCase.codeFilename),
-    description: testCase.description ?? null,
     skip: Boolean(groupSkip || testCase.skip),
   };
 }

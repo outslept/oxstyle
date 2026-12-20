@@ -37,8 +37,6 @@ pub(crate) struct AcceptCase {
     pub(crate) code: String,
     #[serde(default)]
     pub(crate) code_filename: Option<String>,
-    #[allow(dead_code)]
-    pub(crate) description: Option<String>,
     #[serde(default)]
     pub(crate) skip: bool,
 }
@@ -49,8 +47,6 @@ pub(crate) struct RejectCase {
     pub(crate) code: String,
     #[serde(default)]
     pub(crate) code_filename: Option<String>,
-    #[allow(dead_code)]
-    pub(crate) description: Option<String>,
     #[serde(default)]
     pub(crate) skip: bool,
     pub(crate) fixed: Option<String>,

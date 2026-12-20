@@ -19,7 +19,7 @@
 //! cargo run --release -p oxstyle-conformance                    # full run, write snapshots
 //! cargo run --release -p oxstyle-conformance -- --check         # CI mode: verify snapshots match
 //! cargo run --release -p oxstyle-conformance -- color -v        # filter rules & print failures
-//! cargo run --release -p oxstyle-conformance -- --suite scss    # only selected upstream suite(s)
+//! cargo run --release -p oxstyle-conformance -- --suite stylelint-scss  # only selected suite(s)
 //! cargo run --release -p oxstyle-conformance -- --clone         # clone/update pinned repos only
 //! cargo run --release -p oxstyle-conformance -- --clean         # remove cloned upstream repos
 //! ```
