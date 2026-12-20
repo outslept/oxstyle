@@ -1,5 +1,13 @@
 {
   "name": "oxstyle-workspace",
   "private": true,
-  "packageManager": "pnpm@12.18.0"
+  "packageManager": "pnpm@12.18.0",
+  "scripts": {
+    "changeset": "changeset",
+    "version": "changeset version && node .github/scripts/sync-cargo-version.mjs"
+  },
+  "devDependencies": {
+    "@changesets/changelog-github": "2.0.1",
+    "@changesets/cli": "3.2.0"
+  }
 }

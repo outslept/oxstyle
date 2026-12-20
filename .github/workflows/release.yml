@@ -7,7 +7,7 @@ on:
     # Tags ignore path filters; branch pushes only need release work for
     # changesets, version bumps and the release workflow itself.
     paths:
-      - "napi/.changeset/**"
+      - ".changeset/**"
       - "napi/package.json"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
@@ -60,7 +60,6 @@ jobs:
         id: changesets
         uses: changesets/action@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
         with:
-          cwd: napi
           version-script: pnpm run version
           commit-message: 'ci: release'
           pr-title: 'ci: release'

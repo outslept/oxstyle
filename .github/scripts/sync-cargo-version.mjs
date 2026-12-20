@@ -13,7 +13,7 @@
 // Pass --check to verify the files are already in sync without writing them.
 
 import { execFileSync, execSync } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import process from 'node:process'
 
@@ -205,7 +205,7 @@ function updateReleaseAgeExclude(text) {
   return output
 }
 
-function renderExtensionChangelog(label) {
+function renderGeneratedChangelog(label) {
   const source = readFileSync(`${napiDir}/CHANGELOG.md`, 'utf8').trimEnd()
   const lines = source.split(/\r?\n/)
   if (!lines[0].startsWith('# ')) {
@@ -217,6 +217,28 @@ function renderExtensionChangelog(label) {
   return `${lines[0]}\n\n${marker}\n\n${lines.slice(1).join('\n').replace(/^\n+/, '')}\n`
 }
 
+function cargoCrateChangelogs() {
+  const entries = []
+  for (const group of ['crates', 'tasks']) {
+    const groupDir = `${root}/${group}`
+    if (!existsSync(groupDir)) continue
+    for (const entry of readdirSync(groupDir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue
+      const dir = `${groupDir}/${entry.name}`
+      const manifestPath = `${dir}/Cargo.toml`
+      if (!existsSync(manifestPath)) continue
+      const manifest = readFileSync(manifestPath, 'utf8')
+      const name =
+        manifest.match(/^\[package\][\s\S]*?^name\s*=\s*"([^"]+)"/m)?.[1] ?? entry.name
+      entries.push({
+        path: `${dir}/CHANGELOG.md`,
+        label: `the ${name} crate`,
+      })
+    }
+  }
+  return entries.sort((left, right) => left.path.localeCompare(right.path))
+}
+
 function updateFile(path, transform) {
   return { path, content: transform(readFileSync(path, 'utf8')) }
 }
@@ -225,13 +247,16 @@ function generatedFile(path, content) {
   return { path, content, generated: true }
 }
 
+const generatedChangelogs = [
+  { path: `${root}/editors/vscode/CHANGELOG.md`, label: 'the VS Code extension' },
+  { path: `${root}/editors/zed/CHANGELOG.md`, label: 'the Zed extension' },
+  { path: `${root}/editors/nvim/CHANGELOG.md`, label: 'the Neovim plugin' },
+  ...cargoCrateChangelogs(),
+]
+
 const updates = [
   updateFile(`${root}/Cargo.toml`, updateCargoWorkspaceVersion),
   updateFile(`${root}/editors/vscode/package.json`, updatePackageJsonVersion),
-  generatedFile(
-    `${root}/editors/vscode/CHANGELOG.md`,
-    renderExtensionChangelog('the VS Code extension'),
-  ),
   updateFile(`${root}/editors/zed/extension.toml`, updateTopLevelTomlVersion),
   updateFile(`${root}/editors/zed/Cargo.toml`, (text) =>
     updateVersionInSection(text, '[package]'),
@@ -239,13 +264,8 @@ const updates = [
   updateFile(`${root}/editors/zed/Cargo.lock`, (text) =>
     updateLockPackageVersion(text, 'oxstyle-zed'),
   ),
-  generatedFile(
-    `${root}/editors/zed/CHANGELOG.md`,
-    renderExtensionChangelog('the Zed extension'),
-  ),
-  generatedFile(
-    `${root}/editors/nvim/CHANGELOG.md`,
-    renderExtensionChangelog('the Neovim plugin'),
+  ...generatedChangelogs.map(({ path, label }) =>
+    generatedFile(path, renderGeneratedChangelog(label)),
   ),
 ]
 
@@ -278,7 +298,7 @@ if (check) {
     console.error(
       `Release metadata is out of sync with napi/package.json (${version}):\n` +
         mismatches.map((path) => `- ${path}`).join('\n') +
-        '\nRun `pnpm --dir napi run version` to regenerate it, or' +
+        '\nRun `pnpm run version` to regenerate it, or' +
         '\n`node .github/scripts/sync-cargo-version.mjs --playground` after publishing.',
     )
     process.exit(1)

@@ -85,7 +85,7 @@ jobs:
               - '.github/workflows/ci.yml'
             native:
               - '!**/*.md'
-              - '!napi/.changeset/**'
+              - '!.changeset/**'
               - 'crates/**'
               - 'napi/**'
               - 'Cargo.toml'

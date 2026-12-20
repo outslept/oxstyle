@@ -305,11 +305,11 @@ checks workflow scripts, workflow security and dependency policy.
 ## Versioning and releases
 
 Versions, `napi/CHANGELOG.md` and release notes are managed with
-[Changesets](https://github.com/changesets/changesets) in `napi/`. The workspace version in
-`Cargo.toml`, the npm package version in `napi/package.json` and the editor extension versions
-must all stay equal; `just check` runs `check-versions` to catch mismatches. The extension
-changelogs under `editors/` are generated from `napi/CHANGELOG.md` during the release flow and
-must not be edited by hand.
+[Changesets](https://github.com/changesets/changesets) in `.changeset/`. The workspace version
+in `Cargo.toml`, the npm package version in `napi/package.json` and the editor extension versions
+must all stay equal; `just check` runs `check-versions` to catch mismatches. Changelogs for the
+Rust crates under `crates/` and `tasks/` and the extensions under `editors/` are generated from
+`napi/CHANGELOG.md` during the release flow and must not be edited by hand.
 
 ### Adding a changeset
 
@@ -320,13 +320,16 @@ changes normally do not need one.
 From the repository root:
 
 ```sh
-cd napi
-npx changeset
+pnpm changeset
 ```
 
 Choose `oxstyle`, pick the semver bump (`patch`, `minor` or `major`) and write a short
-user-facing summary in English. Commit the generated markdown file under `napi/.changeset/`
-with the pull request. The summary becomes the changelog entry and GitHub release notes.
+user-facing summary in English. Commit the generated markdown file under `.changeset/` with the
+pull request. The summary becomes the changelog entry and GitHub release notes.
+
+To run `pnpm version` locally, provide a GitHub token (`GITHUB_TOKEN`, for example from
+`gh auth token`) because `@changesets/changelog-github` fetches commit metadata while generating
+`napi/CHANGELOG.md`.
 
 Do not edit the version in `Cargo.toml`, `Cargo.lock` or `napi/package.json` by hand. The release
 tooling updates them together from `napi/package.json`.
@@ -334,17 +337,18 @@ tooling updates them together from `napi/package.json`.
 ### Release flow
 
 A push to `dev` or `main` runs the Changesets action and creates or updates the `ci: release`
-pull request when unreleased changesets exist. That pull request runs the npm `version` script:
+pull request when unreleased changesets exist. That pull request runs the root `version` script:
 
 ```sh
-changeset version && node ../.github/scripts/sync-cargo-version.mjs
+changeset version && node .github/scripts/sync-cargo-version.mjs
 ```
 
-The version script updates `napi/package.json` and `napi/CHANGELOG.md`, then writes the same
-version into the Cargo workspace and lockfile, the VS Code extension manifests, the Zed
-extension manifests and its lockfile. It also regenerates
-`editors/vscode/CHANGELOG.md`, `editors/zed/CHANGELOG.md` and `editors/nvim/CHANGELOG.md` from
-`napi/CHANGELOG.md` so the extension changelogs stay generated rather than hand-maintained.
+Changesets updates `napi/package.json` and the canonical `napi/CHANGELOG.md`; the version script
+then writes the same version into the Cargo workspace and lockfile, the VS Code extension
+manifests, the Zed extension manifests and its lockfile, and generates `# Change Log` copies of
+`napi/CHANGELOG.md` for the Rust crates (`crates/*/CHANGELOG.md`, `tasks/*/CHANGELOG.md`) and
+the editor extensions (`editors/*/CHANGELOG.md`) so those changelogs stay generated rather than
+hand-maintained.
 
 Merging the release pull request runs `.github/workflows/release.yml`. It checks the
 repository, builds and tests all targets, packs and smoke-tests the npm packages, attests the
@@ -383,13 +387,13 @@ create and approve pull requests" to be enabled.
 
 ### Prereleases
 
-Prereleases use Changesets pre mode. Enter a prerelease from `napi/`, commit the generated
-`napi/.changeset/pre.json` through a pull request, and exit pre mode before the final release:
+Prereleases use Changesets pre mode. From the repository root, enter a prerelease, commit the
+generated `.changeset/pre.json` through a pull request, and exit pre mode before the final
+release:
 
 ```sh
-cd napi
-npx changeset pre enter beta
-npx changeset pre exit
+pnpm changeset pre enter beta
+pnpm changeset pre exit
 ```
 
 While pre mode is active, versions look like `0.2.0-beta.0`. They are published to npm under

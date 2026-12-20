@@ -12,5 +12,10 @@
   "access": "public",
   "baseBranch": "dev",
   "updateInternalDependencies": "patch",
-  "ignore": []
+  "bumpVersionsWithWorkspaceProtocolOnly": true,
+  "ignore": [
+    "oxstyle-vscode",
+    "playground",
+    "oxstyle-stylelint-comparison"
+  ]
 }

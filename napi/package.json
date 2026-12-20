@@ -48,15 +48,13 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "changeset": "changeset",
     "generate:rules": "node scripts/generate-rules.mjs",
     "generate:schema": "node scripts/generate-schema.mjs",
     "test": "node --test test/index.test.mjs test/schema.test.mjs",
     "test:types": "tsc --noEmit",
     "test:rules": "node scripts/generate-rules.mjs --check",
     "test:schema": "node scripts/generate-schema.mjs --check",
-    "verify": "pnpm run test:types && pnpm run test:rules && pnpm run test:schema",
-    "version": "changeset version && node ../.github/scripts/sync-cargo-version.mjs"
+    "verify": "pnpm run test:types && pnpm run test:rules && pnpm run test:schema"
   },
   "napi": {
     "binaryName": "oxstyle",
@@ -74,8 +72,6 @@
     "dtsHeaderFile": "src-js/header.d.ts"
   },
   "devDependencies": {
-    "@changesets/changelog-github": "2.0.1",
-    "@changesets/cli": "3.2.0",
     "@napi-rs/cli": "3.11.1",
     "stylelint": "18.2.0",
     "typescript": "6.0.3"
