@@ -1,10 +1,12 @@
 //! Requires single spaces around Sass operators (`scss/operator-no-unspaced`).
 
+use std::sync::Arc;
+
 use cow_utils::CowUtils;
 
 use serde_json::Value;
 
-use super::common::{NodeKind, Tree, tree};
+use super::common::{NodeKind, OperatorSite, Tree, tree};
 use super::operator_parser::find_operators;
 use crate::{context::LintContext, rules::CssRule, utils::is_js_whitespace};
 
@@ -61,7 +63,8 @@ impl CssRule for ScssOperatorNoUnspaced {
     fn run_once<'a>(&self, ctx: &mut LintContext<'a>) {
         let tree = tree(ctx);
         let source = tree.source;
-        for site in operator_sites(&tree) {
+        let sites = operator_sites(ctx, &tree);
+        for site in sites.iter() {
             if !site.before_ok {
                 ctx.report(
                     Self::NAME,
@@ -85,16 +88,6 @@ impl CssRule for ScssOperatorNoUnspaced {
         }
         let _ = source;
     }
-}
-
-pub(super) struct OperatorSite {
-    pub start: u32,
-    pub end: u32,
-    pub symbol: String,
-    pub segment_start: u32,
-    pub segment_end: u32,
-    pub before_ok: bool,
-    pub after_ok: bool,
 }
 
 fn is_ws(byte: u8) -> bool {
@@ -132,7 +125,11 @@ fn after_ok(source: &str, segment_end: u32, end: usize) -> bool {
     byte == b'\n' || source[end..limit].starts_with("\r\n")
 }
 
-pub(super) fn operator_sites(tree: &Tree<'_>) -> Vec<OperatorSite> {
+pub(super) fn operator_sites(ctx: &mut LintContext<'_>, tree: &Tree<'_>) -> Arc<[OperatorSite]> {
+    ctx.cached_operator_sites(|| Arc::from(compute_operator_sites(tree)))
+}
+
+fn compute_operator_sites(tree: &Tree<'_>) -> Vec<OperatorSite> {
     let source = tree.source;
     let mut out = Vec::new();
     for (id, _) in tree.nodes.iter().enumerate().skip(1) {

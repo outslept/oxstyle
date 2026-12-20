@@ -50,7 +50,8 @@ impl CssRule for ScssOperatorNoNewlineBefore {
         let tree = tree(ctx);
         let source = tree.source;
         let bytes = source.as_bytes();
-        for site in operator_sites(&tree) {
+        let sites = operator_sites(ctx, &tree);
+        for site in sites.iter() {
             let lower = site.segment_start as usize;
             let mut index = site.start as usize;
             let mut newline = false;

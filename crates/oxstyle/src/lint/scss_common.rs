@@ -474,6 +474,16 @@ pub struct Tree<'a> {
     pub nodes: Arc<[Node<'a>]>,
 }
 
+pub struct OperatorSite {
+    pub start: u32,
+    pub end: u32,
+    pub symbol: String,
+    pub segment_start: u32,
+    pub segment_end: u32,
+    pub before_ok: bool,
+    pub after_ok: bool,
+}
+
 impl Tree<'_> {
     #[inline]
     #[must_use]

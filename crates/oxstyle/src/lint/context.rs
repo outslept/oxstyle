@@ -15,7 +15,7 @@ use super::{
     diagnostic::LineIndex,
     disable::DisableDirectives,
     options::{EmbeddedInfo, LanguageOptions},
-    scss_common::Tree,
+    scss_common::{OperatorSite, Tree},
     semantic::{AstNodes, NodeFlags},
 };
 pub use crate::diagnostic::Fix;
@@ -51,6 +51,7 @@ pub struct LintContext<'a> {
     current_flags: NodeFlags,
     configured_rules: Option<Arc<[ConfiguredRuleOption]>>,
     scss_tree: Option<Tree<'a>>,
+    scss_operator_sites: Option<Arc<[OperatorSite]>>,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -84,6 +85,7 @@ impl<'a> LintContext<'a> {
             current_flags: NodeFlags::EMPTY,
             configured_rules: None,
             scss_tree: None,
+            scss_operator_sites: None,
             diagnostics: Vec::new(),
         }
     }
@@ -97,6 +99,20 @@ impl<'a> LintContext<'a> {
         let tree = super::scss_common::build_tree_inner(self);
         self.scss_tree = Some(tree.clone());
         tree
+    }
+
+    /// The Sass operator sites, built once per pass on first use by the operator rules.
+    #[inline]
+    pub(crate) fn cached_operator_sites(
+        &mut self,
+        build: impl FnOnce() -> Arc<[OperatorSite]>,
+    ) -> Arc<[OperatorSite]> {
+        if let Some(sites) = &self.scss_operator_sites {
+            return Arc::clone(sites);
+        }
+        let sites = build();
+        self.scss_operator_sites = Some(Arc::clone(&sites));
+        sites
     }
 
     /// Records the flags of the node currently dispatched to rules.
@@ -416,6 +432,7 @@ impl<'a> LintContext<'a> {
             current_flags: NodeFlags::EMPTY,
             configured_rules: self.configured_rules.clone(),
             scss_tree: None,
+            scss_operator_sites: None,
             diagnostics: Vec::new(),
         }
     }
