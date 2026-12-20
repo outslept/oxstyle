@@ -1,6 +1,6 @@
 import { it } from 'node:test';
 
-import stylelint from '../../napi/src-js/index.js';
+import stylelint from '../../../src-js/index.js';
 
 import { caseConfigFile, caseFiles, prepForSnapshot } from '../systemTestUtils.mjs';
 

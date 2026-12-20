@@ -87,7 +87,6 @@ jobs:
               - '!napi/.changeset/**'
               - 'crates/**'
               - 'napi/**'
-              - 'system-tests/**'
               - 'Cargo.toml'
               - 'Cargo.lock'
               - 'rust-toolchain.toml'
@@ -416,7 +415,7 @@ jobs:
           npm run test:schema
       - name: Run system tests
         if: matrix.run_tests
-        run: node --test "system-tests/**/*.test.*js"
+        run: node --test "napi/test/system/**/*.test.*js"
       - name: Build and test CLI
         env:
           RELEASE: ${{ inputs.release }}

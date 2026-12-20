@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import stylelint from '../../napi/src-js/index.js';
+import stylelint from '../../../src-js/index.js';
 
 import { caseFilePath } from '../systemTestUtils.mjs';
 

@@ -32,8 +32,8 @@ Never hide a known difference: fix it, or pin it in a test named
 - `crates/oxstyle_report` - canonical result model and Stylelint-compatible formatters.
 - `crates/oxstyle_language_server` - Stylelint-compatible LSP library.
 - `crates/oxstyle_cli` - `oxstyle` binary, argument parsing, printing, exit codes, `--lsp`.
-- `napi/` - Node bindings; `system-tests/` - Node-API system tests; `tasks/` - conformance
-  and benchmark tooling.
+- `napi/` - Node bindings and Node-API system tests; `tasks/` - conformance and benchmark
+  tooling.
 - `editors/vscode/` - TypeScript VS Code client for the language server (settings and commands
   under `oxstyle.*`).
 - `editors/zed/` - Rust/Zed extension for `oxstyle`, with settings under `lsp.oxstyle`.
@@ -120,4 +120,4 @@ runs `utils::` plus importing rule modules, a run-engine change runs `project::`
 - Never hand-edit conformance snapshots or `formatters.snap`; behavior changes include updated
   snapshots/tests in the same commit. Formatter snapshots are regenerated with
   `node tasks/conformance/scripts/formatters.mjs`. System snapshot:
-  `node --test --test-update-snapshots system-tests/<case>/<file>.test.mjs`.
+  `node --test --test-update-snapshots napi/test/system/<case>/<file>.test.mjs`.

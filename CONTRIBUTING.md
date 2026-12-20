@@ -85,13 +85,14 @@ Rust, Node.js and `just`, and installs the toolchain pinned by `rust-toolchain.t
 - `crates/oxstyle_report` owns the result model and Stylelint-compatible formatters.
 - `crates/oxstyle_language_server` implements the LSP surface.
 - `crates/oxstyle_cli` owns argument parsing, output, exit codes and `--lsp`.
-- `napi/` contains the Node-API addon and TypeScript declarations.
+- `napi/` contains the Node-API addon, TypeScript declarations and integration snapshots
+  under `test/system/`.
 - `editors/vscode/` contains the TypeScript VS Code extension client for the language server.
 - `editors/zed/` contains the Rust Zed extension for the language server.
 - `editors/nvim/` contains the Lua Neovim plugin for the language server.
-- `system-tests/` contains Node-API integration snapshots.
-- `tasks/conformance/` extracts and runs upstream rule tests; `tasks/bench-linter/` contains
-  CLI benchmarks; `tasks/benchmark/` contains Criterion benchmarks.
+- `tasks/conformance/` extracts and runs upstream rule tests; `tasks/benchmark/` contains
+  Criterion, system and single-rule benchmarks, with the real-world Stylelint comparison under
+  `tasks/benchmark/stylelint-comparison/`.
 - `playground/` contains the local browser playground.
 
 Read [`AGENTS.md`](AGENTS.md) before changing shared architecture or parser behavior. It
@@ -234,7 +235,7 @@ npm run test:schema
 
 Or run all of them from the repository root with `just napi`. After building the Node-API
 package, run the cross-package snapshots with `just system-tests` (see
-[`system-tests/README.md`](system-tests/README.md)). Formatter snapshots are checked
+[`napi/test/system/README.md`](napi/test/system/README.md)). Formatter snapshots are checked
 separately with `tasks/conformance/scripts/formatters.mjs`; do not hand-edit
 `formatters.snap`.
 

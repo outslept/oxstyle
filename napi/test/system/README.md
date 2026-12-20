@@ -8,7 +8,7 @@ Run from the repository root after building the Node-API package (`just napi` or
 
 ```shell
 just system-tests
-node --test "system-tests/**/*.test.*js"
+node --test "napi/test/system/**/*.test.*js"
 ```
 
 The `cwd` field in snapshots is relative to the process working directory, so the
@@ -17,7 +17,7 @@ tests must run from the repository root.
 Update a snapshot after an intentional output change:
 
 ```shell
-node --test --test-update-snapshots system-tests/001/fs.test.mjs
+node --test --test-update-snapshots napi/test/system/001/fs.test.mjs
 ```
 
 ## Cases

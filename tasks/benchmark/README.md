@@ -30,6 +30,13 @@ Benches:
 The parser is owned by `oxc-css-parser` and benchmarked there; oxstyle only
 benchmarks its own linting and fixing pipeline.
 
+## Stylelint comparison
+
+[`stylelint-comparison/`](stylelint-comparison/README.md) contains the real-world
+CLI comparison against Stylelint on pinned Bootstrap, Vant and Animate.css
+checkouts. It uses `hyperfine`, has its own setup script, and records the
+committed comparison results.
+
 ## System benchmarking
 
 `oxstyle-bench system` mirrors Stylelint's `scripts/benchmarking` runner. It

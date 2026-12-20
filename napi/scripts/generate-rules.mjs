@@ -2,7 +2,7 @@
 // reference comments in the Rust rule modules.
 //
 // Run from `napi/` when the pinned Stylelint package is installed in
-// `tasks/bench-linter` (or pass the path to `stylelint/types/stylelint/index.d.ts`):
+// `tasks/benchmark/stylelint-comparison` (or pass the path to `stylelint/types/stylelint/index.d.ts`):
 //
 //   node scripts/generate-rules.mjs [path/to/stylelint/index.d.ts]
 
@@ -23,7 +23,7 @@ function findStylelintTypes() {
     process.argv[2],
     resolve(
       repoRoot,
-      "tasks/bench-linter/node_modules/stylelint/types/stylelint/index.d.ts",
+      "tasks/benchmark/stylelint-comparison/node_modules/stylelint/types/stylelint/index.d.ts",
     ),
     resolve(
       repoRoot,

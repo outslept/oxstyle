@@ -16,7 +16,7 @@ function shellFiles(dir) {
 }
 
 const shellScripts = shellFiles(scriptsDir);
-const benchDir = join(root, "tasks", "bench-linter");
+const benchDir = join(root, "tasks", "benchmark", "stylelint-comparison");
 for (const entry of readdirSync(benchDir, { withFileTypes: true }).sort((a, b) =>
   a.name.localeCompare(b.name),
 )) {

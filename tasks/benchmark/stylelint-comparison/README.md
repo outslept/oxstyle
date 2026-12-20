@@ -37,10 +37,10 @@ On Windows, run the scripts from Git Bash or MSYS2 UCRT64 and make sure
 config packages, and builds `target/release/oxstyle` from this repository.
 
 Set `OXSTYLE_BIN` to benchmark a different `oxstyle` binary. Relative paths are
-resolved from `tasks/bench-linter`, for example:
+resolved from `tasks/benchmark/stylelint-comparison`, for example:
 
 ```sh
-OXSTYLE_BIN=../../target/debug/oxstyle ./bench-all.sh
+OXSTYLE_BIN=../../../target/debug/oxstyle ./bench-all.sh
 ```
 
 ## Run

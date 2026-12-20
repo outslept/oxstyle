@@ -90,7 +90,7 @@ check: check-versions fmt-check clippy-strict test package doc conformance-check
 
 # Run the Stylelint-compatible system tests (needs a built Node-API binary).
 system-tests *args:
-    node --test {{args}} "system-tests/**/*.test.*js"
+    node --test {{args}} "napi/test/system/**/*.test.*js"
 
 # --- Build and run -----------------------------------------------------------
 
