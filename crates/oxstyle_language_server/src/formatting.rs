@@ -2,9 +2,8 @@
 //!
 //! The reference language server maps the LSP options to Stylelint's
 //! `indentation`, `no-missing-end-of-source-newline` and `no-eol-whitespace`
-//! rules. Those stylistic rules are not part of the pinned Stylelint rule set
-//! or of oxstyle's rule registry, so the same three options are applied here
-//! without routing them through an inline Stylelint config.
+//! rules. oxstyle applies the same formatting options directly instead of
+//! routing them through a Stylelint configuration.
 
 use tower_lsp_server::gen_lsp_types::FormattingOptions;
 

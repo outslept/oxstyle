@@ -26,16 +26,16 @@ use crate::{
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum NoticeLevel {
+enum NoticeLevel {
     Error,
     Warning,
 }
 
 #[derive(Clone)]
 pub(crate) struct Notice {
-    pub kind: ErrorKind,
-    pub level: NoticeLevel,
-    pub message: String,
+    kind: ErrorKind,
+    level: NoticeLevel,
+    pub(crate) message: String,
 }
 
 impl Notice {

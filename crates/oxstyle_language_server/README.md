@@ -15,7 +15,6 @@ comments accept both `oxstyle-disable*` and `stylelint-disable*` forms.
 
 - `Options` holds the initial workspace root, configuration paths and command-line lint flags.
 - `run_stdio(options)` starts the server over stdin/stdout on a fresh Tokio runtime.
-- `run_server(options)` runs the server over stdin/stdout from an existing async runtime.
 
 `oxstyle --lsp` builds `Options` from its command line and calls `run_stdio`.
 

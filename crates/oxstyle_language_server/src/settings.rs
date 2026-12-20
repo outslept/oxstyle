@@ -92,17 +92,11 @@ pub(crate) struct Settings {
 }
 
 impl Settings {
-    /// Extracts the `oxstyle` settings object, or the bare object when the
-    /// client sends one without the `oxstyle` key.
-    pub(crate) fn extract(value: &Value) -> &Value {
-        value
-            .get("oxstyle")
-            .filter(|v| !v.is_null())
-            .unwrap_or(value)
-    }
-
     pub(crate) fn from_json(value: &Value) -> Result<Self, serde_json::Error> {
-        let settings = Self::extract(value);
+        let settings = value
+            .get("oxstyle")
+            .filter(|value| !value.is_null())
+            .unwrap_or(value);
         if settings.is_null() {
             return Ok(Self::default());
         }

@@ -46,25 +46,17 @@ pub struct Options {
 ///
 /// # Errors
 ///
-/// Returns an error when the Tokio runtime cannot be created or the server
-/// fails to run.
+/// Returns an error when the Tokio runtime cannot be created.
 pub fn run_stdio(options: Options) -> std::io::Result<()> {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
-    runtime.block_on(run_server(options))
+    runtime.block_on(run_server(options));
+    Ok(())
 }
 
-/// Runs the language server over stdin/stdout.
-///
-/// Use this from an async entry point you already own; callers without a
-/// runtime can use [`run_stdio`].
-///
-/// # Errors
-///
-/// Currently always returns `Ok(())`; the signature leaves room for startup
-/// validation without breaking callers.
-pub async fn run_server(options: Options) -> std::io::Result<()> {
+/// Runs the language server over stdin/stdout on the current Tokio runtime.
+async fn run_server(options: Options) {
     let stdin = tokio::io::stdin();
     let stdout = tokio::io::stdout();
     let (service, socket) =
@@ -72,5 +64,4 @@ pub async fn run_server(options: Options) -> std::io::Result<()> {
     tower_lsp_server::Server::new(stdin, stdout, socket)
         .serve(service)
         .await;
-    Ok(())
 }
