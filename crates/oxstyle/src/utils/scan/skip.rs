@@ -288,7 +288,12 @@ fn skip_balanced(s: &str, mut i: usize, open: u8, close: u8) -> usize {
 #[must_use]
 pub(super) fn trim_trailing_ws_and_comments(mut s: &str) -> &str {
     loop {
-        s = s.trim_end_matches(|c: char| c.is_ascii_whitespace());
+        let bytes = s.as_bytes();
+        let mut end = bytes.len();
+        while end > 0 && bytes[end - 1].is_ascii_whitespace() {
+            end -= 1;
+        }
+        s = &s[..end];
         if let Some(before_close) = s.strip_suffix("*/")
             && let Some(open_idx) = before_close.rfind("/*")
         {

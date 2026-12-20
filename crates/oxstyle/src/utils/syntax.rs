@@ -223,10 +223,13 @@ pub fn is_var_function(name: &str) -> bool {
 /// merge syntax (`transform+`, `transform+_`), and interpolated identifiers.
 #[must_use]
 pub fn is_standard_syntax_property(prop: &str) -> bool {
-    if is_scss_variable(prop) || prop.starts_with('@') {
+    let bytes = prop.as_bytes();
+    if is_scss_variable(prop) || bytes.first() == Some(&b'@') {
         return false;
     }
-    if prop.ends_with('+') || prop.ends_with("+_") {
+    if bytes.last() == Some(&b'+')
+        || (bytes.last() == Some(&b'_') && bytes.len() >= 2 && bytes[bytes.len() - 2] == b'+')
+    {
         return false;
     }
     !has_interpolation(prop)
@@ -343,10 +346,10 @@ pub fn is_standard_syntax_selector(selector: &str) -> bool {
     }
     let trimmed = selector.trim();
     let bytes = trimmed.as_bytes();
-    let ends_paren = trimmed.ends_with(')');
+    let ends_paren = bytes.last() == Some(&b')');
     let has_colon = memchr::memchr(b':', bytes).is_some();
     if bytes.first() == Some(&b'%')
-        || trimmed.ends_with(':')
+        || bytes.last() == Some(&b':')
         || (has_colon && memchr::memmem::find(bytes, b":extend").is_some())
         || (memchr::memchr(b'%', bytes).is_some()
             && (memchr::memmem::find(bytes, b"<%").is_some()

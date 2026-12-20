@@ -214,7 +214,8 @@ fn is_standard_syntax_rule(rule: &QualifiedRule<'_>, source: &str) -> bool {
     if selector.is_empty() || has_interpolation(selector) {
         return false;
     }
-    if selector.ends_with(':') || selector.ends_with(')') {
+    let selector_bytes = selector.as_bytes();
+    if matches!(selector_bytes.last(), Some(b':' | b')')) {
         return false;
     }
     if selector.contains(":extend(") || selector.contains(" when ") || selector.contains(" when(") {
