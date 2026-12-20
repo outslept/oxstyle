@@ -9,10 +9,6 @@ tasks/benchmark/.workspaces/
 /napi/*.tgz
 /napi/src-js/*.tgz
 tasks/conformance/repos/
-stylelint-order
-stylelint-less
-stylelint-scss
-oxc
 
 /editors/vscode/node_modules/
 /editors/vscode/dist/
