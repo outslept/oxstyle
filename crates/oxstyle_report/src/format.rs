@@ -10,7 +10,7 @@
 //! # Documented deviations
 //!
 //! - A TTY with unknown columns yields `NaN` widths in JavaScript; this port
-//!   assumes [`ASSUMED_COLUMNS`].
+//!   assumes `ASSUMED_COLUMNS`.
 //! - `Severity::Info`, `Severity::Success` and `Severity::Unknown` panic where
 //!   JavaScript throws; the first two are not reachable from real Stylelint rule
 //!   output and an unknown value comes only from arbitrary formatter input.
@@ -23,10 +23,11 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use crate::Formatter;
-use crate::formatters::{Style, compact_report, tap_report, unix_report};
-pub use crate::formatters::{json_report, string_report, verbose_report};
+use crate::formatters::{
+    Style, compact_report, json_report, string_report, tap_report, unix_report, verbose_report,
+};
 use crate::presentation::use_color;
-pub use crate::presentation::{ASSUMED_COLUMNS, ColorChoice, Terminal};
+use crate::presentation::{ColorChoice, Terminal};
 use crate::result::{LintResult, RuleMetadata};
 
 /// Everything the formatters read from their environment.
@@ -36,12 +37,12 @@ use crate::result::{LintResult, RuleMetadata};
 /// does. `process_cwd` stands in for `process.cwd()`, which `path.relative()`
 /// resolves non-absolute paths against.
 #[derive(Clone, Copy, Debug)]
-pub struct Context<'a> {
-    pub cwd: &'a Path,
-    pub process_cwd: &'a Path,
-    pub color: ColorChoice,
-    pub terminal: Terminal,
-    pub rule_metadata: &'a HashMap<String, RuleMetadata>,
+pub(crate) struct Context<'a> {
+    pub(crate) cwd: &'a Path,
+    pub(crate) process_cwd: &'a Path,
+    pub(crate) color: ColorChoice,
+    pub(crate) terminal: Terminal,
+    pub(crate) rule_metadata: &'a HashMap<String, RuleMetadata>,
 }
 
 /// Whether colour is enabled for a terminal, honouring an explicit CLI choice.
@@ -53,7 +54,7 @@ pub fn color_enabled(choice: ColorChoice, terminal: &Terminal) -> bool {
 impl<'a> Context<'a> {
     /// Builds a context that lets colour be auto-detected.
     #[must_use]
-    pub fn new(
+    pub(crate) fn new(
         cwd: &'a Path,
         process_cwd: &'a Path,
         terminal: Terminal,
@@ -68,7 +69,7 @@ impl<'a> Context<'a> {
         }
     }
 
-    pub(super) fn style(&self) -> Style {
+    pub(crate) fn style(&self) -> Style {
         Style {
             color: use_color(self.color, self.terminal.stdout_is_tty),
         }
@@ -81,45 +82,8 @@ impl<'a> Context<'a> {
 ///
 /// Panics for a [`Severity`](crate::Severity) other than `error` or `warning`
 /// in the `string` and `verbose` formatters, as Stylelint throws for it.
-///
-/// # Examples
-///
-/// ```
-/// use std::collections::HashMap;
-/// use std::path::Path;
-///
-/// use oxstyle_report::{
-///     ColorChoice, Context, Formatter, LintResult, Severity, Terminal, Warning, render,
-/// };
-///
-/// let entries = [LintResult {
-///     source: Some("a.css".into()),
-///     warnings: vec![Warning {
-///         line: Some(1),
-///         column: Some(2),
-///         rule: Some("color-no-invalid-hex".into()),
-///         severity: Some(Severity::Error),
-///         text: "Unexpected invalid hex color".to_owned(),
-///         ..Warning::default()
-///     }],
-///     ..LintResult::default()
-/// }];
-/// let metadata = HashMap::new();
-/// let context = Context {
-///     cwd: Path::new("."),
-///     process_cwd: Path::new("."),
-///     color: ColorChoice::Never,
-///     terminal: Terminal::default(),
-///     rule_metadata: &metadata,
-/// };
-///
-/// assert_eq!(
-///     render(Formatter::Compact, &entries, &context),
-///     "a.css: line 1, col 2, error - Unexpected invalid hex color\n",
-/// );
-/// ```
 #[must_use]
-pub fn render(formatter: Formatter, entries: &[LintResult], ctx: &Context<'_>) -> String {
+pub(crate) fn render(formatter: Formatter, entries: &[LintResult], ctx: &Context<'_>) -> String {
     match formatter {
         Formatter::Compact => compact_report(entries),
         Formatter::Json => json_report(entries),
@@ -134,8 +98,7 @@ pub fn render(formatter: Formatter, entries: &[LintResult], ctx: &Context<'_>) -
 mod tests {
     use super::*;
     use crate::formatters::*;
-    use crate::presentation;
-    use crate::presentation::wrap_text;
+    use crate::presentation::{self, ASSUMED_COLUMNS, wrap_text};
     use crate::result::{
         Deprecation, Fixable, FixedRule, InvalidOptionWarning, ParseError, Severity, Warning,
         WarningFix,

@@ -10,20 +10,21 @@ use unicode_segmentation::UnicodeSegmentation;
 use crate::formatters::trim_report_end;
 use oxstyle::strip_terminal_sequences;
 
-/// Width assumed for a terminal whose reported width is unknown.
-pub const ASSUMED_COLUMNS: usize = 80;
+/// Default width for terminals with unknown reported width, and the minimum
+/// width assumed by the string formatter when wrapping.
+pub(super) const ASSUMED_COLUMNS: usize = 80;
 
 /// The terminal facts the formatters branch on.
 ///
-/// Injecting them keeps [`crate::format::render`] free of global state and lets
-/// tests pin every branch.
+/// Injecting them keeps `render` free of global state and lets tests pin every
+/// branch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Terminal {
     /// Whether standard output is a terminal, which gates hyperlinks, the
     /// message wrapping and colour auto-detection.
     pub stdout_is_tty: bool,
-    /// Terminal width in columns. The string formatter never wraps narrower
-    /// than [`ASSUMED_COLUMNS`], so a smaller value only lowers the ceiling.
+    /// Terminal width in columns. The string formatter clamps narrower widths
+    /// to `ASSUMED_COLUMNS`.
     pub columns: usize,
     /// Whether OSC 8 hyperlinks may be emitted.
     pub hyperlinks: bool,
@@ -47,8 +48,8 @@ impl Terminal {
     /// environment variables the two support checks read.
     ///
     /// This is the only place in the module that touches global state
-    /// (besides colour auto-detection), and it is called once per CLI run
-    /// rather than per render.
+    /// (besides colour auto-detection), and it is called once per frontend
+    /// run rather than per render.
     #[must_use]
     pub fn detect() -> Self {
         use std::io::IsTerminal;
@@ -161,9 +162,9 @@ const TERM_ENVS: &[&str] = &[
 /// Whether the environment advertises more than two colours.
 ///
 /// The probes run in a fixed order and the first decisive one wins:
-/// `FORCE_COLOR`, the two-colour switches, Windows, `TMUX`, TeamCity, CI
-/// providers, `TEAMCITY_VERSION`, known terminal programs, `COLORTERM` and
-/// finally `TERM`.
+/// `FORCE_COLOR`, the no-colour switches, Windows, `TMUX`, Azure Pipelines
+/// (`TF_BUILD` and `AGENT_NAME`), CI providers, `TEAMCITY_VERSION`, known
+/// terminal programs, `COLORTERM` and finally `TERM`.
 ///
 /// The environment is injected so the decision table can be tested without
 /// mutating the process environment.
@@ -290,7 +291,7 @@ const fn sgr(ink: Ink) -> (&'static str, &'static str) {
 /// `39` closes the four colours, `22` closes dim and `24` closes underline.
 #[cfg(test)]
 #[must_use]
-pub(super) fn paint(ink: Ink, text: &str, color: bool) -> String {
+fn paint(ink: Ink, text: &str, color: bool) -> String {
     let mut output = String::with_capacity(if color { text.len() + 10 } else { text.len() });
     write_painted(&mut output, ink, text, color);
     output
@@ -598,7 +599,7 @@ pub(super) fn wrap_text(text: &str, width: usize) -> Vec<Cow<'_, str>> {
 /// construction here, because callers build the URL themselves.
 #[cfg(test)]
 #[must_use]
-pub(super) fn hyperlink<'a>(url: &str, text: &'a str, enabled: bool) -> Cow<'a, str> {
+fn hyperlink<'a>(url: &str, text: &'a str, enabled: bool) -> Cow<'a, str> {
     if !enabled {
         return Cow::Borrowed(text);
     }

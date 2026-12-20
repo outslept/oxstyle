@@ -30,7 +30,7 @@ const MARGIN_WIDTHS: usize = INDENT.len() + 1 + 3 * SEPARATOR.len();
 /// Panics if `serde_json` cannot serialise a report. That cannot happen for
 /// this type: it holds no maps with non-string keys and no floats.
 #[must_use]
-pub fn json_report(entries: &[LintResult]) -> String {
+pub(super) fn json_report(entries: &[LintResult]) -> String {
     // `jsonFormatter` passes `omitPrivateProperties` as the `JSON.stringify`
     // replacer: `key.startsWith('_') ? undefined : value`. It runs on every key
     // at every depth, and `undefined` deletes the key from an object; inside an
@@ -147,7 +147,7 @@ fn is_false(value: &bool) -> bool {
 /// Panics for [`Severity::Info`], [`Severity::Success`] or
 /// [`Severity::Unknown`], as Stylelint throws `Unknown severity` for them.
 #[must_use]
-pub fn string_report(entries: &[LintResult], ctx: &Context<'_>) -> String {
+pub(super) fn string_report(entries: &[LintResult], ctx: &Context<'_>) -> String {
     let prepared = collect_prepared_warnings(entries);
     let style = ctx.style();
     string_report_prepared(entries, &prepared, ctx, style, 0)
@@ -165,7 +165,7 @@ pub fn string_report(entries: &[LintResult], ctx: &Context<'_>) -> String {
 /// Panics for [`Severity::Info`], [`Severity::Success`] or
 /// [`Severity::Unknown`], as Stylelint throws `Unknown severity` for them.
 #[must_use]
-pub fn verbose_report(entries: &[LintResult], ctx: &Context<'_>) -> String {
+pub(super) fn verbose_report(entries: &[LintResult], ctx: &Context<'_>) -> String {
     let style = ctx.style();
     let prepared = collect_prepared_warnings(entries);
     let extra_capacity = entries.len() * 96 + 512;

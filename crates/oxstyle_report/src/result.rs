@@ -1,11 +1,12 @@
 //! The canonical owned result model shared by every reporting frontend.
 
-use std::{collections::HashMap, fmt, path::Path, str::FromStr};
+use std::{collections::HashMap, fmt, path::Path};
 
 use oxstyle::{Linted, RunFile, RunRule};
 use serde::{Serialize, Serializer};
 
-use crate::format::{ColorChoice, Context, Terminal, render};
+use crate::format::{Context, render};
+use crate::presentation::{ColorChoice, Terminal};
 
 /// A warning severity, matching Stylelint's `Severity` union plus unknown values.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -43,14 +44,6 @@ impl Severity {
     }
 }
 
-impl FromStr for Severity {
-    type Err = std::convert::Infallible;
-
-    fn from_str(value: &str) -> Result<Self, Self::Err> {
-        Ok(Self::from_name(value))
-    }
-}
-
 impl fmt::Display for Severity {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.as_str())
@@ -78,13 +71,13 @@ pub enum Fixable {
 impl Fixable {
     /// Strict `fixable === true` check.
     #[must_use]
-    pub const fn is_strict(self) -> bool {
+    pub(crate) const fn is_strict(self) -> bool {
         matches!(self, Self::Yes)
     }
 
     /// Truthy `fixable` check.
     #[must_use]
-    pub const fn is_truthy(self) -> bool {
+    pub(crate) const fn is_truthy(self) -> bool {
         matches!(self, Self::Yes | Self::TruthyOnly)
     }
 }
@@ -184,8 +177,8 @@ pub struct Deprecation {
 
 /// One entry of `LintResult.invalidOptionWarnings`.
 ///
-/// The JSON shape is `{ "text": "." }`, not a bare string: the report serializes each
-/// lint result as-is, so a plain `Vec<&str>` would drop a nesting level.
+/// The JSON shape is an object with a `text` field, not a bare string: the report
+/// serializes each lint result as-is, so a plain `Vec<&str>` would drop a nesting level.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct InvalidOptionWarning {
     pub text: String,
@@ -272,16 +265,6 @@ impl Report {
         }
     }
 
-    /// Builds a one-result report from an engine [`oxstyle::Linted`] value.
-    #[must_use]
-    pub fn from_linted(linted: Linted) -> Self {
-        Self::from_run_files([RunFile {
-            source: String::new(),
-            linted: Some(linted),
-            invalid_option_warnings: Vec::new(),
-        }])
-    }
-
     /// Whether any result is errored.
     #[must_use]
     pub fn errored(&self) -> bool {
@@ -299,10 +282,46 @@ impl Report {
 
     /// Renders the report with the selected formatter and terminal context.
     ///
+    /// Relative paths are resolved against the process working directory; if it cannot be
+    /// read, `cwd` is used instead.
+    ///
     /// # Panics
     ///
     /// Panics for a severity other than `error` or `warning` in the `string` and
     /// `verbose` formatters, as Stylelint throws for it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::path::Path;
+    ///
+    /// use oxstyle_report::{
+    ///     ColorChoice, Formatter, LintResult, Report, Severity, Terminal, Warning,
+    /// };
+    ///
+    /// let report = Report::from_results(vec![LintResult {
+    ///     source: Some("a.css".into()),
+    ///     warnings: vec![Warning {
+    ///         line: Some(1),
+    ///         column: Some(2),
+    ///         rule: Some("color-no-invalid-hex".into()),
+    ///         severity: Some(Severity::Error),
+    ///         text: "Unexpected invalid hex color".to_owned(),
+    ///         ..Warning::default()
+    ///     }],
+    ///     ..LintResult::default()
+    /// }]);
+    ///
+    /// assert_eq!(
+    ///     report.render(
+    ///         Formatter::Compact,
+    ///         Path::new("."),
+    ///         Terminal::default(),
+    ///         ColorChoice::Never,
+    ///     ),
+    ///     "a.css: line 1, col 2, error - Unexpected invalid hex color\n",
+    /// );
+    /// ```
     #[must_use]
     pub fn render(
         &self,
@@ -311,39 +330,11 @@ impl Report {
         terminal: Terminal,
         color: ColorChoice,
     ) -> String {
-        render_with_metadata(
-            formatter,
-            &self.results,
-            &self.rule_metadata,
-            cwd,
-            terminal,
-            color,
-        )
+        let process_cwd = std::env::current_dir().unwrap_or_else(|_| cwd.to_path_buf());
+        let mut ctx = Context::new(cwd, &process_cwd, terminal, &self.rule_metadata);
+        ctx.color = color;
+        render(formatter, &self.results, &ctx)
     }
-}
-
-/// Renders arbitrary canonical results with the supplied rule metadata.
-///
-/// Relative paths are resolved against the process working directory; if it cannot be
-/// read, `cwd` is used instead.
-///
-/// # Panics
-///
-/// Panics for a severity other than `error` or `warning` in the `string` and
-/// `verbose` formatters, as Stylelint throws for it.
-#[must_use]
-pub fn render_with_metadata(
-    formatter: oxstyle::Formatter,
-    results: &[LintResult],
-    rule_metadata: &HashMap<String, RuleMetadata>,
-    cwd: &Path,
-    terminal: Terminal,
-    color: ColorChoice,
-) -> String {
-    let process_cwd = std::env::current_dir().unwrap_or_else(|_| cwd.to_path_buf());
-    let mut ctx = Context::new(cwd, &process_cwd, terminal, rule_metadata);
-    ctx.color = color;
-    render(formatter, results, &ctx)
 }
 
 fn from_run_file(file: RunFile, include_config_issues: bool) -> (LintResult, Vec<RunRule>) {
@@ -509,11 +500,11 @@ mod tests {
         assert!(ignored.results[0].warnings.is_empty());
     }
     #[test]
-    fn severity_preserves_unknown_values_and_parses_from_str() {
+    fn severity_preserves_unknown_values() {
         let fatal = Severity::from_name("fatal");
         assert_eq!(fatal, Severity::Unknown("fatal".to_owned()));
         assert_eq!(fatal.as_str(), "fatal");
-        assert_eq!("fatal".parse::<Severity>().expect("infallible"), fatal);
+        assert_eq!(fatal.to_string(), "fatal");
         assert_eq!(
             serde_json::to_string(&fatal).expect("serialisable"),
             "\"fatal\""
@@ -591,23 +582,6 @@ mod tests {
     }
 
     #[test]
-    fn from_linted_uses_an_empty_source() {
-        let report = Report::from_linted(Linted {
-            warnings: Vec::new(),
-            edit_infos: Vec::new(),
-            fixed: None,
-            autofixed: false,
-            fixed_rules: Vec::new(),
-            rules: Vec::new(),
-            cached: false,
-        });
-        assert_eq!(report.results.len(), 1);
-        assert_eq!(report.results[0].source.as_deref(), Some(""));
-        assert!(!report.results[0].ignored);
-        assert!(!report.errored());
-    }
-
-    #[test]
     fn report_converts_unknown_severity_and_empty_edit_infos() {
         let report = Report::from_run_files_without_config_issues([file("fatal")]);
         assert_eq!(
@@ -652,27 +626,5 @@ mod tests {
             report.rule_metadata["color-hex-length"].url.as_deref(),
             Some("https://stylelint.io/user-guide/rules/color-hex-length/")
         );
-    }
-
-    #[test]
-    fn report_render_matches_render_with_metadata() {
-        let report = Report::from_run_files_without_config_issues([file("error")]);
-        let cwd = Path::new("/work");
-        let terminal = Terminal::default();
-        let via_report = report.render(
-            oxstyle::Formatter::Compact,
-            cwd,
-            terminal,
-            ColorChoice::Never,
-        );
-        let via_function = render_with_metadata(
-            oxstyle::Formatter::Compact,
-            &report.results,
-            &report.rule_metadata,
-            cwd,
-            terminal,
-            ColorChoice::Never,
-        );
-        assert_eq!(via_report, via_function);
     }
 }

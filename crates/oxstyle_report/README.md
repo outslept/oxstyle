@@ -9,7 +9,7 @@ the six built-in Stylelint formatters: `compact`, `json`, `string`, `tap`, `unix
 wrapping and path handling.
 
 The CLI and Node-API formatter API build a `Report` from engine results and call
-`Report::render` or `render` to produce the final output.
+`Report::render` to produce the final output.
 
 ## Tests
 
