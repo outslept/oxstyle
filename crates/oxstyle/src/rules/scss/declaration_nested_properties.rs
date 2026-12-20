@@ -1,5 +1,7 @@
 //! Controls nested properties (`scss/declaration-nested-properties`).
 
+use std::sync::LazyLock;
+
 use regex::Regex;
 use serde_json::Value;
 
@@ -91,7 +93,8 @@ impl CssRule for ScssDeclarationNestedProperties {
             }
             return;
         }
-        let namespace_re = Regex::new(r"(?i)^([a-z\d]+)-").expect("valid regex");
+        static NAMESPACE_RE: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r"(?i)^([a-z\d]+)-").expect("valid regex"));
         for container in 1..tree.nodes.len() {
             if !tree.nodes[container].is_rule() && !tree.nodes[container].is_at_rule() {
                 continue;
@@ -103,7 +106,7 @@ impl CssRule for ScssDeclarationNestedProperties {
                         if tree.nodes[child_id].open_brace.is_some() {
                             push_candidate(&mut candidates, prop.to_string(), child_id, true);
                         } else if super::common::is_standard_syntax_property_scss(prop)
-                            && let Some(caps) = namespace_re.captures(prop)
+                            && let Some(caps) = NAMESPACE_RE.captures(prop)
                             && let Some(namespace) = caps.get(1)
                         {
                             push_candidate(

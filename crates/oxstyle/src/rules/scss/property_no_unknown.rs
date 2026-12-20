@@ -2,6 +2,8 @@
 
 use cow_utils::CowUtils;
 
+use std::sync::LazyLock;
+
 use regex::Regex;
 use serde_json::Value;
 
@@ -70,8 +72,9 @@ impl CssRule for ScssPropertyNoUnknown {
     }
 
     fn run_once<'a>(&self, ctx: &mut LintContext<'a>) {
+        static VENDOR_RE: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r"^(-\w+-)").expect("valid regex"));
         let tree = tree(ctx);
-        let vendor_re = Regex::new(r"^(-\w+-)").expect("valid regex");
         for (id, _) in tree.nodes.iter().enumerate().skip(1) {
             let Some(decl) = tree.nodes[id].decl() else {
                 continue;
@@ -85,7 +88,7 @@ impl CssRule for ScssPropertyNoUnknown {
                 .to_string();
             if !is_standard_syntax_property_scss(&prop)
                 || prop.starts_with("--")
-                || (!self.check_prefixed && vendor_re.is_match(&prop))
+                || (!self.check_prefixed && VENDOR_RE.is_match(&prop))
                 || options_matches(&self.ignore_properties, &prop)
             {
                 continue;

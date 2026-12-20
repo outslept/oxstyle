@@ -1,5 +1,7 @@
 //! Controls `$variables` as media feature values (`scss/media-feature-value-dollar-variable`).
 
+use std::sync::LazyLock;
+
 use regex::Regex;
 use serde_json::Value;
 
@@ -58,11 +60,15 @@ impl CssRule for ScssMediaFeatureValueDollarVariable {
     }
 
     fn run_once<'a>(&self, ctx: &mut LintContext<'a>) {
+        static VALUE_RE: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r":([^)]+)\)").expect("valid regex"));
+        static VARIABLE_RE: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r"^(?:\w+\.)?\$[\w-]+$").expect("valid regex"));
+        static INTERPOLATION_RE: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r"^#\{\s*(?:\w+\.)?\$\w+\s*\}$").expect("valid regex"));
+        static KEYWORD_RE: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r"^[a-z][a-z\d-]*$").expect("valid regex"));
         let tree = tree(ctx);
-        let value_re = Regex::new(r":([^)]+)\)").expect("valid regex");
-        let variable_re = Regex::new(r"^(?:\w+\.)?\$[\w-]+$").expect("valid regex");
-        let interpolation_re = Regex::new(r"^#\{\s*(?:\w+\.)?\$\w+\s*\}$").expect("valid regex");
-        let keyword_re = Regex::new(r"^[a-z][a-z\d-]*$").expect("valid regex");
         for (id, _) in tree.nodes.iter().enumerate().skip(1) {
             let Some(rule) = tree.nodes[id].at_rule() else {
                 continue;
@@ -70,14 +76,14 @@ impl CssRule for ScssMediaFeatureValueDollarVariable {
             if rule.name != "media" {
                 continue;
             }
-            for caps in value_re.captures_iter(rule.params) {
+            for caps in VALUE_RE.captures_iter(rule.params) {
                 let Some(value) = caps.get(1).map(|m| m.as_str().trim()) else {
                     continue;
                 };
-                if self.ignore_keywords && keyword_re.is_match(value) {
+                if self.ignore_keywords && KEYWORD_RE.is_match(value) {
                     continue;
                 }
-                if self.always && !(variable_re.is_match(value) || interpolation_re.is_match(value))
+                if self.always && !(VARIABLE_RE.is_match(value) || INTERPOLATION_RE.is_match(value))
                 {
                     ctx.report(
                         Self::NAME,

@@ -1,6 +1,8 @@
 //! Disallows `@each $key in map-keys($map)` when a key/value loop is possible
 //! (`scss/at-each-key-value-single-line`).
 
+use std::sync::LazyLock;
+
 use regex::Regex;
 use serde_json::Value;
 
@@ -109,8 +111,9 @@ fn walk_descendants(tree: &Tree<'_>, id: usize, f: &mut impl FnMut(usize)) {
 }
 
 fn map_namespace(tree: &Tree<'_>) -> Option<String> {
+    static MAP_AS_RE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r#"["']sass:map["'][ \n]*as"#).expect("valid regex"));
     let mut namespace = Some("map".to_string());
-    let re = Regex::new(r#"["']sass:map["'][ \n]*as"#).expect("valid regex");
     for (id, _) in tree.nodes.iter().enumerate().skip(1) {
         let Some(rule) = tree.nodes[id].at_rule() else {
             continue;
@@ -118,7 +121,7 @@ fn map_namespace(tree: &Tree<'_>) -> Option<String> {
         if rule.name != "use" {
             continue;
         }
-        let parts = re.split(rule.params).collect::<Vec<_>>();
+        let parts = MAP_AS_RE.split(rule.params).collect::<Vec<_>>();
         if parts.len() < 2 {
             continue;
         }

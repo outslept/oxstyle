@@ -2,6 +2,8 @@
 
 use cow_utils::CowUtils;
 
+use std::sync::LazyLock;
+
 use regex::Regex;
 use serde_json::Value;
 
@@ -62,9 +64,10 @@ impl CssRule for ScssFunctionNoUnknown {
     fn run_once<'a>(&self, ctx: &mut LintContext<'a>) {
         let tree = tree(ctx);
         let source = tree.source;
+        static NAMESPACE_RE: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r"^(\w+)\.\w+$").expect("valid regex"));
         let local = local_functions(&tree);
         let namespaces = at_use_namespaces(&tree);
-        let namespace_re = Regex::new(r"^(\w+)\.\w+$").expect("valid regex");
         for (id, _) in tree.nodes.iter().enumerate().skip(1) {
             let Some(decl) = tree.nodes[id].decl() else {
                 continue;
@@ -85,7 +88,7 @@ impl CssRule for ScssFunctionNoUnknown {
                 {
                     continue;
                 }
-                if let Some(caps) = namespace_re.captures(stripped) {
+                if let Some(caps) = NAMESPACE_RE.captures(stripped) {
                     let namespace = caps.get(1).map_or("", |m| m.as_str());
                     if namespaces.iter().any(|ns| ns == namespace) {
                         continue;
@@ -145,8 +148,9 @@ fn local_functions(tree: &super::common::Tree<'_>) -> Vec<Regex> {
 }
 
 fn at_use_namespaces(tree: &super::common::Tree<'_>) -> Vec<String> {
+    static AS_RE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\bas\s+([^\s]+)\s*$").expect("valid regex"));
     let mut out = Vec::new();
-    let as_re = Regex::new(r"\bas\s+([^\s]+)\s*$").expect("valid regex");
     for (id, _) in tree.nodes.iter().enumerate().skip(1) {
         let Some(rule) = tree.nodes[id].at_rule() else {
             continue;
@@ -154,7 +158,7 @@ fn at_use_namespaces(tree: &super::common::Tree<'_>) -> Vec<String> {
         if !rule.name.eq_ignore_ascii_case("use") {
             continue;
         }
-        if let Some(caps) = as_re.captures(rule.params)
+        if let Some(caps) = AS_RE.captures(rule.params)
             && let Some(ns) = caps.get(1)
         {
             out.push(ns.as_str().trim_matches(['"', '\'']).to_string());

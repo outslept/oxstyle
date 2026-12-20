@@ -2,6 +2,8 @@
 
 use cow_utils::CowUtils;
 
+use std::sync::LazyLock;
+
 use regex::Regex;
 use serde_json::Value;
 
@@ -78,7 +80,8 @@ impl CssRule for ScssNoUnusedPrivateMembers {
         }) {
             return;
         }
-        let member_re = Regex::new(r"[$%]*[-_][\w-]+").expect("valid regex");
+        static MEMBER_RE: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r"[$%]*[-_][\w-]+").expect("valid regex"));
         let mut selectors: Vec<(String, usize)> = Vec::new();
         let mut variables: Vec<(String, usize)> = Vec::new();
         let mut functions: Vec<(String, usize)> = Vec::new();
@@ -87,7 +90,7 @@ impl CssRule for ScssNoUnusedPrivateMembers {
         for (id, _) in tree.nodes.iter().enumerate().skip(1) {
             match tree.nodes[id].kind {
                 NodeKind::Rule { selector, .. } => {
-                    for mat in member_re.find_iter(selector) {
+                    for mat in MEMBER_RE.find_iter(selector) {
                         let value = normalize(mat.as_str());
                         if (value.starts_with("%-") || value.starts_with("%_"))
                             && !selectors.iter().any(|(key, _)| key == &value)
@@ -126,7 +129,7 @@ impl CssRule for ScssNoUnusedPrivateMembers {
                 tree.nodes[id].at_rule().map(|rule| rule.params)
             };
             if let Some(value) = value {
-                for mat in member_re.find_iter(value) {
+                for mat in MEMBER_RE.find_iter(value) {
                     let member = normalize(mat.as_str());
                     mixins.retain(|(key, node)| key != &member || *node == id);
                     if tree.nodes[id].is_at_rule() {
@@ -141,7 +144,7 @@ impl CssRule for ScssNoUnusedPrivateMembers {
             let Some(decl) = tree.nodes[id].decl() else {
                 continue;
             };
-            for mat in member_re.find_iter(decl.value) {
+            for mat in MEMBER_RE.find_iter(decl.value) {
                 let member = normalize(mat.as_str());
                 variables.retain(|(key, node)| key != &member || *node == id);
                 functions.retain(|(key, node)| key != &member || *node == id);

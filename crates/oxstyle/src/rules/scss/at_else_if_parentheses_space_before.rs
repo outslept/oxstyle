@@ -1,5 +1,7 @@
 //! Controls whitespace before `(` in `@else if` (`scss/at-else-if-parentheses-space-before`).
 
+use std::sync::LazyLock;
+
 use regex::Regex;
 use serde_json::Value;
 
@@ -48,13 +50,14 @@ impl CssRule for ScssAtElseIfParenthesesSpaceBefore {
     }
 
     fn run_once<'a>(&self, ctx: &mut LintContext<'a>) {
+        static ELSE_IF_RE: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r"^if\s*\(").expect("valid regex"));
         let tree = tree(ctx);
-        let re = Regex::new(r"^if\s*\(").expect("valid regex");
         for (id, _) in tree.nodes.iter().enumerate().skip(1) {
             let Some(rule) = tree.nodes[id].at_rule() else {
                 continue;
             };
-            if rule.name != "else" || !re.is_match(rule.params) {
+            if rule.name != "else" || !ELSE_IF_RE.is_match(rule.params) {
                 continue;
             }
             let Some(index) = rule.params.find('(') else {

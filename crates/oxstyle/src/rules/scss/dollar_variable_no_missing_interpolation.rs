@@ -1,6 +1,8 @@
 //! Requires interpolation of variables in certain SCSS contexts
 //! (`scss/dollar-variable-no-missing-interpolation`).
 
+use std::sync::LazyLock;
+
 use regex::Regex;
 use rustc_hash::FxHashSet;
 use serde_json::Value;
@@ -63,8 +65,9 @@ impl CssRule for ScssDollarVariableNoMissingInterpolation {
     }
 
     fn run_once<'a>(&self, ctx: &mut LintContext<'a>) {
+        static VAR_REF: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r"^(?:[\w-]+\.)?\$[\w-]+$").expect("valid regex"));
         let tree = tree(ctx);
-        let var_ref = Regex::new(r"^(?:[\w-]+\.)?\$[\w-]+$").expect("valid regex");
         let mut string_valued = Vec::new();
         let mut all_vars = Vec::new();
         for (id, _) in tree.nodes.iter().enumerate().skip(1) {
@@ -113,7 +116,7 @@ impl CssRule for ScssDollarVariableNoMissingInterpolation {
                         &mut reported,
                         &string_valued,
                         &all_vars,
-                        &var_ref,
+                        &VAR_REF,
                         custom,
                         |name| {
                             if custom {
@@ -146,7 +149,7 @@ impl CssRule for ScssDollarVariableNoMissingInterpolation {
                         &mut reported,
                         &string_valued,
                         &all_vars,
-                        &var_ref,
+                        &VAR_REF,
                         false,
                         |variable| {
                             if string_only {

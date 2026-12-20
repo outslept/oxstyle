@@ -1,5 +1,7 @@
 //! Controls parentheses in argumentless mixin calls (`scss/at-mixin-argumentless-call-parentheses`).
 
+use std::sync::LazyLock;
+
 use regex::Regex;
 use serde_json::Value;
 
@@ -48,10 +50,13 @@ impl CssRule for ScssAtMixinArgumentlessCallParentheses {
     }
 
     fn run_once<'a>(&self, ctx: &mut LintContext<'a>) {
+        static USING_RE: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r"([) ]+)(using\s*\([^)]+\)+\s*)$").expect("valid regex"));
+        static EMPTY_PARENS: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r"\(\s*\)\s*$").expect("valid regex"));
+        static STRIP_PARENS: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r"\s*\([\s\S]*?\)\s*$").expect("valid regex"));
         let tree = tree(ctx);
-        let using_re = Regex::new(r"([) ]+)(using\s*\([^)]+\)+\s*)$").expect("valid regex");
-        let empty_parens = Regex::new(r"\(\s*\)\s*$").expect("valid regex");
-        let strip_parens = Regex::new(r"\s*\([\s\S]*?\)\s*$").expect("valid regex");
         for (id, _) in tree.nodes.iter().enumerate().skip(1) {
             let Some(rule) = tree.nodes[id].at_rule() else {
                 continue;
@@ -59,12 +64,12 @@ impl CssRule for ScssAtMixinArgumentlessCallParentheses {
             if rule.name != "include" {
                 continue;
             }
-            let using_clause = using_re
+            let using_clause = USING_RE
                 .captures(rule.params)
                 .and_then(|caps| caps.get(2))
                 .map_or(String::new(), |m| m.as_str().to_string());
-            let call_params = using_re.replace(rule.params, "$1").trim().to_string();
-            if !self.always && !empty_parens.is_match(&call_params) {
+            let call_params = USING_RE.replace(rule.params, "$1").trim().to_string();
+            if !self.always && !EMPTY_PARENS.is_match(&call_params) {
                 continue;
             }
             if self.always && call_params.contains('(') {
@@ -79,7 +84,7 @@ impl CssRule for ScssAtMixinArgumentlessCallParentheses {
             let mut new_params = if self.always {
                 format!("{call_params}()")
             } else {
-                strip_parens.replace(&call_params, "").into_owned()
+                STRIP_PARENS.replace(&call_params, "").into_owned()
             };
             if !using_clause.is_empty() {
                 new_params.push(' ');

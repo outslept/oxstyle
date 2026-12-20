@@ -1,5 +1,7 @@
 //! Disallows `@use ... as *` (`scss/at-use-no-unnamespaced`).
 
+use std::sync::LazyLock;
+
 use regex::Regex;
 use serde_json::Value;
 
@@ -42,8 +44,9 @@ impl CssRule for ScssAtUseNoUnnamespaced {
     }
 
     fn run_once<'a>(&self, ctx: &mut LintContext<'a>) {
+        static AS_STAR_RE: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r"(as\s*\*)\s*(?:$|with\s*\()").expect("valid regex"));
         let tree = tree(ctx);
-        let pattern = Regex::new(r"(as\s*\*)\s*(?:$|with\s*\()").expect("valid regex");
         for (id, _) in tree.nodes.iter().enumerate().skip(1) {
             let Some(rule) = tree.nodes[id].at_rule() else {
                 continue;
@@ -51,7 +54,7 @@ impl CssRule for ScssAtUseNoUnnamespaced {
             if rule.name != "use" {
                 continue;
             }
-            let Some(caps) = pattern.captures(rule.params) else {
+            let Some(caps) = AS_STAR_RE.captures(rule.params) else {
                 continue;
             };
             let word = caps.get(1).map_or("", |m| m.as_str());

@@ -1,5 +1,7 @@
 //! Disallows redundant namespace aliases in `@use` (`scss/at-use-no-redundant-alias`).
 
+use std::sync::LazyLock;
+
 use regex::Regex;
 use serde_json::Value;
 
@@ -44,9 +46,11 @@ impl CssRule for ScssAtUseNoRedundantAlias {
     }
 
     fn run_once<'a>(&self, ctx: &mut LintContext<'a>) {
+        static SPLIT_RE: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r"\s+as\s+|\s+with\s+").expect("valid regex"));
+        static ALIAS_RE: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r"as\s+\S+").expect("valid regex"));
         let tree = tree(ctx);
-        let split_re = Regex::new(r"\s+as\s+|\s+with\s+").expect("valid regex");
-        let alias_re = Regex::new(r"as\s+\S+").expect("valid regex");
         for (id, _) in tree.nodes.iter().enumerate().skip(1) {
             let Some(rule) = tree.nodes[id].at_rule() else {
                 continue;
@@ -59,11 +63,11 @@ impl CssRule for ScssAtUseNoRedundantAlias {
                 .chars()
                 .filter(|&c| c != '"' && c != '\'')
                 .collect();
-            let parts: Vec<&str> = split_re.split(&no_quotes).collect();
+            let parts: Vec<&str> = SPLIT_RE.split(&no_quotes).collect();
             if parts.len() < 2 || default_namespace(parts[0]) != parts[1] {
                 continue;
             }
-            let Some(alias) = alias_re.find(rule.params) else {
+            let Some(alias) = ALIAS_RE.find(rule.params) else {
                 continue;
             };
             let start = rule.params_span.start + alias.start() as u32;
@@ -96,8 +100,9 @@ fn default_namespace(module: &str) -> String {
 }
 
 fn regex_remove_alias(params: &str) -> String {
-    let re = Regex::new(r"\s*as\s* [^\s*]+\s*").expect("valid regex");
-    re.replace(params, " ").trim_end().to_string()
+    static REMOVE_ALIAS_RE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\s*as\s* [^\s*]+\s*").expect("valid regex"));
+    REMOVE_ALIAS_RE.replace(params, " ").trim_end().to_string()
 }
 
 crate::impl_rule_runner!(ScssAtUseNoRedundantAlias, run_once);

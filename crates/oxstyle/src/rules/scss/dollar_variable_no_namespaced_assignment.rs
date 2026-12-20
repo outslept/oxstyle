@@ -1,5 +1,7 @@
 //! Disallows assignments to namespaced variables (`scss/dollar-variable-no-namespaced-assignment`).
 
+use std::sync::LazyLock;
+
 use regex::Regex;
 use serde_json::Value;
 
@@ -43,13 +45,14 @@ impl CssRule for ScssDollarVariableNoNamespacedAssignment {
     }
 
     fn run_once<'a>(&self, ctx: &mut LintContext<'a>) {
+        static NAMESPACED_ASSIGNMENT_RE: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r"^[^$.]+\.\$.").expect("valid regex"));
         let tree = tree(ctx);
-        let pattern = Regex::new(r"^[^$.]+\.\$.").expect("valid regex");
         for (id, _) in tree.nodes.iter().enumerate().skip(1) {
             let Some(prop) = tree.nodes[id].decl().map(|decl| decl.prop) else {
                 continue;
             };
-            if !pattern.is_match(prop) {
+            if !NAMESPACED_ASSIGNMENT_RE.is_match(prop) {
                 continue;
             }
             ctx.report(

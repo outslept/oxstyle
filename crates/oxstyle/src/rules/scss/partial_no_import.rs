@@ -1,5 +1,7 @@
 //! Disallows `@import` in partials (`scss/partial-no-import`).
 
+use std::sync::LazyLock;
+
 use regex::Regex;
 use serde_json::Value;
 
@@ -63,8 +65,9 @@ impl CssRule for ScssPartialNoImport {
         if extension.eq_ignore_ascii_case("css") || !file_name.starts_with('_') {
             return;
         }
+        static MEDIA_RE: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r#"[\s,)"']\w+$"#).expect("valid regex"));
         let tree = tree(ctx);
-        let media_re = Regex::new(r#"[\s,)"']\w+$"#).expect("valid regex");
         for (id, _) in tree.nodes.iter().enumerate().skip(1) {
             let Some(rule) = tree.nodes[id].at_rule() else {
                 continue;
@@ -90,7 +93,7 @@ impl CssRule for ScssPartialNoImport {
                     || stripped.starts_with("url(")
                     || stripped.ends_with(".css")
                     || stripped.contains("//")
-                    || media_re.is_match(stripped)
+                    || MEDIA_RE.is_match(stripped)
                 {
                     continue;
                 }
