@@ -121,15 +121,20 @@ fn run_bucketed<'a, R: ExecutableRule>(
             }
         }
 
+        let any_type = &buckets.any_type;
         for node in semantic.nodes() {
+            let by_type = &buckets.by_type[node.kind().ty() as usize];
+            if by_type.is_empty() && any_type.is_empty() {
+                continue;
+            }
             if hidden_from_rules(node) {
                 continue;
             }
             ctx.set_node_flags(node.flags());
-            for &rule_index in &buckets.by_type[node.kind().ty() as usize] {
+            for &rule_index in by_type {
                 rules[rule_index].run(node, ctx);
             }
-            for &rule_index in &buckets.any_type {
+            for &rule_index in any_type {
                 rules[rule_index].run(node, ctx);
             }
         }

@@ -260,7 +260,7 @@ impl ValueKeywordCase {
 
 impl ValueKeywordCase {
     fn check_value(&self, prop: &str, value_span: Span, ctx: &mut LintContext<'_>) {
-        if options_matches(&self.ignore_properties, prop) {
+        if !self.ignore_properties.is_empty() && options_matches(&self.ignore_properties, prop) {
             return;
         }
         let value = ctx.slice(value_span);
@@ -279,7 +279,8 @@ impl ValueKeywordCase {
                     let name = token.raw.trim_end_matches('(');
                     if skipped_at.is_none()
                         && (in_set_ignore_case(IGNORED_FUNCTIONS, name)
-                            || options_matches(&self.ignore_functions, name))
+                            || (!self.ignore_functions.is_empty()
+                                && options_matches(&self.ignore_functions, name)))
                     {
                         skipped_at = Some(depth);
                     }

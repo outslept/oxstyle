@@ -183,6 +183,9 @@ pub fn parse_primary_option_matchers(val: &Value) -> Vec<OptionMatcher> {
 #[inline]
 #[must_use]
 pub fn options_matches(matchers: &[OptionMatcher], input: &str) -> bool {
+    if matchers.is_empty() {
+        return false;
+    }
     matchers.iter().any(|m| m.is_match(input))
 }
 
