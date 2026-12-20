@@ -2,6 +2,8 @@
 "oxstyle": minor
 ---
 
+Add all 86 rules from `@stylistic/stylelint-plugin` (including their SCSS and Less aliases), bringing the built-in rule set to 320 rules with configuration schema, public types, documentation and conformance coverage.
+
 Add oxstyle-branded configuration discovery (`.oxstylerc*`, `.config/oxstylerc*`, `oxstyle.config.*` and `"oxstyle"` in `package.json`), `.oxstyleignore`, `oxstyle-disable*` directives and the `oxstyle.*` language-server namespace while keeping Stylelint-compatible fallbacks.
 
 Add native editor integrations for VS Code, Zed and Neovim, automated extension changelogs, VS Code Marketplace/Open VSX publishing and Neovim plugin release archives.
