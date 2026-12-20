@@ -578,7 +578,13 @@ pub fn build_tree<'a>(ctx: &mut LintContext<'a>) -> Tree<'a> {
 /// Builds the node tree for the current stylesheet.
 pub(super) fn build_tree_inner<'a>(ctx: &LintContext<'a>) -> Tree<'a> {
     let source = ctx.source;
-    let mut nodes = Vec::new();
+    let mut nodes = Vec::with_capacity(
+        ctx.stylesheet
+            .statements
+            .len()
+            .saturating_mul(4)
+            .saturating_add(8),
+    );
     nodes.push(Node {
         kind: NodeKind::Root,
         text: source,
@@ -628,7 +634,7 @@ fn build_container<'a>(
     inner_end: u32,
 ) {
     let mut cursor = inner_start;
-    let mut child_ids = Vec::new();
+    let mut child_ids = Vec::with_capacity(statements.len());
 
     for (index, statement) in statements.iter().enumerate() {
         let raw_start = statement.span().start;

@@ -168,7 +168,7 @@ struct ChildItem {
 struct BlockState {
     stmt_start: usize,
     open_brace_pos: usize,
-    close_brace_pos: usize,
+    is_single_line: bool,
     last_token_end: usize,
     items: Vec<ChildItem>,
 }
@@ -263,6 +263,62 @@ fn get_previous_non_shared_line_comment_node(
     None
 }
 
+/// Whether the matching block for `{` at `open_brace_pos` contains no newline
+/// before its closing brace. Stops as soon as a newline is seen.
+#[must_use]
+fn block_is_single_line(source: &str, open_brace_pos: usize) -> bool {
+    let bytes = source.as_bytes();
+    let len = bytes.len();
+    let mut i = open_brace_pos + 1;
+    let mut depth = 1usize;
+    while i < len {
+        match bytes[i] {
+            b'\n' => return false,
+            b'\\' => {
+                let next = skip_escape(source, i);
+                if bytes.get(i..next).is_some_and(|span| span.contains(&b'\n')) {
+                    return false;
+                }
+                i = next;
+            }
+            b'"' | b'\'' => {
+                let next = skip_quoted(bytes, i);
+                if bytes.get(i..next).is_some_and(|span| span.contains(&b'\n')) {
+                    return false;
+                }
+                i = next;
+            }
+            b'/' if i + 1 < len && bytes[i + 1] == b'*' => {
+                let next = skip_comment(bytes, i);
+                if bytes.get(i..next).is_some_and(|span| span.contains(&b'\n')) {
+                    return false;
+                }
+                i = next;
+            }
+            b'/' if i + 1 < len && bytes[i + 1] == b'/' => {
+                let mut j = i + 2;
+                while j < len && bytes[j] != b'\n' {
+                    j += 1;
+                }
+                return j >= len;
+            }
+            b'{' => {
+                depth += 1;
+                i += 1;
+            }
+            b'}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return true;
+                }
+                i += 1;
+            }
+            _ => i += 1,
+        }
+    }
+    true
+}
+
 /// Finds the matching `}` for the `{` at `open_brace_pos`.
 #[must_use]
 fn find_matching_close_brace(source: &str, open_brace_pos: usize) -> usize {
@@ -337,9 +393,7 @@ impl CustomPropertyEmptyLineBefore {
         newline: &str,
     ) {
         let source = ctx.source;
-        if self.options.ignore_inside_single_line_block
-            && !has_newline_between(source, block.open_brace_pos, block.close_brace_pos)
-        {
+        if self.options.ignore_inside_single_line_block && block.is_single_line {
             return;
         }
         let first_nested = is_first_nested(source, block, decl_start);
@@ -435,6 +489,9 @@ impl CssRule for CustomPropertyEmptyLineBefore {
         let source = ctx.source;
         let bytes = source.as_bytes();
         let len = bytes.len();
+        if memchr::memmem::find(bytes, b"--").is_none() {
+            return;
+        }
         let newline = detect_newline(source);
         let mut stack: Vec<BlockState> = Vec::new();
         let mut i = 0;
@@ -541,11 +598,12 @@ impl CssRule for CustomPropertyEmptyLineBefore {
 
             if i < len && bytes[i] == b'{' {
                 let open_brace_pos = i;
-                let close_brace_pos = find_matching_close_brace(source, open_brace_pos);
+                let is_single_line = self.options.ignore_inside_single_line_block
+                    && block_is_single_line(source, open_brace_pos);
                 stack.push(BlockState {
                     stmt_start,
                     open_brace_pos,
-                    close_brace_pos,
+                    is_single_line,
                     last_token_end: open_brace_pos + 1,
                     items: Vec::new(),
                 });

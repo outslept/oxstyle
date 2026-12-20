@@ -20,6 +20,7 @@ use super::{
 };
 pub use crate::diagnostic::Fix;
 use crate::diagnostic::{Diagnostic, Severity, StylelintWarning};
+use crate::utils::scan::{CustomPropertyStmt, for_each_declaration_and_at_property};
 
 /// One active rule's configured primary option, in effective run order.
 #[derive(Debug, Clone)]
@@ -52,6 +53,7 @@ pub struct LintContext<'a> {
     configured_rules: Option<Arc<[ConfiguredRuleOption]>>,
     scss_tree: Option<Tree<'a>>,
     scss_operator_sites: Option<Arc<[OperatorSite]>>,
+    custom_property_stmts: Option<Arc<[CustomPropertyStmt<'a>]>>,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -86,6 +88,7 @@ impl<'a> LintContext<'a> {
             configured_rules: None,
             scss_tree: None,
             scss_operator_sites: None,
+            custom_property_stmts: None,
             diagnostics: Vec::new(),
         }
     }
@@ -113,6 +116,21 @@ impl<'a> LintContext<'a> {
         let sites = build();
         self.scss_operator_sites = Some(Arc::clone(&sites));
         sites
+    }
+
+    /// The source-scanned custom-property statements, cached once per pass.
+    #[inline]
+    pub(crate) fn custom_property_statements(&mut self) -> Arc<[CustomPropertyStmt<'a>]> {
+        if let Some(statements) = &self.custom_property_stmts {
+            return Arc::clone(statements);
+        }
+        let mut statements = Vec::new();
+        for_each_declaration_and_at_property(self.source, |statement| {
+            statements.push(statement);
+        });
+        let statements = Arc::from(statements);
+        self.custom_property_stmts = Some(Arc::clone(&statements));
+        statements
     }
 
     /// Records the flags of the node currently dispatched to rules.
@@ -446,6 +464,7 @@ impl<'a> LintContext<'a> {
             configured_rules: self.configured_rules.clone(),
             scss_tree: None,
             scss_operator_sites: None,
+            custom_property_stmts: None,
             diagnostics: Vec::new(),
         }
     }

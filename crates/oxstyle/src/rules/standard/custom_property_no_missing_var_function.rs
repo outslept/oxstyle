@@ -30,9 +30,7 @@ use oxc_css_parser::Span;
 
 use crate::context::LintContext;
 use crate::rules::CssRule;
-use crate::utils::scan::{
-    CustomPropertyStmt, ValNode, for_each_declaration_and_at_property, parse_value_nodes,
-};
+use crate::utils::scan::{CustomPropertyStmt, ValNode, parse_value_nodes};
 use crate::utils::text::strip_important;
 
 crate::define_oxstyle_rule! {
@@ -256,33 +254,35 @@ impl CssRule for CustomPropertyNoMissingVarFunction {
     fn run_once<'a>(&self, ctx: &mut LintContext<'a>) {
         let mut known_custom_properties: FxHashSet<&'a str> = FxHashSet::default();
         let mut decls: Vec<DeclRecord<'a>> = Vec::new();
-
-        for_each_declaration_and_at_property(ctx.source, |stmt| match stmt {
-            CustomPropertyStmt::AtProperty { params, .. } => {
-                for node in parse_value_nodes(params, 0) {
-                    if let ValNode::Word { value, .. } = node
-                        && value.starts_with("--")
-                    {
-                        known_custom_properties.insert(value);
+        let statements = ctx.custom_property_statements();
+        for stmt in statements.iter().copied() {
+            match stmt {
+                CustomPropertyStmt::AtProperty { params, .. } => {
+                    for node in parse_value_nodes(params, 0) {
+                        if let ValNode::Word { value, .. } = node
+                            && value.starts_with("--")
+                        {
+                            known_custom_properties.insert(value);
+                        }
                     }
                 }
-            }
-            CustomPropertyStmt::Declaration {
-                prop,
-                value,
-                value_start,
-                ..
-            } => {
-                if prop.starts_with("--") {
-                    known_custom_properties.insert(prop);
-                }
-                decls.push(DeclRecord {
+                CustomPropertyStmt::Declaration {
                     prop,
-                    value: strip_important(value),
+                    value,
                     value_start,
-                });
+                    ..
+                } => {
+                    if prop.starts_with("--") {
+                        known_custom_properties.insert(prop);
+                    }
+                    decls.push(DeclRecord {
+                        prop,
+                        value: strip_important(value),
+                        value_start,
+                    });
+                }
             }
-        });
+        }
 
         if known_custom_properties.is_empty() {
             return;

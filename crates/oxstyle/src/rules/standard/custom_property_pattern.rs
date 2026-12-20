@@ -20,9 +20,7 @@ use serde_json::{Map, Value};
 
 use crate::context::LintContext;
 use crate::rules::CssRule;
-use crate::utils::scan::{
-    CustomPropertyStmt, ValNode, for_each_declaration_and_at_property, parse_value_nodes,
-};
+use crate::utils::scan::{CustomPropertyStmt, ValNode, parse_value_nodes};
 use crate::utils::syntax::is_standard_syntax_property;
 use crate::utils::text::compile_pattern;
 
@@ -142,36 +140,38 @@ impl CssRule for CustomPropertyPattern {
 
     fn run_once<'a>(&self, ctx: &mut LintContext<'a>) {
         let mut at_properties: Vec<(&'a str, usize)> = Vec::new();
-
-        for_each_declaration_and_at_property(ctx.source, |stmt| match stmt {
-            CustomPropertyStmt::AtProperty {
-                params,
-                params_start,
-            } => {
-                at_properties.push((params, params_start));
-            }
-            CustomPropertyStmt::Declaration {
-                prop,
-                prop_start,
-                value,
-                value_start,
-            } => {
-                if contains_var_function(value) {
-                    for node in &parse_value_nodes(value, 0) {
-                        self.walk_value_node(node, value_start, ctx);
+        let statements = ctx.custom_property_statements();
+        for stmt in statements.iter().copied() {
+            match stmt {
+                CustomPropertyStmt::AtProperty {
+                    params,
+                    params_start,
+                } => {
+                    at_properties.push((params, params_start));
+                }
+                CustomPropertyStmt::Declaration {
+                    prop,
+                    prop_start,
+                    value,
+                    value_start,
+                } => {
+                    if contains_var_function(value) {
+                        for node in &parse_value_nodes(value, 0) {
+                            self.walk_value_node(node, value_start, ctx);
+                        }
+                    }
+                    if !self.check_prop(prop) {
+                        let start = prop_start as u32;
+                        let end = start + prop.len() as u32;
+                        ctx.report(
+                            Self::NAME,
+                            Span { start, end },
+                            expected_message(prop, &self.raw_pattern),
+                        );
                     }
                 }
-                if !self.check_prop(prop) {
-                    let start = prop_start as u32;
-                    let end = start + prop.len() as u32;
-                    ctx.report(
-                        Self::NAME,
-                        Span { start, end },
-                        expected_message(prop, &self.raw_pattern),
-                    );
-                }
             }
-        });
+        }
 
         // Stylelint runs `root.walkAtRules(atRuleRegexes.propertyName, ...)` after `root.walkDecls`.
         for (params, params_start) in at_properties {
