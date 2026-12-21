@@ -539,7 +539,7 @@ mod tests {
     fn run_files_uses_adjacent_config_and_marks_config_ignored_files() {
         let dir = TempDir::new("files");
         fs::write(
-            dir.path().join(".stylelintrc.json"),
+            dir.path().join(".oxstylerc.json"),
             r#"{"rules":{"color-no-hex":true},"ignoreFiles":["ignored.css"]}"#,
         )
         .unwrap();
@@ -623,7 +623,7 @@ mod tests {
     #[test]
     fn run_config_errors_abort_or_become_invalid_option_warnings() {
         let dir = TempDir::new("config-errors");
-        let config = dir.path().join(".stylelintrc.json");
+        let config = dir.path().join(".oxstylerc.json");
         fs::write(&config, r#"{"rules":{"not-a-rule":true}}"#).unwrap();
         let code = || RunInput::Code {
             text: "a {}".into(),

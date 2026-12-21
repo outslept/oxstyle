@@ -7,9 +7,8 @@ oxstyle provides CSS, SCSS, Sass and Less linting through the native `oxstyle
 --lsp` language server. It uses Neovim's built-in LSP client and requires
 Neovim 0.11 or newer.
 
-The plugin reads oxstyle configuration files (`.oxstylerc*` and
-`oxstyle.config.*`, with `.stylelintrc*` and `stylelint.config.*` fallback),
-`package.json` fields (`"oxstyle"` with `"stylelint"` fallback) and ignore
+The plugin reads oxstyle configuration files (`.oxstylerc.json`,
+`.oxstylerc.jsonc`, `oxstyle.config.ts` and `oxstyle.config.mts`) and ignore
 files (`.oxstyleignore` with `.stylelintignore` fallback). It also recognizes
 `oxstyle-disable*` and `stylelint-disable*` directive comments.
 
@@ -21,7 +20,7 @@ Options are merged into Neovim's `vim.lsp.config('oxstyle', ...)`:
 
   - `cmd`: command table, defaults to `{ 'oxstyle', '--lsp' }`
   - `filetypes`: defaults to `css`, `scss`, `less`, `sass`, `postcss`, `sugarss`
-  - `root_markers`: default search list for oxstyle/Stylelint config files,
+  - `root_markers`: default search list for oxstyle config files,
     `package.json` and `.git`
   - `settings`: oxstyle server settings; defaults to
     `{ validate = { 'css', 'postcss', 'scss', 'less', 'sass', 'sugarss' } }`

@@ -13,8 +13,8 @@ CSS, SCSS, Sass, Less and Stylelint-compatible linting for VS Code, powered by t
 - Completion snippets for `oxstyle-disable*` comments.
 - Commands for linting the workspace, linting all files matching a glob, clearing diagnostics,
   restarting the server, showing the output channel and applying autofixes.
-- Configuration discovery using `.oxstylerc*`, `oxstyle.config.*`, the `"oxstyle"` field in
-  `package.json` and `.oxstyleignore`, with Stylelint-compatible names as fallback.
+- Configuration discovery using `.oxstylerc.json`, `.oxstylerc.jsonc`, `oxstyle.config.ts`,
+  `oxstyle.config.mts` and `.oxstyleignore`.
 
 ## Requirements
 
@@ -60,11 +60,9 @@ The most commonly used settings are:
 | `oxstyle.rules.customizations` | `[]` | Override diagnostic severities by rule name or wildcard. |
 | `oxstyle.lintFiles.glob` | `"**/*.css"` | Glob used by **Lint All Files** and **Lint Workspace Folder**. |
 
-All extension settings use the `oxstyle.*` namespace. oxstyle reads `.oxstylerc*` or
-`oxstyle.config.*` and the `"oxstyle"` field in `package.json`, falling back to Stylelint's
-`.stylelintrc*`, `stylelint.config.*` and `"stylelint"` field so existing projects keep
-working. Directive comments use `oxstyle-disable*`; existing `stylelint-disable*` comments
-are recognized too.
+All extension settings use the `oxstyle.*` namespace. oxstyle reads `.oxstylerc.json`,
+`.oxstylerc.jsonc`, `oxstyle.config.ts` and `oxstyle.config.mts`. Directive comments use
+`oxstyle-disable*`; existing `stylelint-disable*` comments are recognized too.
 
 For example, to lint SCSS as well:
 

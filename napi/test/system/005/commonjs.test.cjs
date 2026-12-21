@@ -4,19 +4,16 @@ const path = require('node:path');
 
 const stylelint = require('../../../src-js/index.js');
 
-// D1: Stylelint loads CommonJS config files; oxstyle has no JavaScript runtime
-// and rejects them before linting.
+// CommonJS config modules are evaluated through Node, including RegExp rule options.
 test(
-	'commonjs_api_and_config_differs_from_stylelint_it_is_unsupported',
+	'commonjs_config_is_loaded_through_node',
 	async () => {
-		await assert.rejects(
-			() =>
-				stylelint.lint({
-					files: [caseFilePath('stylesheet.css')],
-					configFile: caseFilePath('config.cjs'),
-				}),
-			/Unsupported config format.*use JSON/,
-		);
+		const result = await stylelint.lint({
+			files: [caseFilePath('stylesheet.css')],
+			configFile: caseFilePath('config.cjs'),
+		});
+		assert.equal(result.results.length, 1);
+		assert.ok(result.results[0].warnings.length > 0);
 	},
 	{ timeout: 20000 },
 );

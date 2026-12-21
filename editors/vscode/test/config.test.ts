@@ -66,9 +66,9 @@ test('defines oxstyle command ids and watched files', () => {
   assert.ok(WATCH_PATTERNS.some((pattern) => pattern.includes('.oxstylerc')))
   assert.ok(WATCH_PATTERNS.some((pattern) => pattern.includes('oxstyle.config')))
   assert.ok(WATCH_PATTERNS.some((pattern) => pattern.includes('.oxstyleignore')))
-  assert.ok(WATCH_PATTERNS.some((pattern) => pattern.includes('.stylelintrc')))
   assert.ok(WATCH_PATTERNS.some((pattern) => pattern.includes('.stylelintignore')))
-  assert.ok(WATCH_PATTERNS.some((pattern) => pattern.includes('package.json')))
+  assert.ok(!WATCH_PATTERNS.some((pattern) => pattern.includes('.stylelintrc')))
+  assert.ok(!WATCH_PATTERNS.some((pattern) => pattern.includes('stylelint.config')))
 })
 
 test('builds document and language selectors', () => {

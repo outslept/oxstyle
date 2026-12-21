@@ -1,4 +1,4 @@
-import oxstyle, { formatters, lint, resolveConfig } from "../src-js/index.js";
+import oxstyle, { defineConfig, formatters, lint, resolveConfig } from "../src-js/index.js";
 import type {
   CacheStrategy,
   ConfigOverride,
@@ -126,6 +126,28 @@ const referenceFilesForms: ReferenceFiles[] = [
 void referenceFiles;
 void referenceFilesForms;
 
+const definedConfig = defineConfig({
+  defaultSeverity: "warning",
+  rules: {
+    "color-hex-length": "short",
+    "block-no-empty": [true, { severity: "warning", ignore: ["comments"] }],
+  },
+});
+const definedSeverity: "warning" = definedConfig.defaultSeverity;
+const definedRule: "short" = definedConfig.rules["color-hex-length"];
+const definedOptions = defineConfig({
+  extends: [defineConfig({ rules: { "block-no-empty": true } })],
+  overrides: [{ files: ["*.scss"], rules: { "color-hex-length": "long" } }],
+});
+const definedOverrideRule: "long" = definedOptions.overrides[0].rules?.["color-hex-length"];
+void definedSeverity;
+void definedRule;
+void definedOverrideRule;
+// @ts-expect-error defineConfig rejects invalid rule options
+void defineConfig({ rules: { "color-hex-length": "medium" } });
+// @ts-expect-error defineConfig rejects unknown configuration keys
+void defineConfig({ unknown: true });
+
 const fullConfig: StylelintConfig = {
   $schema: "https://example.com/schema.json",
   $import: ["./base.json"],
@@ -158,7 +180,7 @@ void fullConfig;
 const resolveOptions: ResolveConfigOptions = {
   cwd: ".",
   configBasedir: ".",
-  configFile: "stylelint.config.json",
+  configFile: "oxstyle.config.ts",
   config: { rules: {} },
 };
 void resolveOptions;
@@ -188,6 +210,7 @@ const api: PublicApi = {
   version: oxstyle.version,
   lint,
   resolveConfig,
+  defineConfig,
   formatters,
 };
 void api;
@@ -231,6 +254,8 @@ void lint({ cacheStrategy: "files" });
 void lint({ customSyntax: "postcss-html" });
 // @ts-expect-error unknown options are rejected by TypeScript
 void lint({ notAnOption: true });
+// @ts-expect-error defineConfig only accepts configuration objects
+void defineConfig([]);
 // @ts-expect-error resolveConfig requires a file path
 void resolveConfig();
 // @ts-expect-error resolveConfig only accepts its documented options

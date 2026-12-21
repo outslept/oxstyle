@@ -1,7 +1,7 @@
-import type { Config } from 'stylelint';
+import { defineConfig } from '../../../../src-js/index.js';
 
-export default {
+export default defineConfig({
 	rules: {
 		'color-named': 'never',
 	},
-} satisfies Config;
+});

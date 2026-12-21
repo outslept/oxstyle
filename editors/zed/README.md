@@ -11,8 +11,8 @@ CSS, SCSS, Sass and Less linting for [Zed](https://zed.dev), powered by the nati
 - Fix all problems on save with the `source.fixAll.oxstyle` code action.
 - Document formatting through the oxstyle formatter service.
 - Completion snippets for `oxstyle-disable*` comments.
-- Configuration discovery using `.oxstylerc*`, `oxstyle.config.*`, the `"oxstyle"` field in
-  `package.json` and `.oxstyleignore`, with Stylelint-compatible names as fallback.
+- Configuration discovery using `.oxstylerc.json`, `.oxstylerc.jsonc`, `oxstyle.config.ts`,
+  `oxstyle.config.mts` and `.oxstyleignore`.
 
 ## Installation
 
@@ -87,11 +87,9 @@ languages too:
 }
 ```
 
-Configuration files use oxstyle's `.oxstylerc*` / `oxstyle.config.*` names, the `"oxstyle"`
-field in `package.json`, and `.oxstyleignore`, falling back to `.stylelintrc*`,
-`stylelint.config.*`, the `"stylelint"` field and `.stylelintignore` for existing projects.
-Disable comments use `oxstyle-disable*`; existing `stylelint-disable*` comments are recognized
-too.
+Configuration files use `.oxstylerc.json`, `.oxstylerc.jsonc`, `oxstyle.config.ts` and
+`oxstyle.config.mts`, plus `.oxstyleignore`. Disable comments use `oxstyle-disable*`; existing
+`stylelint-disable*` comments are recognized too.
 
 ### Linting SCSS, Less and Sass
 

@@ -7,9 +7,9 @@ native VS Code, Zed and Neovim integrations.
 
 It implements diagnostics, quick fixes, disable-comment code actions and completions, document
 formatting, and workspace linting. Configuration and ignore discovery is handled by the
-`oxstyle` engine, including `.oxstylerc*`, `oxstyle.config.*`, the `"oxstyle"` field in
-`package.json` and `.oxstyleignore`, with Stylelint-compatible names as fallback. Disable
-comments accept both `oxstyle-disable*` and `stylelint-disable*` forms.
+`oxstyle` engine, including `.oxstylerc.json`, `.oxstylerc.jsonc`, `oxstyle.config.ts`,
+`oxstyle.config.mts` and `.oxstyleignore`. Disable comments accept both `oxstyle-disable*` and
+`stylelint-disable*` forms.
 
 ## Library entry points
 

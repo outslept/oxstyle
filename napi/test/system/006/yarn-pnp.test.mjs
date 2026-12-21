@@ -7,16 +7,11 @@ import { caseFilePath } from '../systemTestUtils.mjs';
 
 const CASE_NUMBER = '006';
 
-// D1: the Yarn PnP fixtures load config.mjs, which oxstyle cannot read without a
-// JavaScript runtime. The package-resolution scenarios cannot run against oxstyle,
-// so the test pins the config rejection instead.
-test('yarn_pnp_config_differs_from_stylelint_it_is_unsupported', async () => {
-	await assert.rejects(
-		() =>
-			stylelint.lint({
-				files: caseFilePath(CASE_NUMBER, 'templates/combined/stylesheet.css'),
-				configFile: caseFilePath(CASE_NUMBER, 'templates/combined/config.mjs'),
-			}),
-		/Unsupported config format.*use JSON/,
-	);
+// The combined fixture's config.mjs extends a preset; module configs load through Node.
+test('yarn_pnp_esm_config_is_loaded_through_node', async () => {
+	const result = await stylelint.lint({
+		files: caseFilePath(CASE_NUMBER, 'templates/combined/stylesheet.css'),
+		configFile: caseFilePath(CASE_NUMBER, 'templates/combined/config.mjs'),
+	});
+	assert.equal(result.results.length, 1);
 });

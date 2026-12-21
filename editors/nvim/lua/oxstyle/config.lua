@@ -16,19 +16,11 @@ M.default_filetypes = {
 
 M.root_markers = {
   {
-    '.oxstylerc',
     '.oxstylerc.json',
-    'oxstyle.config.js',
-    'oxstyle.config.cjs',
-    'oxstyle.config.mjs',
+    '.oxstylerc.jsonc',
     'oxstyle.config.ts',
+    'oxstyle.config.mts',
     '.oxstyleignore',
-    '.stylelintrc',
-    '.stylelintrc.json',
-    'stylelint.config.js',
-    'stylelint.config.cjs',
-    'stylelint.config.mjs',
-    'stylelint.config.ts',
     '.stylelintignore',
     'package.json',
     '.git',

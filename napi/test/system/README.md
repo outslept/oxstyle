@@ -28,9 +28,6 @@ node --test --test-update-snapshots napi/test/system/001/fs.test.mjs
 | 002 | invalid Bootstrap buttons SCSS | fs and no-fs snapshots; passes the built-in `postcss-scss` name because JavaScript syntax modules are D2 |
 | 003 | Zen Garden CSS with standard config and `fix: true` | fs and no-fs snapshots, including fixed `code` |
 | 004 | needless-disable reporting on and off | fs and no-fs snapshots |
-| 005 | CommonJS config | D1 deviation: the `.cjs` config is rejected before linting |
-| 006 | Yarn PnP templates | D1 deviation: the `.mjs` config is rejected; the package-resolution runner is not ported because oxstyle distributes native bindings as separate platform packages |
-| 007 | TypeScript config | D1 deviation: the `.ts` config is rejected before linting |
-
-Cases 005-007 keep their fixtures and pin the D1 behavior in tests whose names
-contain `differs_from_stylelint`.
+| 005 | CommonJS config | `.cjs` config is evaluated through Node, including RegExp rule options |
+| 006 | Yarn PnP templates | `.mjs` config is evaluated through Node; the Yarn PnP package-resolution runner itself is not ported |
+| 007 | TypeScript config | `.ts` config is evaluated through Node and uses `defineConfig` |

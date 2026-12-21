@@ -111,10 +111,13 @@ async function resolveConfig(filePath, options = {}) {
   return typeof json === 'string' ? JSON.parse(json) : undefined
 }
 
+const defineConfig = (config) => config
+
 const api = {
   version,
   lint,
   resolveConfig,
+  defineConfig,
   formatters,
   __runCli: binding.__runCli,
 }
@@ -126,5 +129,6 @@ module.exports = api
 module.exports.version = version
 module.exports.lint = lint
 module.exports.resolveConfig = resolveConfig
+module.exports.defineConfig = defineConfig
 module.exports.formatters = formatters
 module.exports.__runCli = binding.__runCli

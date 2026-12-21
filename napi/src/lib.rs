@@ -114,9 +114,9 @@ pub struct LinterOptions {
     /// Inline configuration takes precedence over a discovered file.
     #[napi(ts_type = "StylelintConfig")]
     pub config: Option<Value>,
-    /// Path to a JSON Stylelint configuration file.
+    /// Path to a JSON, JSONC, JavaScript or TypeScript configuration file.
     ///
-    /// JavaScript, TypeScript and YAML configuration files are not supported (D1).
+    /// JavaScript and TypeScript modules are evaluated through Node.
     ///
     /// @see [configFile](https://stylelint.io/user-guide/options/#configfile)
     pub config_file: Option<String>,
@@ -437,6 +437,7 @@ pub struct LinterResult {
     /// The `color` option value when it was set.
     pub color: Option<bool>,
     /// Metadata for every active rule, keyed by rule name.
+    #[napi(ts_type = "Record<string, RuleMeta>")]
     pub rule_metadata: FxHashMap<String, RuleMeta>,
 }
 

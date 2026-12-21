@@ -590,9 +590,6 @@ pub enum ConfigError {
     },
     /// An inline configuration (not read from a file) that is not a JSON object.
     InlineNotAnObject,
-    MissingConfigKey {
-        path: PathBuf,
-    },
     NotFound {
         lookup: String,
     },
@@ -613,7 +610,7 @@ impl fmt::Display for ConfigError {
             Self::Unsupported { path } => {
                 write!(
                     f,
-                    "Unsupported config format in {}: use JSON",
+                    "Unsupported config format in {}: use JSON, JSONC, JS or TS",
                     path.display()
                 )
             }
@@ -626,13 +623,6 @@ impl fmt::Display for ConfigError {
             }
             Self::InlineNotAnObject => {
                 write!(f, "The inline configuration must be a JSON object")
-            }
-            Self::MissingConfigKey { path } => {
-                write!(
-                    f,
-                    "{}: no \"oxstyle\" or \"stylelint\" property",
-                    path.display()
-                )
             }
             Self::NotFound { lookup } => {
                 write!(
@@ -662,7 +652,7 @@ mod tests {
     use crate::config::load::current_dir;
 
     fn path() -> PathBuf {
-        PathBuf::from("cfg").join(".stylelintrc.json")
+        PathBuf::from("cfg").join(".oxstylerc.json")
     }
 
     #[test]
@@ -678,11 +668,10 @@ mod tests {
             },
             ConfigError::Unsupported { path: path() },
             ConfigError::NotAnObject { path: path() },
-            ConfigError::MissingConfigKey { path: path() },
         ];
         for error in &errors {
             let text = error.to_string();
-            assert!(text.contains(".stylelintrc.json"), "{text}");
+            assert!(text.contains(".oxstylerc.json"), "{text}");
         }
     }
 

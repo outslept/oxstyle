@@ -1,4 +1,4 @@
-//! Resolving `extends`: built-in presets, JSON config files and JSON packages.
+//! Resolving `extends`: built-in presets, config files/modules and package targets.
 //! The resolver works on raw config objects before `raw::build` parses them into
 //! [`super::Config`].
 //!
@@ -216,7 +216,7 @@ fn resolve_lookup(
     stack.push(path.clone());
     let result = (|| {
         let mut import_stack = vec![path.clone()];
-        let Some(value) = load::load_value(&path, &mut import_stack)? else {
+        let Some(value) = load::load_value(&path, cwd, &mut import_stack)? else {
             return Ok(RawNode {
                 own: Map::new(),
                 extends: Vec::new(),

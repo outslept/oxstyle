@@ -1101,10 +1101,7 @@ mod tests {
     #[test]
     fn a_config_above_the_file_is_found_and_loaded_once() {
         let dir = TempDir::new("pool");
-        dir.write(
-            ".stylelintrc.json",
-            br#"{"rules": {"block-no-empty": true}}"#,
-        );
+        dir.write(".oxstylerc.json", br#"{"rules": {"block-no-empty": true}}"#);
         let nested = dir.0.join("a").join("b");
         fs::create_dir_all(&nested).unwrap();
         let mut pool = ConfigPool::new(None, &dir.0, LintPatch::default());

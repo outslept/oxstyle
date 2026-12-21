@@ -7,15 +7,12 @@ import { caseFilePath } from '../systemTestUtils.mjs';
 
 const CASE_NUMBER = '007';
 
-// D1: Stylelint loads TypeScript config files; oxstyle has no JavaScript runtime
-// and rejects them before linting.
-test('typescript_config_differs_from_stylelint_it_is_unsupported', async () => {
-	await assert.rejects(
-		() =>
-			stylelint.lint({
-				files: caseFilePath(CASE_NUMBER, 'fixtures/stylesheet.css'),
-				configFile: caseFilePath(CASE_NUMBER, 'fixtures/config.ts'),
-			}),
-		/Unsupported config format.*use JSON/,
-	);
+// TypeScript config modules are evaluated through Node and can use defineConfig.
+test('typescript_config_with_define_config_is_loaded_through_node', async () => {
+	const result = await stylelint.lint({
+		files: caseFilePath(CASE_NUMBER, 'fixtures/stylesheet.css'),
+		configFile: caseFilePath(CASE_NUMBER, 'fixtures/config.ts'),
+	});
+	assert.equal(result.results.length, 1);
+	assert.equal(result.results[0].warnings[0].rule, 'color-named');
 });

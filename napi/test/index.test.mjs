@@ -5,7 +5,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import stylelint, { lint } from 'oxstyle'
+import stylelint, { defineConfig, lint } from 'oxstyle'
 
 const config = { rules: { 'color-hex-length': 'short' } }
 const code = 'a { color: #FFFFFF; }'
@@ -13,7 +13,10 @@ const code = 'a { color: #FFFFFF; }'
 test('loads from ESM and CommonJS', async () => {
   assert.equal(createRequire(import.meta.url)('oxstyle').lint, lint)
   assert.equal(stylelint.lint, lint)
-  const result = await lint({ code: 'a {}', config: { rules: { 'block-no-empty': true } } })
+  const config = { rules: { 'block-no-empty': true } }
+  assert.equal(defineConfig(config), config)
+  assert.equal(createRequire(import.meta.url)('oxstyle').defineConfig(config), config)
+  const result = await lint({ code: 'a {}', config })
   assert.equal(result.errored, true)
   assert.equal(result.results[0].warnings[0].rule, 'block-no-empty')
   assert.equal(
@@ -196,6 +199,42 @@ test('CLI expands quoted globs, subtracts exclusions, and finds the nearest JSON
   assert.deepEqual(JSON.parse(top.stderr).map(({ source }) => source), [join(project.cwd, 'top.css')])
 })
 
+test('CLI loads JSONC and TypeScript configs including defineConfig', (t) => {
+  const jsoncProject = cliProject(t, {
+    '.oxstylerc.jsonc': `{
+      // line comment
+      "rules": { "color-hex-length": "short", },
+    }`,
+    'style.css': code,
+  })
+  const jsoncResult = jsoncProject.run(['style.css', '-f', 'json'])
+  assert.equal(jsoncResult.status, 2, jsoncResult.stderr)
+  assert.equal(JSON.parse(jsoncResult.stderr)[0].warnings[0].rule, 'color-hex-length')
+
+  const defineConfigUrl = new URL('../src-js/index.js', import.meta.url).href
+  for (const name of ['oxstyle.config.ts', 'oxstyle.config.mts']) {
+    const project = cliProject(t, {
+      [name]: `import { defineConfig } from ${JSON.stringify(defineConfigUrl)};
+export default defineConfig({ rules: { 'color-hex-length': 'short' } });`,
+      'style.css': code,
+    })
+    const result = project.run(['style.css', '-f', 'json'])
+    assert.equal(result.status, 2, `${name}: ${result.stderr}`)
+    assert.equal(JSON.parse(result.stderr)[0].warnings[0].rule, 'color-hex-length')
+  }
+})
+
+test('config discovery ignores Stylelint config names and package.json fields', (t) => {
+  const project = cliProject(t, {
+    '.stylelintrc.json': JSON.stringify(config),
+    'package.json': JSON.stringify({ name: 'x', stylelint: config }),
+    'style.css': code,
+  })
+  const result = project.run(['style.css'])
+  assert.equal(result.status, 78)
+  assert.match(result.stderr, /No configuration provided/)
+})
+
 test('CLI fixes files in place and can save the stderr report', (t) => {
   const project = cliProject(t, {
     'explicit.json': JSON.stringify({ ...config, ignoreFiles: ['ignored.css'] }),
@@ -238,8 +277,7 @@ test('CLI distinguishes usage, config, and lint failures', (t) => {
   const project = cliProject(t, {
     'style.css': code,
     'invalid.json': '{',
-    'src/style.css': code,
-    'src/oxstyle.config.mjs': 'export default {}',
+    'config.yaml': 'rules: {}\n',
     '.oxstylerc.json': JSON.stringify({ ...config, defaultSeverity: 'warning' }),
   })
   assert.equal(project.run(['absent/**/*.css']).status, 1)
@@ -248,7 +286,7 @@ test('CLI distinguishes usage, config, and lint failures', (t) => {
   assert.deepEqual(JSON.parse(empty.stderr), [])
   assert.equal(project.run(['--wrong-option']).status, 64)
   assert.equal(project.run(['style.css', '--config', 'invalid.json']).status, 78)
-  const unsupported = project.run(['src/style.css'])
+  const unsupported = project.run(['style.css', '--config', 'config.yaml'])
   assert.equal(unsupported.status, 78)
   assert.match(unsupported.stderr, /use JSON/)
   const budget = project.run(['style.css', '--max-warnings', '0'])

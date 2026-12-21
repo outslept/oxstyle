@@ -96,13 +96,15 @@ Exit codes are 0 for success, 1 for a runtime failure, 2 for lint problems or an
 
 ## Configuration reference
 
-Config discovery walks up from each linted file and checks `package.json` (the `oxstyle`
-field, falling back to `stylelint`), `.oxstylerc`, `.oxstylerc.json`, the same names under
-`.config/`, and `oxstyle.config.*`, followed by the Stylelint-compatible `.stylelintrc*`,
-`.config/stylelintrc*` and `stylelint.config.*` names. `--config` selects a file explicitly.
-`.json` and extensionless `.oxstylerc`/`.stylelintrc` files use strict JSON. JavaScript,
-TypeScript and YAML config files and `extends` targets exit 78 with an error instead of
-silently falling through to a parent config.
+Config discovery walks up from each linted file and checks `.oxstylerc.json`,
+`.oxstylerc.jsonc`, `oxstyle.config.ts` and `oxstyle.config.mts` in that order. `--config`
+selects a file explicitly and also accepts `.js`, `.cjs`, `.mjs`, `.ts`, `.cts` and `.mts`
+modules. `.json` and `.jsonc` files may contain `//` and `/* */` comments and trailing commas.
+JavaScript and TypeScript configs are evaluated through Node and must default-export a config
+object; `defineConfig` from `oxstyle` keeps rule and option types inferred in TypeScript.
+Stylelint config names (`.stylelintrc*`, `stylelint.config.*`) and `package.json` fields are
+not discovered, and unsupported formats such as YAML exit 78 with an error. TypeScript configs
+require Node.js 22.18+ or 24+.
 
 Rules, `extends`, `overrides`, `ignoreFiles`, `defaultSeverity`, `languageOptions`,
 `referenceFiles`, `$import`, `$schema`, `plugins` and Stylelint's linter options use Stylelint's
@@ -111,9 +113,21 @@ shapes. Unknown keys are errors. `plugins` accepts the built-in `stylelint-order
 and are ignored.
 
 `extends` accepts the built-in `stylelint-config-recommended`, `stylelint-config-standard` and
-SCSS/Less presets, relative JSON files, JSON packages installed under `node_modules`,
-inline objects and arrays. `$import` loads additional JSON configs with deep object merge
-and array concatenation; cycles are errors.
+SCSS/Less presets, relative JSON/JSONC and JS/TS files, packages installed under `node_modules`,
+inline objects and arrays. `$import` loads additional JSON/JSONC and JS/TS configs with deep
+object merge and array concatenation; cycles are errors.
+
+A TypeScript config can use `defineConfig` for full type inference:
+
+```ts
+// oxstyle.config.ts
+import { defineConfig } from "oxstyle";
+
+export default defineConfig({
+  extends: ["stylelint-config-standard"],
+  rules: { "color-hex-length": "short" },
+});
+```
 
 The npm package ships `configuration_schema.json` for editor completion and validation:
 

@@ -16,15 +16,10 @@ export const COMMAND_SHOW_OUTPUT = 'oxstyle.showOutputChannel'
 export const DEFAULT_VALIDATE = ['css', 'postcss']
 
 export const WATCH_PATTERNS = [
-  '**/.oxstylerc{,.js,.cjs,.mjs,.ts,.json}',
+  '**/.oxstylerc.{json,jsonc}',
   '**/oxstyle.config.{js,cjs,mjs,ts,cts,mts}',
   '**/.oxstyleignore',
-  '**/.stylelintrc{,.js,.cjs,.mjs,.ts,.json}',
-  '**/stylelint.config.{js,cjs,mjs,ts,cts,mts}',
   '**/.stylelintignore',
-  '**/{package.json,package-lock.json,yarn.lock,pnpm-lock.yaml,bun.lock}',
-  '**/.pnp.{cjs,js}',
-  '**/.pnp.loader.mjs',
 ]
 
 export function documentSelector(): Array<{ scheme: string }> {

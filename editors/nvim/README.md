@@ -13,8 +13,8 @@ Requires Neovim 0.11 or newer (uses `vim.lsp.config` and `vim.lsp.enable`).
 - Fix all problems with `:OxstyleFixAll` or the `source.fixAll.oxstyle` code action.
 - Document formatting and disable-comment completion snippets through the language server.
 - Commands to restart the server, lint the workspace and clear problems.
-- Configuration discovery using `.oxstylerc*`, `oxstyle.config.*`, the `"oxstyle"` field in
-  `package.json` and `.oxstyleignore`, with Stylelint-compatible names as fallback.
+- Configuration discovery using `.oxstylerc.json`, `.oxstylerc.jsonc`, `oxstyle.config.ts`,
+  `oxstyle.config.mts` and `.oxstyleignore`.
 
 ## Installation
 
@@ -80,11 +80,9 @@ require('oxstyle').setup({
 })
 ```
 
-Configuration files use oxstyle's `.oxstylerc*` and `oxstyle.config.*` names, the `"oxstyle"`
-field in `package.json`, and `.oxstyleignore`, falling back to `.stylelintrc*`,
-`stylelint.config.*`, the `"stylelint"` field and `.stylelintignore` for existing projects.
-Directive comments use `oxstyle-disable*`; existing `stylelint-disable*` comments are recognized
-too.
+Configuration files use `.oxstylerc.json`, `.oxstylerc.jsonc`, `oxstyle.config.ts` and
+`oxstyle.config.mts`, plus `.oxstyleignore`. Directive comments use `oxstyle-disable*`;
+existing `stylelint-disable*` comments are recognized too.
 
 You can also use Neovim's built-in LSP configuration directly:
 

@@ -402,7 +402,7 @@ mod tests {
     fn explicit_config_beats_discovery_and_is_relative_to_cwd() {
         let dir = TempDir::new("explicit");
         dir.write(
-            ".stylelintrc.json",
+            ".oxstylerc.json",
             r#"{ "rules": { "block-no-empty": true } }"#,
         );
         dir.write(
@@ -423,7 +423,7 @@ mod tests {
         let dir = TempDir::new("lookup");
         let nested = dir.0.join("a").join("b");
         fs::create_dir_all(&nested).expect("nested");
-        let config = dir.write(".stylelintrc.json", "{}");
+        let config = dir.write(".oxstylerc.json", "{}");
         let mut lookup = ConfigLookup::new(None, &dir.0);
         assert_eq!(lookup.find(&nested), Some(config.clone()));
         assert!(lookup.cache.contains_key(&dir.0.join("a")));
@@ -468,7 +468,7 @@ mod tests {
         let project = dir.0.join("project");
         fs::create_dir_all(&project).expect("project dir");
         dir.write(
-            "project/.stylelintrc.json",
+            "project/.oxstylerc.json",
             r#"{ "extends": "stylelint-config-cwd" }"#,
         );
         let file = project.join("a.css");

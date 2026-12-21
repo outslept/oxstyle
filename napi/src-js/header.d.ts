@@ -49,14 +49,13 @@ export type SyntaxName =
 /**
  * A Stylelint-compatible configuration object.
  *
- * Used by `lint({ config })` and `resolveConfig`. In JSON configuration files,
- * `extends`, `overrides`, `ignoreFiles`, `rules`, `languageOptions` and the lint flags below
- * use the same shapes.
+ * Used by `lint({ config })` and `resolveConfig`. In JSON, JSONC, JavaScript and TypeScript
+ * configuration files, `extends`, `overrides`, `ignoreFiles`, `rules`, `languageOptions` and
+ * the lint flags below use the same shapes.
  *
  * oxstyle is a drop-in Stylelint replacement, so the configuration shape matches Stylelint
- * 18.2.0. Features that require a JavaScript runtime are reported with a warning or rejected:
- * JS/TS configuration files and `extends` targets are rejected (D1); JS plugins, custom syntax
- * modules and processors are not executed (D2).
+ * 18.2.0. JavaScript and TypeScript configuration modules are evaluated through Node; JS
+ * plugins, custom syntax modules and processors are not executed (D2).
  *
  * @example
  * ```json
@@ -101,7 +100,7 @@ export interface StylelintConfig {
   $schema?: string;
 
   /**
-   * Path or list of paths to JSON configuration files to import.
+   * Path or list of paths to configuration files to import.
    *
    * Paths resolve relative to the containing configuration file. Imported objects merge
    * deeply and arrays concatenate, with the containing file applied last. Cycles are
@@ -112,9 +111,9 @@ export interface StylelintConfig {
   /**
    * Configurations to extend.
    *
-   * Each entry is a package name, a relative JSON path, or an inline configuration
-   * object. Configurations are merged in order, with later entries winning. JavaScript and
-   * TypeScript targets are rejected (D1).
+   * Each entry is a package name, a relative JSON/JSONC or JavaScript/TypeScript path, or
+   * an inline configuration object. Configurations are merged in order, with later entries
+   * winning.
    *
    * @see [extends](https://stylelint.io/user-guide/configure/#extends)
    */
@@ -324,10 +323,29 @@ export interface StylelintConfig {
 /**
  * A configuration extended by `extends`.
  *
- * Either a locator (package name or relative JSON path) or an inline configuration
- * object. Arrays are merged in order, later entries winning.
+ * Either a locator (package name or relative JSON/JSONC/JS/TS path) or an inline
+ * configuration object. Arrays are merged in order, later entries winning.
  */
 export type ConfigExtends = string | StylelintConfig | Array<string | StylelintConfig>;
+
+/**
+ * Defines an oxstyle configuration while preserving its inferred type.
+ *
+ * Use it in `oxstyle.config.ts` or `oxstyle.config.mts` so rule names, rule options and
+ * literal values are type-checked and inferred without widening.
+ *
+ * @example
+ * ```ts
+ * import { defineConfig } from "oxstyle";
+ *
+ * export default defineConfig({
+ *   rules: {
+ *     "color-hex-length": "short",
+ *   },
+ * });
+ * ```
+ */
+export declare function defineConfig<T extends StylelintConfig>(config: T & StylelintConfig): T;
 
 /** One or more plugin entries accepted by the `plugins` configuration property. */
 export type ConfigPlugins = OneOrMany<string>;
@@ -495,7 +513,7 @@ export interface ResolveConfigOptions {
   config?: StylelintConfig;
   /** Base directory for relative `extends`, `plugins` and glob paths in the configuration. */
   configBasedir?: string;
-  /** Path to a JSON Stylelint configuration file. */
+  /** Path to a JSON, JSONC, JavaScript or TypeScript configuration file. */
   configFile?: string;
 }
 
@@ -531,6 +549,8 @@ export interface PublicApi {
   lint: typeof lint;
   /** Resolves the effective configuration for a file. */
   resolveConfig: typeof resolveConfig;
+  /** Defines a configuration object while preserving its inferred type. */
+  defineConfig: typeof defineConfig;
   /** Built-in Stylelint-compatible report formatters, keyed by name. */
   formatters: Formatters;
 }

@@ -15,8 +15,9 @@ wrong even if its answer looks more sensible; match bugs users depend on.
 - **Fixes:** same output as `stylelint --fix`; a rule fixable upstream must be fixable here.
 - **Disable comments:** `oxstyle-disable*` forms, plus Stylelint-compatible `stylelint-disable*`
   forms, and report flags.
-- **Config:** discovery (`.oxstylerc*`/`oxstyle.config.*` with Stylelint-compatible fallback),
-  `extends`, `overrides`, `ignoreFiles`, `defaultSeverity`, severity forms and `.oxstyleignore`
+- **Config:** discovery (`.oxstylerc.json`, `.oxstylerc.jsonc`, `oxstyle.config.ts`,
+  `oxstyle.config.mts`; JSON/JSONC comments and JS/TS modules through Node), `extends`,
+  `overrides`, `ignoreFiles`, `defaultSeverity`, severity forms and `.oxstyleignore`
   (with `.stylelintignore` fallback).
 - **CLI:** same flags, exit codes (0 ok, 1 fatal, 2 lint problems, 64 usage, 78 config) and
   formatter names/output.

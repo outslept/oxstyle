@@ -6,6 +6,7 @@ use std::{
     borrow::Cow,
     env, fs,
     path::{Component, Path, PathBuf},
+    process::Command,
 };
 
 use serde_json::{Map, Value};
@@ -19,72 +20,44 @@ use crate::{diagnostic::Issue, rules::RuleSettings};
 
 const PACKAGE_JSON: &str = "package.json";
 
-/// Search places in priority order. `package.json` is first, then oxstyle's own names
-/// (`.oxstylerc*`, `.config/oxstylerc*`, `oxstyle.config.*`), then the Stylelint-compatible
-/// fallback names (`.stylelintrc*`, `.config/stylelintrc*`, `stylelint.config.*`) so
-/// existing Stylelint projects keep working.
-///
-/// The `.js`/`.ts`/`.cjs`/`.mjs` entries are present even though oxstyle cannot execute
-/// them: otherwise a project with `oxstyle.config.mjs` or `stylelint.config.mjs` would
-/// silently fall through to a parent config.
+/// Search places in priority order, mirroring oxlint: JSON/JSONC oxstylerc files and
+/// TypeScript oxstyle config modules. Stylelint config names and `package.json` fields
+/// are intentionally not discovered.
 const SEARCH_PLACES: &[&str] = &[
-    PACKAGE_JSON,
-    ".oxstylerc",
     ".oxstylerc.json",
-    ".oxstylerc.js",
-    ".oxstylerc.ts",
-    ".oxstylerc.cjs",
-    ".oxstylerc.mjs",
-    ".config/oxstylerc",
-    ".config/oxstylerc.json",
-    ".config/oxstylerc.js",
-    ".config/oxstylerc.ts",
-    ".config/oxstylerc.cjs",
-    ".config/oxstylerc.mjs",
-    "oxstyle.config.js",
+    ".oxstylerc.jsonc",
     "oxstyle.config.ts",
-    "oxstyle.config.cjs",
-    "oxstyle.config.mjs",
-    ".stylelintrc",
-    ".stylelintrc.json",
-    ".stylelintrc.js",
-    ".stylelintrc.ts",
-    ".stylelintrc.cjs",
-    ".stylelintrc.mjs",
-    ".config/stylelintrc",
-    ".config/stylelintrc.json",
-    ".config/stylelintrc.js",
-    ".config/stylelintrc.ts",
-    ".config/stylelintrc.cjs",
-    ".config/stylelintrc.mjs",
-    "stylelint.config.js",
-    "stylelint.config.ts",
-    "stylelint.config.cjs",
-    "stylelint.config.mjs",
-];
-
-/// Search places cosmiconfig uses in the global config directory (`env-paths`).
-const GLOBAL_SEARCH_PLACES: &[&str] = &[
-    "config",
-    "config.json",
-    "config.js",
-    "config.ts",
-    "config.cjs",
-    "config.mjs",
+    "oxstyle.config.mts",
 ];
 
 #[derive(Clone, Copy)]
 enum Format {
     Json,
+    Module,
     Unsupported,
 }
 
-/// Loader selection: `.json` and extensionless files use JSON, everything else has no loader.
+/// Loader selection: `.json`/`.jsonc` use JSON with comments and trailing commas;
+/// JavaScript/TypeScript modules are executed through Node.
 fn format_of(path: &Path) -> Format {
     match path.extension().and_then(|extension| extension.to_str()) {
-        None => Format::Json,
-        Some(extension) if extension.eq_ignore_ascii_case("json") => Format::Json,
-        Some(_) => Format::Unsupported,
+        Some(extension)
+            if extension.eq_ignore_ascii_case("json")
+                || extension.eq_ignore_ascii_case("jsonc") =>
+        {
+            Format::Json
+        }
+        Some(extension)
+            if extension.eq_ignore_ascii_case("js")
+                || extension.eq_ignore_ascii_case("cjs")
+                || extension.eq_ignore_ascii_case("mjs")
+                || extension.eq_ignore_ascii_case("ts")
+                || extension.eq_ignore_ascii_case("cts")
+                || extension.eq_ignore_ascii_case("mts") =>
+        {
+            Format::Module
+        }
+        _ => Format::Unsupported,
     }
 }
 
@@ -143,13 +116,6 @@ pub(super) fn parent_of(path: &Path) -> PathBuf {
     path.parent().map_or_else(current_dir, Path::to_path_buf)
 }
 
-/// cosmiconfig treats any `package.<ext>` (and a file literally named `package`) as a
-/// package file whose config lives under the `oxstyle` property, with `stylelint` as the
-/// compatible fallback key.
-fn is_package_file(path: &Path) -> bool {
-    path.file_stem().is_some_and(|stem| stem == "package")
-}
-
 fn io_error(path: &Path, source: std::io::Error) -> ConfigError {
     ConfigError::Io {
         path: path.to_path_buf(),
@@ -179,8 +145,13 @@ fn resolve_existing_target(path: &Path) -> Option<PathBuf> {
     if path.is_file() {
         return Some(absolute(path));
     }
-    let candidate = append_extension(path, "json");
-    candidate.is_file().then(|| absolute(&candidate))
+    for extension in ["json", "jsonc"] {
+        let candidate = append_extension(path, extension);
+        if candidate.is_file() {
+            return Some(absolute(&candidate));
+        }
+    }
+    None
 }
 
 fn exports_target(value: &Value) -> Option<&str> {
@@ -235,18 +206,17 @@ fn resolve_package_target(package_dir: &Path, subpath: Option<&str>) -> Option<P
             return Some(path);
         }
     }
-    for name in ["index.json", "index.js", "index.cjs", "index.mjs"] {
+    for name in [
+        "index.json",
+        "index.jsonc",
+        "index.js",
+        "index.cjs",
+        "index.mjs",
+    ] {
         let candidate = package_dir.join(name);
         if candidate.is_file() {
             return Some(absolute(&candidate));
         }
-    }
-    if manifest.as_ref().is_some_and(|manifest| {
-        ["oxstyle", "stylelint"]
-            .into_iter()
-            .any(|key| manifest.get(key).is_some_and(|value| !value.is_null()))
-    }) {
-        return Some(absolute(&package_dir.join(PACKAGE_JSON)));
     }
     None
 }
@@ -336,42 +306,160 @@ fn decode_text(path: &Path, bytes: Vec<u8>) -> Result<String, ConfigError> {
 }
 
 fn parse_json(text: &str) -> Result<Value, String> {
-    serde_json::from_str::<Value>(text).map_err(|error| error.to_string())
+    let stripped = strip_jsonc(text)?;
+    serde_json::from_str::<Value>(&stripped).map_err(|error| error.to_string())
 }
 
-fn parse_config(path: &Path, format: Format, text: &str) -> Result<Value, ConfigError> {
-    let parsed = match format {
-        Format::Json => parse_json(text),
-        Format::Unsupported => {
-            return Err(ConfigError::Unsupported {
-                path: path.to_path_buf(),
-            });
+/// Removes `//` and `/* */` comments and trailing commas outside JSON strings while
+/// preserving line breaks and byte positions for serde error messages.
+fn strip_jsonc(text: &str) -> Result<String, String> {
+    let bytes = text.as_bytes();
+    let mut out = bytes.to_vec();
+    let mut index = 0;
+    let mut in_string = false;
+    let mut escaped = false;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' {
+                escaped = true;
+            } else if byte == b'"' {
+                in_string = false;
+            }
+            index += 1;
+            continue;
         }
-    };
-    parsed.map_err(|message| parse_error(path, message))
-}
+        match byte {
+            b'"' => {
+                in_string = true;
+                index += 1;
+            }
+            b'/' if index + 1 < bytes.len() && bytes[index + 1] == b'/' => {
+                out[index] = b' ';
+                out[index + 1] = b' ';
+                index += 2;
+                while index < bytes.len() && bytes[index] != b'\n' && bytes[index] != b'\r' {
+                    out[index] = b' ';
+                    index += 1;
+                }
+            }
+            b'/' if index + 1 < bytes.len() && bytes[index + 1] == b'*' => {
+                out[index] = b' ';
+                out[index + 1] = b' ';
+                index += 2;
+                let mut closed = false;
+                while index < bytes.len() {
+                    if bytes[index] == b'*' && index + 1 < bytes.len() && bytes[index + 1] == b'/' {
+                        out[index] = b' ';
+                        out[index + 1] = b' ';
+                        index += 2;
+                        closed = true;
+                        break;
+                    }
+                    if bytes[index] != b'\n' && bytes[index] != b'\r' {
+                        out[index] = b' ';
+                    }
+                    index += 1;
+                }
+                if !closed {
+                    return Err("unterminated block comment".to_owned());
+                }
+            }
+            _ => index += 1,
+        }
+    }
 
-/// Applies cosmiconfig's loader post-processing: package files yield the `oxstyle`
-/// property, falling back to the Stylelint-compatible `stylelint` property; `null` (or a
-/// missing package property) means "no config".
-fn extract_config(path: &Path, value: Value) -> Option<Value> {
-    if is_package_file(path) {
-        let Value::Object(mut table) = value else {
-            return None;
-        };
-        for key in ["oxstyle", "stylelint"] {
-            if let Some(value) = table.remove(key)
-                && !value.is_null()
-            {
-                return Some(value);
+    index = 0;
+    in_string = false;
+    escaped = false;
+    while index < out.len() {
+        let byte = out[index];
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' {
+                escaped = true;
+            } else if byte == b'"' {
+                in_string = false;
+            }
+            index += 1;
+            continue;
+        }
+        if byte == b'"' {
+            in_string = true;
+        } else if byte == b',' {
+            let mut lookahead = index + 1;
+            while lookahead < out.len() && matches!(out[lookahead], b' ' | b'\t' | b'\n' | b'\r') {
+                lookahead += 1;
+            }
+            if lookahead < out.len() && matches!(out[lookahead], b'}' | b']') {
+                out[index] = b' ';
             }
         }
-        None
-    } else if value.is_null() {
-        None
-    } else {
-        Some(value)
+        index += 1;
     }
+    String::from_utf8(out).map_err(|error| error.to_string())
+}
+
+const MODULE_MARKER: &str = "__OXSTYLE_CONFIG_JSON__:";
+const NODE_LOADER: &str = r#"
+import { pathToFileURL } from "node:url";
+const file = process.argv[1];
+const loaded = await import(pathToFileURL(file).href);
+const value = loaded.default;
+if (value === undefined) {
+  throw new Error("The configuration file must have a default export");
+}
+const json = JSON.stringify(value, (_key, item) =>
+  item instanceof RegExp ? item.toString() : item
+);
+if (json === undefined) {
+  throw new Error("The configuration file default export must be an object");
+}
+process.stdout.write("\n" + "__OXSTYLE_CONFIG_JSON__:" + json + "\n");
+"#;
+
+fn load_module(path: &Path, cwd: &Path) -> Result<Value, ConfigError> {
+    let mut command = Command::new("node");
+    command
+        .arg("--input-type=module")
+        .arg("--eval")
+        .arg(NODE_LOADER)
+        .arg(path);
+    if cwd.is_dir() {
+        command.current_dir(cwd);
+    }
+    let output = command.output().map_err(|error| {
+        parse_error(
+            path,
+            format!("Cannot start Node.js to load the configuration: {error}"),
+        )
+    })?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        let stdout = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        let message = if stderr.is_empty() { stdout } else { stderr };
+        return Err(parse_error(
+            path,
+            if message.is_empty() {
+                "Node.js failed to load the configuration".to_owned()
+            } else {
+                message
+            },
+        ));
+    }
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let Some(marker) = stdout.rfind(MODULE_MARKER) else {
+        return Err(parse_error(
+            path,
+            "Node.js did not return a configuration value",
+        ));
+    };
+    let rest = &stdout[marker + MODULE_MARKER.len()..];
+    let payload = rest.lines().next().unwrap_or(rest);
+    serde_json::from_str(payload).map_err(|error| parse_error(path, error.to_string()))
 }
 
 fn import_shape_error(containing: &Path) -> ConfigError {
@@ -464,6 +552,7 @@ fn merge_value(target: &mut Value, source: Value) {
 fn resolve_imports(
     path: &Path,
     value: Value,
+    cwd: &Path,
     stack: &mut Vec<PathBuf>,
 ) -> Result<Option<Value>, ConfigError> {
     let Value::Object(mut own) = value else {
@@ -477,7 +566,7 @@ fn resolve_imports(
     let mut merged = Map::new();
     for import_path in import_paths {
         stack.push(import_path.clone());
-        let loaded = load_value(&import_path, stack);
+        let loaded = load_value(&import_path, cwd, stack);
         stack.pop();
         let loaded = loaded?;
         let Some(imported) = loaded else {
@@ -494,28 +583,41 @@ fn resolve_imports(
     Ok(Some(Value::Object(merged)))
 }
 
-/// Reads and parses one config file, applying package extraction and `$import`.
-/// `Ok(None)` means an empty file, `null`, or a package file without a non-null
-/// `oxstyle` or `stylelint` value.
+/// Reads and parses one config file, applying `$import`. `Ok(None)` means an empty file
+/// or `null`.
 pub(super) fn load_value(
     path: &Path,
+    cwd: &Path,
     stack: &mut Vec<PathBuf>,
 ) -> Result<Option<Value>, ConfigError> {
-    let bytes = fs::read(path).map_err(|source| io_error(path, source))?;
-    let text = decode_text(path, bytes)?;
-    if text.trim().is_empty() {
-        return Ok(None);
-    }
-    let parsed = parse_config(path, format_of(path), &text)?;
-    let Some(value) = extract_config(path, parsed) else {
-        return Ok(None);
+    let value = match format_of(path) {
+        Format::Json => {
+            let bytes = fs::read(path).map_err(|source| io_error(path, source))?;
+            let text = decode_text(path, bytes)?;
+            if text.trim().is_empty() {
+                return Ok(None);
+            }
+            parse_json(&text).map_err(|message| parse_error(path, message))?
+        }
+        Format::Module => {
+            fs::metadata(path).map_err(|source| io_error(path, source))?;
+            let value = load_module(path, cwd)?;
+            if value.is_null() {
+                return Ok(None);
+            }
+            value
+        }
+        Format::Unsupported => {
+            return Err(ConfigError::Unsupported {
+                path: path.to_path_buf(),
+            });
+        }
     };
-    resolve_imports(path, value, stack)
+    resolve_imports(path, value, cwd, stack)
 }
 
-/// True when the search should stop at `path`: it holds a config (or a non-empty
-/// unsupported file whose load error must be surfaced). Empty and `null` configs are
-/// ignored, matching cosmiconfig's `ignoreEmptySearchPlaces: true` default.
+/// True when the search should stop at `path`: it holds a non-empty config. Empty and
+/// `null` JSON configs are skipped.
 fn stops_search(path: &Path) -> bool {
     let Ok(bytes) = fs::read(path) else {
         return false;
@@ -529,36 +631,36 @@ fn stops_search(path: &Path) -> bool {
     match format_of(path) {
         Format::Unsupported => true,
         Format::Json => match parse_json(&text) {
-            Ok(value) => extract_config(path, value).is_some(),
-            // The file exists and is not empty: return it so `from_file` reports the error.
+            Ok(value) => !value.is_null(),
+            // Invalid but non-empty: return it so `from_file` reports the error.
             Err(_) => true,
         },
+        Format::Module => true,
     }
 }
 
 impl Config {
     /// Reads and validates the config file at `path`.
     ///
-    /// `.json` and extensionless files (including `.oxstylerc`) use strict JSON. For a
-    /// `package.<ext>` file the config is the value under its `oxstyle` key, falling
-    /// back to its `stylelint` key.
+    /// `.json` and `.jsonc` files use JSON with comments and trailing commas; JavaScript
+    /// and TypeScript modules (`.js`, `.cjs`, `.mjs`, `.ts`, `.cts`, `.mts`) are loaded
+    /// through Node. The module's default export must be a configuration object.
     ///
-    /// cosmiconfig's `$import` is resolved first: its value is a path or a list of
-    /// paths relative to the containing file. Imports are resolved recursively,
-    /// plain objects are deep-merged and arrays concatenated in order, with the
-    /// file's own keys applied last. Self-imports and cycles are errors.
+    /// `$import` is resolved first: its value is a path or a list of paths relative to
+    /// the containing file. Imports are resolved recursively, plain objects are
+    /// deep-merged and arrays concatenated in order, with the file's own keys applied
+    /// last. Self-imports and cycles are errors.
     ///
     /// The second element of the result holds the problems found in the content;
     /// callers decide what to do with them.
     ///
     /// # Errors
     ///
-    /// [`ConfigError::Unsupported`] for JS/TS, YAML, or unknown extensions (checked
-    /// before reading), [`ConfigError::Io`] if the file or an imported file cannot be read,
-    /// [`ConfigError::Parse`] for invalid JSON or malformed `$import`,
-    /// [`ConfigError::NotAnObject`] if the top level (or an imported config) is not an
-    /// object, and [`ConfigError::MissingConfigKey`] for a package file without a
-    /// non-null `oxstyle` or `stylelint` value.
+    /// [`ConfigError::Unsupported`] for YAML or unknown extensions (checked before
+    /// reading), [`ConfigError::Io`] if the file or an imported file cannot be read,
+    /// [`ConfigError::Parse`] for invalid JSON, a failing Node module, or malformed
+    /// `$import`, and [`ConfigError::NotAnObject`] if the top level (or an imported
+    /// config) is not an object.
     pub fn from_file(path: &Path) -> Result<(Config, Vec<Issue>), ConfigError> {
         Self::from_file_with_basedir(path, None)
     }
@@ -587,12 +689,8 @@ impl Config {
             return Err(ConfigError::Unsupported { path });
         }
         let mut stack = vec![path.clone()];
-        let Some(value) = load_value(&path, &mut stack)? else {
-            return Err(if is_package_file(&path) {
-                ConfigError::MissingConfigKey { path }
-            } else {
-                ConfigError::NotAnObject { path }
-            });
+        let Some(value) = load_value(&path, cwd, &mut stack)? else {
+            return Err(ConfigError::NotAnObject { path });
         };
         let Value::Object(table) = value else {
             return Err(ConfigError::NotAnObject { path });
@@ -623,38 +721,21 @@ impl Config {
         }
     }
 
-    /// Finds the nearest config file, walking up from `start`. Within a directory
-    /// `package.json` is checked first, then `.oxstylerc*`, `.config/oxstylerc*` and
-    /// `oxstyle.config.*`, followed by the Stylelint-compatible `.stylelintrc*`,
-    /// `.config/stylelintrc*` and `stylelint.config.*`; after the home directory the
-    /// per-user global config directories are checked too.
+    /// Finds the nearest config file, walking up from `start`. Within a directory it
+    /// checks `.oxstylerc.json`, `.oxstylerc.jsonc`, `oxstyle.config.ts` and
+    /// `oxstyle.config.mts` in that order.
     ///
-    /// Empty and `null` config files are skipped. Unsupported but non-empty JS/TS files
-    /// are returned too, so `from_file` can report "use JSON" instead of silently
-    /// falling through to a parent config.
+    /// Empty and `null` JSON config files are skipped. Invalid non-empty JSON files are
+    /// returned so `from_file` reports the parse error.
     ///
     /// `start` is made absolute and its `.`/`..` segments are resolved first, so the
     /// walk goes through the directories the path actually denotes.
     #[must_use]
     pub fn find(start: &Path) -> Option<PathBuf> {
         let start = absolute(start);
-        let home = home_dir();
         for dir in start.ancestors() {
             for name in SEARCH_PLACES {
                 let candidate = dir.join(name);
-                if stops_search(&candidate) {
-                    return Some(candidate);
-                }
-            }
-            // cosmiconfig's `global` search strategy stops after the home directory and
-            // then checks the per-user global config directory.
-            if home.as_deref() == Some(dir) {
-                break;
-            }
-        }
-        for global in global_config_dirs() {
-            for name in GLOBAL_SEARCH_PLACES {
-                let candidate = global.join(name);
                 if stops_search(&candidate) {
                     return Some(candidate);
                 }
@@ -718,44 +799,6 @@ fn find_in<'a>(dirs: impl IntoIterator<Item = &'a Path>) -> Option<PathBuf> {
     None
 }
 
-fn home_dir() -> Option<PathBuf> {
-    env::var_os("HOME")
-        .or_else(|| env::var_os("USERPROFILE"))
-        .map(PathBuf::from)
-}
-
-/// Per-user global config directories (`env-paths(name, { suffix: '' }).config`), with
-/// oxstyle's directory checked before Stylelint's compatible directory.
-fn global_config_dirs() -> Vec<PathBuf> {
-    let home = home_dir();
-    let mut dirs = Vec::new();
-    for name in ["oxstyle", "stylelint"] {
-        let dir = if cfg!(target_os = "windows") {
-            env::var_os("APPDATA")
-                .map(PathBuf::from)
-                .or_else(|| {
-                    home.as_ref()
-                        .map(|home| home.join("AppData").join("Roaming"))
-                })
-                .map(|base| base.join(name).join("Config"))
-        } else if cfg!(target_os = "macos") {
-            home.as_ref()
-                .map(|home| home.join("Library").join("Preferences").join(name))
-        } else {
-            env::var_os("XDG_CONFIG_HOME")
-                .map(PathBuf::from)
-                .or_else(|| home.as_ref().map(|home| home.join(".config")))
-                .map(|base| base.join(name))
-        };
-        if let Some(dir) = dir
-            && !dirs.contains(&dir)
-        {
-            dirs.push(dir);
-        }
-    }
-    dirs
-}
-
 #[cfg(test)]
 impl Config {
     /// Parses `json` for rule tests. Content errors (unknown rule, invalid option) panic:
@@ -780,8 +823,6 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-
-    const JS_TS_EXTENSIONS: &[&str] = &["js", "cjs", "mjs", "ts", "cts", "mts"];
 
     struct TempDir(PathBuf);
 
@@ -821,8 +862,6 @@ mod tests {
     }
 
     const RULES: &str = r#"{ "rules": { "length-zero-no-unit": true } }"#;
-    const PACKAGE_WITH_CONFIG: &str =
-        r#"{ "name": "x", "stylelint": { "rules": { "length-zero-no-unit": true } } }"#;
 
     fn load_error(path: &Path) -> ConfigError {
         match Config::from_file(path) {
@@ -865,7 +904,7 @@ mod tests {
     #[test]
     fn from_file_reads_json_and_sets_base_dir() {
         let dir = TempDir::new("from-file");
-        let path = dir.write(".stylelintrc.json", RULES);
+        let path = dir.write(".oxstylerc.json", RULES);
         let (config, issues) = Config::from_file(&path).expect("loads");
         assert!(issues.is_empty());
         assert!(config.rules.contains_key("length-zero-no-unit"));
@@ -875,13 +914,8 @@ mod tests {
     #[test]
     fn from_file_resolves_dot_segments_in_the_path() {
         let dir = TempDir::new("from-file-dots");
-        dir.write("a/.stylelintrc.json", RULES);
-        let path = dir
-            .0
-            .join("a")
-            .join("..")
-            .join("a")
-            .join(".stylelintrc.json");
+        dir.write("a/.oxstylerc.json", RULES);
+        let path = dir.0.join("a").join("..").join("a").join(".oxstylerc.json");
         let (config, _) = Config::from_file(&path).expect("loads");
         assert_eq!(config.base_dir(), dir.0.join("a"));
     }
@@ -889,7 +923,7 @@ mod tests {
     #[test]
     fn from_file_returns_content_issues_next_to_the_config() {
         let dir = TempDir::new("issues");
-        let path = dir.write(".stylelintrc.json", r#"{ "bogus": 1 }"#);
+        let path = dir.write(".oxstylerc.json", r#"{ "bogus": 1 }"#);
         let (_, issues) = Config::from_file(&path).expect("loads");
         assert!(
             issues
@@ -901,7 +935,7 @@ mod tests {
     #[test]
     fn utf8_bom_is_accepted() {
         let dir = TempDir::new("bom");
-        let path = dir.write(".stylelintrc", &format!("\u{feff}{RULES}"));
+        let path = dir.write(".oxstylerc.json", &format!("\u{feff}{RULES}"));
         assert!(Config::from_file(&path).is_ok());
     }
 
@@ -924,27 +958,50 @@ mod tests {
     }
 
     #[test]
-    fn extensionless_configs_are_loaded_as_json() {
-        let dir = TempDir::new("extensionless");
-        for name in [".stylelintrc", ".oxstylerc", "stylelintrc-json"] {
-            let path = dir.write(name, RULES);
-            let (config, issues) = Config::from_file(&path).expect("loads JSON");
+    fn jsonc_configs_allow_comments_and_trailing_commas() {
+        let dir = TempDir::new("jsonc");
+        for name in [".oxstylerc.json", ".oxstylerc.jsonc"] {
+            let path = dir.write(
+                name,
+                r#"{
+                    // line comment
+                    "rules": {
+                        /* block comment */
+                        "length-zero-no-unit": true, // "block-no-empty": true
+                    },
+                    "ignoreFiles": ["https://example.com/*"],
+                }"#,
+            );
+            let (config, issues) = Config::from_file(&path).expect("loads JSONC");
             assert!(issues.is_empty(), "{name}: {issues:?}");
             assert!(config.rules.contains_key("length-zero-no-unit"), "{name}");
+            assert_eq!(config.ignore_files, ["https://example.com/*"]);
         }
     }
 
     #[test]
-    fn invalid_json_in_an_extensionless_config_is_a_parse_error() {
-        let dir = TempDir::new("bad-extensionless");
-        let path = dir.write(".stylelintrc", "{ nope");
+    fn invalid_jsonc_is_a_parse_error_and_unterminated_comments_fail() {
+        let dir = TempDir::new("bad-jsonc");
+        let path = dir.write(".oxstylerc.jsonc", "{ nope");
         assert!(matches!(load_error(&path), ConfigError::Parse { .. }));
+        let path = dir.write("comment.jsonc", "{ /* never closed\n\"rules\": {} }");
+        let error = load_error(&path);
+        assert!(matches!(error, ConfigError::Parse { .. }));
+        assert!(
+            error.to_string().contains("unterminated block comment"),
+            "{error}"
+        );
     }
 
     #[test]
-    fn yaml_configs_are_unsupported_and_not_discovered() {
-        let dir = TempDir::new("yaml-unsupported");
-        for name in [".oxstylerc.yaml", ".stylelintrc.yml", "config.yaml"] {
+    fn yaml_and_extensionless_configs_are_unsupported_and_not_discovered() {
+        let dir = TempDir::new("unsupported-discovery");
+        for name in [
+            ".oxstylerc.yaml",
+            ".stylelintrc.yml",
+            ".oxstylerc",
+            "config.yaml",
+        ] {
             let path = dir.write(name, "rules:\n  length-zero-no-unit: true\n");
             let error = load_error(&path);
             assert!(matches!(error, ConfigError::Unsupported { .. }), "{name}");
@@ -954,28 +1011,47 @@ mod tests {
     }
 
     #[test]
-    fn unsupported_formats_say_use_json() {
-        let dir = TempDir::new("unsupported");
-        for ext in JS_TS_EXTENSIONS {
-            let path = dir.write(&format!("stylelint.config.{ext}"), "");
-            let error = load_error(&path);
-            assert!(matches!(error, ConfigError::Unsupported { .. }), "{ext}");
-            assert!(error.to_string().contains("use JSON"), "{ext}");
-        }
-    }
-
-    #[test]
     fn unknown_extensions_are_unsupported() {
         let dir = TempDir::new("unknown-extension");
-        let path = dir.write("stylelint.config.toml", RULES);
+        let path = dir.write("oxstyle.config.toml", RULES);
         assert!(matches!(load_error(&path), ConfigError::Unsupported { .. }));
     }
 
     #[test]
     fn unsupported_extension_is_reported_before_reading_and_ignoring_case() {
         // The file does not exist: the extension check must come first.
-        let path = env::temp_dir().join("oxstyle-config-never-created.JS");
+        let path = env::temp_dir().join("oxstyle-config-never-created.TOML");
         assert!(matches!(load_error(&path), ConfigError::Unsupported { .. }));
+    }
+
+    #[test]
+    fn javascript_configs_are_loaded_through_node() {
+        let dir = TempDir::new("js-config");
+        let path = dir.write(
+            "oxstyle.config.mjs",
+            "export default { rules: { 'length-zero-no-unit': true } };",
+        );
+        let (config, issues) = Config::from_file(&path).expect("loads ESM");
+        assert!(issues.is_empty(), "{issues:?}");
+        assert!(config.rules.contains_key("length-zero-no-unit"));
+
+        let path = dir.write(
+            "config.cjs",
+            "module.exports = { rules: { 'block-no-empty': true } };",
+        );
+        let (config, issues) = Config::from_file(&path).expect("loads CJS");
+        assert!(issues.is_empty(), "{issues:?}");
+        assert!(config.rules.contains_key("block-no-empty"));
+
+        let path = dir.write(
+            "split.mjs",
+            "export default { rules: { 'color-named': /never/ } };",
+        );
+        let (config, _) = Config::from_file(&path).expect("loads RegExp");
+        assert_eq!(
+            config.print_value(&dir.0.join("a.css"))["rules"]["color-named"],
+            json!(["/never/"])
+        );
     }
 
     #[test]
@@ -995,58 +1071,6 @@ mod tests {
     }
 
     #[test]
-    fn package_json_uses_the_oxstyle_key_before_the_stylelint_key() {
-        let dir = TempDir::new("package");
-        let path = dir.write(
-            PACKAGE_JSON,
-            r#"{ "name": "x", "oxstyle": { "rules": { "block-no-empty": true } }, "stylelint": { "rules": { "length-zero-no-unit": true } } }"#,
-        );
-        let (config, _) = Config::from_file(&path).expect("loads");
-        assert!(config.rules.contains_key("block-no-empty"));
-        assert!(!config.rules.contains_key("length-zero-no-unit"));
-        assert_eq!(config.base_dir(), dir.0);
-
-        let fallback = TempDir::new("package-fallback");
-        let path = fallback.write(PACKAGE_JSON, PACKAGE_WITH_CONFIG);
-        let (config, _) = Config::from_file(&path).expect("loads");
-        assert!(config.rules.contains_key("length-zero-no-unit"));
-        assert_eq!(config.base_dir(), fallback.0);
-
-        let null_fallback = TempDir::new("package-null-fallback");
-        let path = null_fallback.write(
-            PACKAGE_JSON,
-            r#"{ "oxstyle": null, "stylelint": { "rules": { "length-zero-no-unit": true } } }"#,
-        );
-        let (config, _) = Config::from_file(&path).expect("fallback loads");
-        assert!(config.rules.contains_key("length-zero-no-unit"));
-
-        let plain = TempDir::new("package-plain");
-        let path = plain.write(PACKAGE_JSON, r#"{ "name": "x" }"#);
-        assert!(matches!(
-            load_error(&path),
-            ConfigError::MissingConfigKey { .. }
-        ));
-
-        let null = TempDir::new("package-null");
-        let path = null.write(PACKAGE_JSON, r#"{ "oxstyle": null }"#);
-        assert!(matches!(
-            load_error(&path),
-            ConfigError::MissingConfigKey { .. }
-        ));
-
-        let legacy_null = TempDir::new("package-legacy-null");
-        let path = legacy_null.write(PACKAGE_JSON, r#"{ "stylelint": null }"#);
-        assert!(matches!(
-            load_error(&path),
-            ConfigError::MissingConfigKey { .. }
-        ));
-
-        let wrong_type = TempDir::new("package-wrong-type");
-        let path = wrong_type.write(PACKAGE_JSON, r#"{ "oxstyle": "config.json" }"#);
-        assert!(matches!(load_error(&path), ConfigError::NotAnObject { .. }));
-    }
-
-    #[test]
     fn imports_merge_in_order_and_concatenate_arrays() {
         let dir = TempDir::new("imports-order");
         dir.write(
@@ -1058,7 +1082,7 @@ mod tests {
             r#"{ "ignoreFiles": ["b/**"], "rules": { "length-zero-no-unit": true } }"#,
         );
         let path = dir.write(
-            ".stylelintrc.json",
+            ".oxstylerc.json",
             r#"{
                 "$import": ["./base1.json", "./base2.json"],
                 "ignoreFiles": ["c/**"],
@@ -1078,7 +1102,7 @@ mod tests {
         let dir = TempDir::new("import-relative");
         dir.write("shared.json", r#"{ "rules": { "block-no-empty": true } }"#);
         let path = dir.write(
-            "configs/.stylelintrc.json",
+            "configs/.oxstylerc.json",
             r#"{ "$import": "../shared.json", "rules": { "length-zero-no-unit": true } }"#,
         );
         let (config, issues) = Config::from_file(&path).expect("loads");
@@ -1146,7 +1170,7 @@ mod tests {
     #[test]
     fn missing_import_is_an_io_error() {
         let dir = TempDir::new("import-missing");
-        let path = dir.write(".stylelintrc.json", r#"{ "$import": "./nope.json" }"#);
+        let path = dir.write(".oxstylerc.json", r#"{ "$import": "./nope.json" }"#);
         assert!(matches!(load_error(&path), ConfigError::Io { .. }));
     }
 
@@ -1162,30 +1186,6 @@ mod tests {
         dir.write("array.json", "[]");
         let path = dir.write("uses-array.json", r#"{ "$import": "./array.json" }"#);
         assert!(matches!(load_error(&path), ConfigError::NotAnObject { .. }));
-    }
-
-    #[test]
-    fn package_json_stylelint_can_import() {
-        let dir = TempDir::new("import-package-stylelint");
-        dir.write("base.json", r#"{ "rules": { "block-no-empty": true } }"#);
-        let path = dir.write(
-            PACKAGE_JSON,
-            r#"{ "name": "x", "stylelint": { "$import": "./base.json", "rules": { "length-zero-no-unit": true } } }"#,
-        );
-        let (config, issues) = Config::from_file(&path).expect("loads");
-        assert!(issues.is_empty(), "{issues:?}");
-        assert!(config.rules.contains_key("block-no-empty"));
-        assert!(config.rules.contains_key("length-zero-no-unit"));
-    }
-
-    #[test]
-    fn importing_a_package_json_extracts_its_stylelint_key() {
-        let dir = TempDir::new("import-package-file");
-        dir.write(PACKAGE_JSON, PACKAGE_WITH_CONFIG);
-        let path = dir.write("root.json", r#"{ "$import": "./package.json" }"#);
-        let (config, issues) = Config::from_file(&path).expect("loads");
-        assert!(issues.is_empty(), "{issues:?}");
-        assert!(config.rules.contains_key("length-zero-no-unit"));
     }
 
     #[test]
@@ -1206,7 +1206,7 @@ mod tests {
     #[test]
     fn find_walks_up_and_returns_the_nearest_config() {
         let dir = TempDir::new("find");
-        dir.write(".stylelintrc.json", RULES);
+        dir.write(".oxstylerc.json", RULES);
         let nested = dir.dir("a/b");
         let found = Config::find(&nested).expect("found");
         let (config, _) = Config::from_file(&found).expect("loads");
@@ -1217,8 +1217,8 @@ mod tests {
     #[test]
     fn find_prefers_the_nearest_directory() {
         let dir = TempDir::new("find-nearest");
-        dir.write(".stylelintrc.json", RULES);
-        let inner = dir.write("a/.stylelintrc.json", RULES);
+        dir.write(".oxstylerc.json", RULES);
+        let inner = dir.write("a/.oxstylerc.json", RULES);
         let nested = dir.dir("a/b");
         assert_eq!(Config::find(&nested), Some(inner));
     }
@@ -1226,8 +1226,8 @@ mod tests {
     #[test]
     fn find_resolves_parent_segments_in_the_start_path() {
         let dir = TempDir::new("find-dotdot");
-        let root_config = dir.write(".stylelintrc.json", RULES);
-        dir.write("x/.stylelintrc.json", RULES);
+        let root_config = dir.write(".oxstylerc.json", RULES);
+        dir.write("x/.oxstylerc.json", RULES);
         let y = dir.dir("x/y");
         // `x/y/../..` denotes the root; walking its lexical ancestors would hit `x` first.
         let start = y.join("..").join("..");
@@ -1237,7 +1237,7 @@ mod tests {
     #[test]
     fn find_accepts_a_file_as_the_starting_point() {
         let dir = TempDir::new("find-from-file");
-        let config = dir.write(".stylelintrc.json", RULES);
+        let config = dir.write(".oxstylerc.json", RULES);
         let file = dir.write("src/a.css", "");
         assert_eq!(Config::find(&file), Some(config));
     }
@@ -1258,8 +1258,8 @@ mod tests {
                 .cow_replace('/', "-")
                 .into_owned();
             let dir = TempDir::new(&format!("name-{safe}"));
-            let content = if *name == PACKAGE_JSON {
-                PACKAGE_WITH_CONFIG
+            let content = if name.ends_with(".ts") || name.ends_with(".mts") {
+                "export default {};"
             } else {
                 "{}"
             };
@@ -1271,172 +1271,64 @@ mod tests {
     #[test]
     fn dedicated_config_files_are_ordered_by_priority() {
         let dir = TempDir::new("priority");
-        dir.write("stylelint.config.js", "module.exports = {};");
-        dir.write(".stylelintrc.json", RULES);
-        let first = dir.write(".stylelintrc", RULES);
-        assert_eq!(find_in(once(dir.0.as_path())), Some(first));
-
-        dir.write(".oxstylerc.json", RULES);
-        let native = dir.write(".oxstylerc", RULES);
-        assert_eq!(find_in(once(dir.0.as_path())), Some(native));
+        dir.write("oxstyle.config.mts", "export default {};");
+        dir.write("oxstyle.config.ts", "export default {};");
+        let jsonc = dir.write(".oxstylerc.jsonc", "{}");
+        let first = dir.write(".oxstylerc.json", "{}");
+        assert_eq!(find_in(once(dir.0.as_path())), Some(first.clone()));
+        fs::remove_file(&first).expect("remove json");
+        assert_eq!(find_in(once(dir.0.as_path())), Some(jsonc.clone()));
+        fs::remove_file(&jsonc).expect("remove jsonc");
+        let ts = dir.write("oxstyle.config.ts", "export default {};");
+        assert_eq!(find_in(once(dir.0.as_path())), Some(ts));
     }
 
     #[test]
-    fn oxstyle_config_names_win_over_stylelint_fallback_names() {
-        let dir = TempDir::new("priority-oxstyle");
-        dir.write(".stylelintrc.json", RULES);
-        dir.write("stylelint.config.js", "module.exports = {};");
-        let expected = dir.write(".oxstylerc.json", RULES);
-        assert_eq!(find_in(once(dir.0.as_path())), Some(expected));
-
-        let config_dir = TempDir::new("priority-oxstyle-config-dir");
-        config_dir.write(".config/stylelintrc.json", RULES);
-        let expected = config_dir.write(".config/oxstylerc.json", RULES);
-        assert_eq!(find_in(once(config_dir.0.as_path())), Some(expected));
-    }
-
-    #[test]
-    fn package_json_is_checked_before_dedicated_config_files() {
-        // cosmiconfig's default searchPlaces list puts `package.json` first.
-        let dir = TempDir::new("priority-package");
-        let package = dir.write(PACKAGE_JSON, PACKAGE_WITH_CONFIG);
-        dir.write(".stylelintrc.json", RULES);
-        assert_eq!(find_in(once(dir.0.as_path())), Some(package));
-    }
-
-    #[test]
-    fn config_directory_files_are_searched_before_stylelint_config() {
-        let dir = TempDir::new("priority-config-dir");
-        dir.write("stylelint.config.js", "module.exports = {};");
-        let expected = dir.write(".config/stylelintrc.json", RULES);
-        assert_eq!(find_in(once(dir.0.as_path())), Some(expected));
-    }
-
-    #[test]
-    fn stylelint_config_json_is_not_a_search_place() {
-        let dir = TempDir::new("no-stylelint-config-json");
-        dir.write("stylelint.config.json", RULES);
-        dir.write("oxstyle.config.json", RULES);
+    fn stylelint_and_legacy_config_names_are_not_discovered() {
+        let dir = TempDir::new("ignored-names");
+        for name in [
+            ".stylelintrc",
+            ".stylelintrc.json",
+            "stylelint.config.js",
+            "oxstyle.config.json",
+            "oxstyle.config.js",
+            ".oxstylerc",
+            ".oxstylerc.js",
+            ".config/oxstylerc.json",
+            "package.json",
+        ] {
+            dir.write(name, RULES);
+        }
         assert_eq!(find_in(once(dir.0.as_path())), None);
     }
 
     #[test]
-    fn find_uses_package_json_and_skips_unrelated_ones() {
-        let dir = TempDir::new("find-package");
-        dir.write(PACKAGE_JSON, PACKAGE_WITH_CONFIG);
-        let inner = dir.dir("inner");
-        fs::write(inner.join(PACKAGE_JSON), r#"{ "name": "unrelated" }"#)
-            .expect("write unrelated package.json");
-        let found = Config::find(&inner).expect("found");
-        let (config, _) = Config::from_file(&found).expect("loads");
-        assert_eq!(config.base_dir(), dir.0);
-    }
-
-    #[test]
-    fn package_json_without_a_stylelint_value_is_not_a_config() {
-        let dir = TempDir::new("find-dependency");
-        dir.write(
-            PACKAGE_JSON,
-            r#"{ "devDependencies": { "stylelint": "^16.0.0" } }"#,
-        );
-        assert_eq!(find_in(once(dir.0.as_path())), None);
-
-        let null = TempDir::new("find-null-value");
-        null.write(PACKAGE_JSON, r#"{ "stylelint": null }"#);
-        assert_eq!(find_in(once(null.0.as_path())), None);
-    }
-
-    #[test]
-    fn package_json_with_non_object_stylelint_is_still_a_search_hit() {
-        let dir = TempDir::new("find-string-value");
-        let package = dir.write(PACKAGE_JSON, r#"{ "stylelint": "x" }"#);
-        assert_eq!(find_in(once(dir.0.as_path())), Some(package.clone()));
-        assert!(matches!(
-            load_error(&package),
-            ConfigError::NotAnObject { .. }
-        ));
-    }
-
-    #[test]
-    fn broken_package_json_is_returned_so_load_can_report_it() {
-        let dir = TempDir::new("find-broken-package");
-        let package = dir.write(PACKAGE_JSON, r#"{ "stylelint": { "#);
-        assert_eq!(find_in(once(dir.0.as_path())), Some(package.clone()));
-        assert!(matches!(load_error(&package), ConfigError::Parse { .. }));
-    }
-
-    #[test]
-    fn package_json_with_a_bom_is_found_and_loaded() {
-        let dir = TempDir::new("find-bom-package");
-        dir.write(PACKAGE_JSON, &format!("\u{feff}{PACKAGE_WITH_CONFIG}"));
-        let found = Config::find(&dir.0).expect("found");
-        assert!(is_package_file(&found));
-        assert!(Config::from_file(&found).is_ok());
-    }
-
-    #[test]
-    fn empty_and_null_config_files_are_skipped() {
+    fn empty_and_null_json_configs_are_skipped() {
         let dir = TempDir::new("find-skip-empty");
-        let root = dir.write(PACKAGE_JSON, PACKAGE_WITH_CONFIG);
+        let root = dir.write(".oxstylerc.json", RULES);
         let inner = dir.dir("inner");
-        dir.write("inner/.stylelintrc.json", "  \n");
+        dir.write("inner/.oxstylerc.json", "  \n");
         assert_eq!(Config::find(&inner), Some(root));
 
         let null_dir = TempDir::new("find-skip-null");
-        let root = null_dir.write(PACKAGE_JSON, PACKAGE_WITH_CONFIG);
+        let root = null_dir.write(".oxstylerc.json", RULES);
         let inner = null_dir.dir("inner");
-        null_dir.write("inner/.stylelintrc.json", "null");
-        assert_eq!(Config::find(&inner), Some(root));
-
-        let extensionless_dir = TempDir::new("find-skip-extensionless-null");
-        let root = extensionless_dir.write(PACKAGE_JSON, PACKAGE_WITH_CONFIG);
-        let inner = extensionless_dir.dir("inner");
-        extensionless_dir.write("inner/.stylelintrc", "null");
+        null_dir.write("inner/.oxstylerc.jsonc", "/* empty */ null");
         assert_eq!(Config::find(&inner), Some(root));
     }
 
     #[test]
-    fn empty_unsupported_files_are_skipped_by_search() {
-        let dir = TempDir::new("find-empty-js");
-        dir.write("stylelint.config.js", " \n");
-        assert_eq!(find_in(once(dir.0.as_path())), None);
-    }
-
-    #[test]
-    fn js_config_files_differ_from_stylelint_they_are_unsupported() {
-        // D1: Stylelint loads JS/TS configs; oxstyle reads only JSON.
-        for extension in JS_TS_EXTENSIONS {
-            for prefix in ["oxstyle", "stylelint"] {
-                let dir = TempDir::new(&format!("js-config-{prefix}-{extension}"));
-                let path = dir.write(
-                    &format!("{prefix}.config.{extension}"),
-                    "export default {};",
-                );
-                assert!(matches!(
-                    Config::from_file(&path),
-                    Err(ConfigError::Unsupported { .. })
-                ));
-            }
-        }
-    }
-
-    #[test]
-    fn unsupported_config_found_on_the_way_fails_on_load() {
-        let dir = TempDir::new("find-js");
-        dir.write("oxstyle.config.js", "module.exports = {}");
-        let found = Config::find(&dir.0).expect("found");
-        assert_eq!(found, dir.0.join("oxstyle.config.js"));
-        assert!(matches!(
-            load_error(&found),
-            ConfigError::Unsupported { .. }
-        ));
+    fn invalid_jsonc_configs_stop_search_so_load_can_report_the_error() {
+        let dir = TempDir::new("find-invalid-jsonc");
+        let config = dir.write(".oxstylerc.jsonc", "{ nope");
+        assert_eq!(Config::find(&dir.0), Some(config));
     }
 
     #[test]
     fn config_basedir_overrides_the_config_directory() {
         let dir = TempDir::new("basedir");
         let path = dir.write(
-            ".stylelintrc.json",
+            ".oxstylerc.json",
             r#"{ "referenceFiles": "tokens.scss",
                  "overrides": [{ "files": "*.scss", "rules": { "block-no-empty": true } }] }"#,
         );
@@ -1472,7 +1364,7 @@ mod tests {
             } }"#,
         );
         let path = dir.write(
-            ".stylelintrc.json",
+            ".oxstylerc.json",
             r#"{ "extends": ["./middle.json", "./last.json"],
                  "rules": { "color-named": "never" } }"#,
         );
@@ -1500,7 +1392,7 @@ mod tests {
                  "rules": { "block-no-empty": true } }"#,
         );
         let path = dir.write(
-            "configs/.stylelintrc.json",
+            "configs/.oxstylerc.json",
             r#"{ "extends": "../shared/base.json" }"#,
         );
         let (config, issues) = Config::from_file(&path).expect("loads");
@@ -1509,7 +1401,7 @@ mod tests {
         assert_eq!(config.ignore_files, ["../shared/vendor/**"]);
 
         let other = dir.write(
-            "other/.stylelintrc.json",
+            "other/.oxstylerc.json",
             r#"{ "extends": "./base-in-shared.json" }"#,
         );
         dir.write(
@@ -1547,7 +1439,11 @@ mod tests {
         );
         dir.write(
             "node_modules/stylelint-config-field/package.json",
-            r#"{ "name": "stylelint-config-field", "stylelint": { "rules": { "length-zero-no-unit": true } } }"#,
+            r#"{ "name": "stylelint-config-field", "exports": "./config.json" }"#,
+        );
+        dir.write(
+            "node_modules/stylelint-config-field/config.json",
+            r#"{ "rules": { "length-zero-no-unit": true } }"#,
         );
         dir.write(
             "node_modules/@scope/stylelint-config/package.json",
@@ -1558,7 +1454,7 @@ mod tests {
             r#"{ "rules": { "color-named": "never" } }"#,
         );
         let path = dir.write(
-            "project/configs/.stylelintrc.json",
+            "project/configs/.oxstylerc.json",
             r#"{ "extends": [
                 "stylelint-config-json",
                 "stylelint-config-field",
@@ -1576,7 +1472,7 @@ mod tests {
     fn missing_package_extends_error_matches_stylelint() {
         let dir = TempDir::new("extends-missing-package");
         let path = dir.write(
-            ".stylelintrc.json",
+            ".oxstylerc.json",
             r#"{ "extends": "stylelint-config-missing" }"#,
         );
         let error = load_error(&path);
@@ -1594,7 +1490,7 @@ mod tests {
             "base.json",
             r#"{ "validate": false, "rules": { "no-such-rule": true } }"#,
         );
-        let path = dir.write(".stylelintrc.json", r#"{ "extends": "./base.json" }"#);
+        let path = dir.write(".oxstylerc.json", r#"{ "extends": "./base.json" }"#);
         let (config, issues) = Config::from_file(&path).expect("loads");
         assert!(issues.is_empty(), "{issues:?}");
         assert!(config.rules.contains_key("no-such-rule"));
@@ -1602,34 +1498,39 @@ mod tests {
     }
 
     #[test]
-    fn js_extends_differ_from_stylelint_they_are_unsupported() {
-        // D1: Stylelint loads JS/TS configs through its module resolver; oxstyle reads
-        // JSON only and reports the unsupported format instead of executing code.
+    fn js_extends_resolve_through_node_modules_and_relative_paths() {
         let dir = TempDir::new("extends-js");
-        dir.write("base.js", "module.exports = { rules: {} };");
-        let path = dir.write(".stylelintrc.json", r#"{ "extends": "./base.js" }"#);
-        assert!(matches!(load_error(&path), ConfigError::Unsupported { .. }));
+        dir.write(
+            "base.mjs",
+            "export default { rules: { 'block-no-empty': true } };",
+        );
+        let path = dir.write(".oxstylerc.json", r#"{ "extends": "./base.mjs" }"#);
+        let (config, issues) = Config::from_file(&path).expect("loads JS extends");
+        assert!(issues.is_empty(), "{issues:?}");
+        assert!(config.rules.contains_key("block-no-empty"));
 
         dir.write(
             "node_modules/stylelint-config-js/package.json",
-            r#"{ "name": "stylelint-config-js", "main": "index.js" }"#,
+            r#"{ "name": "stylelint-config-js", "main": "index.cjs" }"#,
         );
         dir.write(
-            "node_modules/stylelint-config-js/index.js",
-            "module.exports = { rules: {} };",
+            "node_modules/stylelint-config-js/index.cjs",
+            "module.exports = { rules: { 'length-zero-no-unit': true } };",
         );
         let path = dir.write(
-            "package.json.config.json",
+            "extends-package.json",
             r#"{ "extends": "stylelint-config-js" }"#,
         );
-        assert!(matches!(load_error(&path), ConfigError::Unsupported { .. }));
+        let (config, issues) = Config::from_file(&path).expect("loads JS package");
+        assert!(issues.is_empty(), "{issues:?}");
+        assert!(config.rules.contains_key("length-zero-no-unit"));
     }
 
     #[test]
     fn path_extends_requires_the_filename_and_extension() {
         let dir = TempDir::new("extends-extension");
         dir.write("base.json", r#"{ "rules": { "block-no-empty": true } }"#);
-        let path = dir.write(".stylelintrc.json", r#"{ "extends": "./base" }"#);
+        let path = dir.write(".oxstylerc.json", r#"{ "extends": "./base" }"#);
         assert!(matches!(load_error(&path), ConfigError::NotFound { .. }));
     }
 
@@ -1742,7 +1643,7 @@ mod tests {
                  "overrides": [{ "files": ["*.css"], "rules": { "block-no-empty": null } }] }"#,
         );
         let path = dir.write(
-            ".stylelintrc.json",
+            ".oxstylerc.json",
             r#"{ "extends": "./base.json",
                  "rules": { "block-no-empty": true } }"#,
         );
