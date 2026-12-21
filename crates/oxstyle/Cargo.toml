@@ -23,7 +23,6 @@ ignore = { workspace = true }
 indexmap = "2.14.2"
 memchr = { workspace = true }
 oxc-css-parser = { workspace = true }
-oxc-yaml-parser = { workspace = true }
 rayon = { workspace = true }
 regex = { workspace = true }
 regress = "0.12.0"

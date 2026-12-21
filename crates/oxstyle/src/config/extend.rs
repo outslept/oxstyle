@@ -1,6 +1,6 @@
-//! Resolving `extends`: built-in presets, JSON/YAML config files and JSON/YAML
-//! packages. The resolver works on raw config objects before `raw::build` parses
-//! them into [`super::Config`].
+//! Resolving `extends`: built-in presets, JSON config files and JSON packages.
+//! The resolver works on raw config objects before `raw::build` parses them into
+//! [`super::Config`].
 //!
 //! The result keeps the config hierarchy instead of flattening it: a config has its
 //! own fields, its extended configs in order, and its override entries (each with an

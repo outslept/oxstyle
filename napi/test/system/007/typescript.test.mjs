@@ -16,6 +16,6 @@ test('typescript_config_differs_from_stylelint_it_is_unsupported', async () => {
 				files: caseFilePath(CASE_NUMBER, 'fixtures/stylesheet.css'),
 				configFile: caseFilePath(CASE_NUMBER, 'fixtures/config.ts'),
 			}),
-		/Unsupported config format.*use JSON or YAML/,
+		/Unsupported config format.*use JSON/,
 	);
 });

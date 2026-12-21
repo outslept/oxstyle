@@ -15,7 +15,7 @@ test(
 					files: [caseFilePath('stylesheet.css')],
 					configFile: caseFilePath('config.cjs'),
 				}),
-			/Unsupported config format.*use JSON or YAML/,
+			/Unsupported config format.*use JSON/,
 		);
 	},
 	{ timeout: 20000 },

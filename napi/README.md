@@ -52,9 +52,9 @@ const result = await lint({
 
 ## Configuration
 
-Configuration uses Stylelint's shapes in JSON and YAML files, including `extends`, `overrides`,
-`ignoreFiles`, `defaultSeverity`, `languageOptions` and linter options. JavaScript and
-TypeScript config files, JavaScript plugins and custom syntax modules are not executed.
+Configuration uses Stylelint's shapes in JSON files, including `extends`, `overrides`,
+`ignoreFiles`, `defaultSeverity`, `languageOptions` and linter options. JavaScript,
+TypeScript and YAML config files, JavaScript plugins and custom syntax modules are not executed.
 `configuration_schema.json` ships with the package for editor completion and validation; set
 `"$schema": "./node_modules/oxstyle/configuration_schema.json"` in a JSON config.
 

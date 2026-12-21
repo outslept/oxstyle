@@ -17,6 +17,6 @@ test('yarn_pnp_config_differs_from_stylelint_it_is_unsupported', async () => {
 				files: caseFilePath(CASE_NUMBER, 'templates/combined/stylesheet.css'),
 				configFile: caseFilePath(CASE_NUMBER, 'templates/combined/config.mjs'),
 			}),
-		/Unsupported config format.*use JSON or YAML/,
+		/Unsupported config format.*use JSON/,
 	);
 });

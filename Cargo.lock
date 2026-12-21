@@ -871,15 +871,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "oxc-yaml-parser"
-version = "0.0.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bc01004cb7510c55ca63cacff6222877f1a9e57af40f2bf08a1b125f887504ee"
-dependencies = [
- "oxc_allocator",
-]
-
-[[package]]
 name = "oxc_allocator"
 version = "0.159.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -907,7 +898,6 @@ dependencies = [
  "indexmap",
  "memchr",
  "oxc-css-parser",
- "oxc-yaml-parser",
  "rayon",
  "regex",
  "regress",

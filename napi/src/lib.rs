@@ -114,9 +114,9 @@ pub struct LinterOptions {
     /// Inline configuration takes precedence over a discovered file.
     #[napi(ts_type = "StylelintConfig")]
     pub config: Option<Value>,
-    /// Path to a JSON or YAML Stylelint configuration file.
+    /// Path to a JSON Stylelint configuration file.
     ///
-    /// JavaScript and TypeScript configuration files are not supported (D1).
+    /// JavaScript, TypeScript and YAML configuration files are not supported (D1).
     ///
     /// @see [configFile](https://stylelint.io/user-guide/options/#configfile)
     pub config_file: Option<String>,

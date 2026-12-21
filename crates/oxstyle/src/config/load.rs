@@ -31,16 +31,12 @@ const SEARCH_PLACES: &[&str] = &[
     PACKAGE_JSON,
     ".oxstylerc",
     ".oxstylerc.json",
-    ".oxstylerc.yaml",
-    ".oxstylerc.yml",
     ".oxstylerc.js",
     ".oxstylerc.ts",
     ".oxstylerc.cjs",
     ".oxstylerc.mjs",
     ".config/oxstylerc",
     ".config/oxstylerc.json",
-    ".config/oxstylerc.yaml",
-    ".config/oxstylerc.yml",
     ".config/oxstylerc.js",
     ".config/oxstylerc.ts",
     ".config/oxstylerc.cjs",
@@ -51,16 +47,12 @@ const SEARCH_PLACES: &[&str] = &[
     "oxstyle.config.mjs",
     ".stylelintrc",
     ".stylelintrc.json",
-    ".stylelintrc.yaml",
-    ".stylelintrc.yml",
     ".stylelintrc.js",
     ".stylelintrc.ts",
     ".stylelintrc.cjs",
     ".stylelintrc.mjs",
     ".config/stylelintrc",
     ".config/stylelintrc.json",
-    ".config/stylelintrc.yaml",
-    ".config/stylelintrc.yml",
     ".config/stylelintrc.js",
     ".config/stylelintrc.ts",
     ".config/stylelintrc.cjs",
@@ -75,8 +67,6 @@ const SEARCH_PLACES: &[&str] = &[
 const GLOBAL_SEARCH_PLACES: &[&str] = &[
     "config",
     "config.json",
-    "config.yaml",
-    "config.yml",
     "config.js",
     "config.ts",
     "config.cjs",
@@ -86,21 +76,14 @@ const GLOBAL_SEARCH_PLACES: &[&str] = &[
 #[derive(Clone, Copy)]
 enum Format {
     Json,
-    Yaml,
     Unsupported,
 }
 
-/// Loader selection exactly like cosmiconfig's `defaultLoaders`: `.json` is JSON,
-/// `.yaml`/`.yml` and extensionless files are YAML, everything else has no loader.
+/// Loader selection: `.json` and extensionless files use JSON, everything else has no loader.
 fn format_of(path: &Path) -> Format {
     match path.extension().and_then(|extension| extension.to_str()) {
-        None => Format::Yaml,
+        None => Format::Json,
         Some(extension) if extension.eq_ignore_ascii_case("json") => Format::Json,
-        Some(extension)
-            if extension.eq_ignore_ascii_case("yaml") || extension.eq_ignore_ascii_case("yml") =>
-        {
-            Format::Yaml
-        }
         Some(_) => Format::Unsupported,
     }
 }
@@ -196,13 +179,8 @@ fn resolve_existing_target(path: &Path) -> Option<PathBuf> {
     if path.is_file() {
         return Some(absolute(path));
     }
-    for extension in ["json", "yaml", "yml"] {
-        let candidate = append_extension(path, extension);
-        if candidate.is_file() {
-            return Some(absolute(&candidate));
-        }
-    }
-    None
+    let candidate = append_extension(path, "json");
+    candidate.is_file().then(|| absolute(&candidate))
 }
 
 fn exports_target(value: &Value) -> Option<&str> {
@@ -257,14 +235,7 @@ fn resolve_package_target(package_dir: &Path, subpath: Option<&str>) -> Option<P
             return Some(path);
         }
     }
-    for name in [
-        "index.json",
-        "index.yaml",
-        "index.yml",
-        "index.js",
-        "index.cjs",
-        "index.mjs",
-    ] {
+    for name in ["index.json", "index.js", "index.cjs", "index.mjs"] {
         let candidate = package_dir.join(name);
         if candidate.is_file() {
             return Some(absolute(&candidate));
@@ -307,8 +278,8 @@ fn resolve_package(lookup: &str, config_dir: &Path, cwd: &Path) -> Option<PathBu
 }
 
 /// Resolves an `extends` lookup against `config_dir`, falling back to `cwd` for
-/// package modules. Path-like values resolve to a JSON/YAML file; bare names resolve
-/// through `node_modules` using `exports`, `main`, or an index JSON/YAML file.
+/// package modules. Path-like values resolve to a JSON file; bare names resolve
+/// through `node_modules` using `exports`, `main`, or an index JSON file.
 pub(super) fn resolve_extend_target(
     lookup: &str,
     config_dir: &Path,
@@ -371,7 +342,6 @@ fn parse_json(text: &str) -> Result<Value, String> {
 fn parse_config(path: &Path, format: Format, text: &str) -> Result<Value, ConfigError> {
     let parsed = match format {
         Format::Json => parse_json(text),
-        Format::Yaml => super::yaml::parse_yaml(text),
         Format::Unsupported => {
             return Err(ConfigError::Unsupported {
                 path: path.to_path_buf(),
@@ -563,18 +533,13 @@ fn stops_search(path: &Path) -> bool {
             // The file exists and is not empty: return it so `from_file` reports the error.
             Err(_) => true,
         },
-        Format::Yaml => match super::yaml::parse_yaml(&text) {
-            Ok(value) => extract_config(path, value).is_some(),
-            Err(_) => true,
-        },
     }
 }
 
 impl Config {
     /// Reads and validates the config file at `path`.
     ///
-    /// `.json` files use strict JSON; `.yaml`, `.yml` and extensionless files
-    /// (including `.oxstylerc`) use YAML, which also accepts JSON syntax. For a
+    /// `.json` and extensionless files (including `.oxstylerc`) use strict JSON. For a
     /// `package.<ext>` file the config is the value under its `oxstyle` key, falling
     /// back to its `stylelint` key.
     ///
@@ -588,9 +553,9 @@ impl Config {
     ///
     /// # Errors
     ///
-    /// [`ConfigError::Unsupported`] for JS/TS or unknown extensions (checked before
-    /// reading), [`ConfigError::Io`] if the file or an imported file cannot be read,
-    /// [`ConfigError::Parse`] for invalid JSON/YAML or malformed `$import`,
+    /// [`ConfigError::Unsupported`] for JS/TS, YAML, or unknown extensions (checked
+    /// before reading), [`ConfigError::Io`] if the file or an imported file cannot be read,
+    /// [`ConfigError::Parse`] for invalid JSON or malformed `$import`,
     /// [`ConfigError::NotAnObject`] if the top level (or an imported config) is not an
     /// object, and [`ConfigError::MissingConfigKey`] for a package file without a
     /// non-null `oxstyle` or `stylelint` value.
@@ -959,26 +924,33 @@ mod tests {
     }
 
     #[test]
-    fn yaml_configs_are_loaded() {
-        let dir = TempDir::new("yaml");
-        let yaml = "rules:\n  length-zero-no-unit: true\n";
-        for name in [".stylelintrc.yaml", ".stylelintrc.yml", ".stylelintrc"] {
-            let path = dir.write(name, yaml);
-            let (config, issues) = Config::from_file(&path).expect("loads yaml");
+    fn extensionless_configs_are_loaded_as_json() {
+        let dir = TempDir::new("extensionless");
+        for name in [".stylelintrc", ".oxstylerc", "stylelintrc-json"] {
+            let path = dir.write(name, RULES);
+            let (config, issues) = Config::from_file(&path).expect("loads JSON");
             assert!(issues.is_empty(), "{name}: {issues:?}");
             assert!(config.rules.contains_key("length-zero-no-unit"), "{name}");
         }
-        let path = dir.write("stylelintrc-json", RULES);
-        let (config, issues) = Config::from_file(&path).expect("extensionless JSON is YAML");
-        assert!(issues.is_empty(), "{issues:?}");
-        assert!(config.rules.contains_key("length-zero-no-unit"));
     }
 
     #[test]
-    fn invalid_yaml_is_a_parse_error() {
-        let dir = TempDir::new("bad-yaml");
-        let path = dir.write(".stylelintrc.yaml", "rules: [unterminated\n");
+    fn invalid_json_in_an_extensionless_config_is_a_parse_error() {
+        let dir = TempDir::new("bad-extensionless");
+        let path = dir.write(".stylelintrc", "{ nope");
         assert!(matches!(load_error(&path), ConfigError::Parse { .. }));
+    }
+
+    #[test]
+    fn yaml_configs_are_unsupported_and_not_discovered() {
+        let dir = TempDir::new("yaml-unsupported");
+        for name in [".oxstylerc.yaml", ".stylelintrc.yml", "config.yaml"] {
+            let path = dir.write(name, "rules:\n  length-zero-no-unit: true\n");
+            let error = load_error(&path);
+            assert!(matches!(error, ConfigError::Unsupported { .. }), "{name}");
+            assert!(error.to_string().contains("use JSON"), "{name}");
+        }
+        assert_eq!(find_in(once(dir.0.as_path())), None);
     }
 
     #[test]
@@ -1072,28 +1044,6 @@ mod tests {
         let wrong_type = TempDir::new("package-wrong-type");
         let path = wrong_type.write(PACKAGE_JSON, r#"{ "oxstyle": "config.json" }"#);
         assert!(matches!(load_error(&path), ConfigError::NotAnObject { .. }));
-    }
-
-    #[test]
-    fn package_yaml_also_extracts_the_oxstyle_and_stylelint_keys() {
-        let dir = TempDir::new("package-yaml");
-        let path = dir.write(
-            "package.yaml",
-            "name: x\noxstyle:\n  rules:\n    block-no-empty: true\nstylelint:\n  rules:\n    length-zero-no-unit: true\n",
-        );
-        let (config, issues) = Config::from_file(&path).expect("loads");
-        assert!(issues.is_empty(), "{issues:?}");
-        assert!(config.rules.contains_key("block-no-empty"));
-        assert!(!config.rules.contains_key("length-zero-no-unit"));
-
-        let fallback = TempDir::new("package-yaml-fallback");
-        let path = fallback.write(
-            "package.yaml",
-            "name: x\nstylelint:\n  rules:\n    length-zero-no-unit: true\n",
-        );
-        let (config, issues) = Config::from_file(&path).expect("loads");
-        assert!(issues.is_empty(), "{issues:?}");
-        assert!(config.rules.contains_key("length-zero-no-unit"));
     }
 
     #[test]
@@ -1438,10 +1388,10 @@ mod tests {
         null_dir.write("inner/.stylelintrc.json", "null");
         assert_eq!(Config::find(&inner), Some(root));
 
-        let yaml_dir = TempDir::new("find-skip-yaml-comment");
-        let root = yaml_dir.write(PACKAGE_JSON, PACKAGE_WITH_CONFIG);
-        let inner = yaml_dir.dir("inner");
-        yaml_dir.write("inner/.stylelintrc", "# nothing here\n");
+        let extensionless_dir = TempDir::new("find-skip-extensionless-null");
+        let root = extensionless_dir.write(PACKAGE_JSON, PACKAGE_WITH_CONFIG);
+        let inner = extensionless_dir.dir("inner");
+        extensionless_dir.write("inner/.stylelintrc", "null");
         assert_eq!(Config::find(&inner), Some(root));
     }
 
@@ -1454,7 +1404,7 @@ mod tests {
 
     #[test]
     fn js_config_files_differ_from_stylelint_they_are_unsupported() {
-        // D1: Stylelint loads JS/TS configs; oxstyle reads only JSON and YAML.
+        // D1: Stylelint loads JS/TS configs; oxstyle reads only JSON.
         for extension in JS_TS_EXTENSIONS {
             for prefix in ["oxstyle", "stylelint"] {
                 let dir = TempDir::new(&format!("js-config-{prefix}-{extension}"));
@@ -1585,7 +1535,7 @@ mod tests {
     }
 
     #[test]
-    fn extends_resolves_json_and_yaml_packages_from_node_modules_ancestors() {
+    fn extends_resolves_json_packages_from_node_modules_ancestors() {
         let dir = TempDir::new("extends-packages");
         dir.write(
             "node_modules/stylelint-config-json/package.json",
@@ -1596,8 +1546,8 @@ mod tests {
             r#"{ "rules": { "block-no-empty": true } }"#,
         );
         dir.write(
-            "node_modules/stylelint-config-yaml/package.json",
-            r#"{ "name": "stylelint-config-yaml", "stylelint": { "rules": { "length-zero-no-unit": true } } }"#,
+            "node_modules/stylelint-config-field/package.json",
+            r#"{ "name": "stylelint-config-field", "stylelint": { "rules": { "length-zero-no-unit": true } } }"#,
         );
         dir.write(
             "node_modules/@scope/stylelint-config/package.json",
@@ -1611,7 +1561,7 @@ mod tests {
             "project/configs/.stylelintrc.json",
             r#"{ "extends": [
                 "stylelint-config-json",
-                "stylelint-config-yaml",
+                "stylelint-config-field",
                 "@scope/stylelint-config"
             ] }"#,
         );
@@ -1654,7 +1604,7 @@ mod tests {
     #[test]
     fn js_extends_differ_from_stylelint_they_are_unsupported() {
         // D1: Stylelint loads JS/TS configs through its module resolver; oxstyle reads
-        // JSON/YAML only and reports the unsupported format instead of executing code.
+        // JSON only and reports the unsupported format instead of executing code.
         let dir = TempDir::new("extends-js");
         dir.write("base.js", "module.exports = { rules: {} };");
         let path = dir.write(".stylelintrc.json", r#"{ "extends": "./base.js" }"#);

@@ -141,7 +141,7 @@
           "scope": "resource",
           "type": "string",
           "default": "",
-          "description": "Path to a JSON or YAML configuration file. Use this option if you don't want oxstyle to search for a configuration file."
+          "description": "Path to a JSON configuration file. Use this option if you don't want oxstyle to search for a configuration file."
         },
         "oxstyle.configBasedir": {
           "scope": "resource",

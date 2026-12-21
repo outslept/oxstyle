@@ -1,8 +1,8 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Oxstyle configuration",
-  "description": "Stylelint-compatible oxstyle configuration for `.oxstylerc.json`, `.oxstylerc.yaml` and `.oxstylerc` files (with `.stylelintrc*` fallback). Point `$schema` at `./node_modules/oxstyle/configuration_schema.json` for editor completion and validation.",
-  "markdownDescription": "Stylelint-compatible oxstyle configuration for `.oxstylerc.json`, `.oxstylerc.yaml` and `.oxstylerc` files (with `.stylelintrc*` fallback). Point `$schema` at `./node_modules/oxstyle/configuration_schema.json` for editor completion and validation.",
+  "description": "Stylelint-compatible oxstyle configuration for `.oxstylerc.json` and `.oxstylerc` files (with `.stylelintrc*` fallback). Point `$schema` at `./node_modules/oxstyle/configuration_schema.json` for editor completion and validation.",
+  "markdownDescription": "Stylelint-compatible oxstyle configuration for `.oxstylerc.json` and `.oxstylerc` files (with `.stylelintrc*` fallback). Point `$schema` at `./node_modules/oxstyle/configuration_schema.json` for editor completion and validation.",
   "type": "object",
   "properties": {
     "$schema": {
@@ -11,8 +11,8 @@
       "type": "string"
     },
     "$import": {
-      "description": "Path or list of paths to JSON or YAML configuration files to import.\r\n\r\nPaths resolve relative to the containing configuration file. Imported objects merge\r\ndeeply and arrays concatenate, with the containing file applied last. Cycles are\r\nrejected.",
-      "markdownDescription": "Path or list of paths to JSON or YAML configuration files to import.\r\n\r\nPaths resolve relative to the containing configuration file. Imported objects merge\r\ndeeply and arrays concatenate, with the containing file applied last. Cycles are\r\nrejected.",
+      "description": "Path or list of paths to JSON configuration files to import.\r\n\r\nPaths resolve relative to the containing configuration file. Imported objects merge\r\ndeeply and arrays concatenate, with the containing file applied last. Cycles are\r\nrejected.",
+      "markdownDescription": "Path or list of paths to JSON configuration files to import.\r\n\r\nPaths resolve relative to the containing configuration file. Imported objects merge\r\ndeeply and arrays concatenate, with the containing file applied last. Cycles are\r\nrejected.",
       "anyOf": [
         {
           "type": "string"
@@ -26,8 +26,8 @@
       ]
     },
     "extends": {
-      "description": "Configurations to extend.\r\n\r\nEach entry is a package name, a relative JSON or YAML path, or an inline configuration\r\nobject. Configurations are merged in order, with later entries winning. JavaScript and\r\nTypeScript targets are rejected (D1).\n\nSee [extends](https://stylelint.io/user-guide/configure/#extends)",
-      "markdownDescription": "Configurations to extend.\r\n\r\nEach entry is a package name, a relative JSON or YAML path, or an inline configuration\r\nobject. Configurations are merged in order, with later entries winning. JavaScript and\r\nTypeScript targets are rejected (D1).\n\nSee [extends](https://stylelint.io/user-guide/configure/#extends)",
+      "description": "Configurations to extend.\r\n\r\nEach entry is a package name, a relative JSON path, or an inline configuration\r\nobject. Configurations are merged in order, with later entries winning. JavaScript and\r\nTypeScript targets are rejected (D1).\n\nSee [extends](https://stylelint.io/user-guide/configure/#extends)",
+      "markdownDescription": "Configurations to extend.\r\n\r\nEach entry is a package name, a relative JSON path, or an inline configuration\r\nobject. Configurations are merged in order, with later entries winning. JavaScript and\r\nTypeScript targets are rejected (D1).\n\nSee [extends](https://stylelint.io/user-guide/configure/#extends)",
       "anyOf": [
         {
           "type": "string"
@@ -538,8 +538,8 @@
       "type": "object",
       "properties": {
         "extends": {
-          "description": "Configurations to extend.\r\n\r\nEach entry is a package name, a relative JSON or YAML path, or an inline configuration\r\nobject. Configurations are merged in order, with later entries winning. JavaScript and\r\nTypeScript targets are rejected (D1).\n\nSee [extends](https://stylelint.io/user-guide/configure/#extends)",
-          "markdownDescription": "Configurations to extend.\r\n\r\nEach entry is a package name, a relative JSON or YAML path, or an inline configuration\r\nobject. Configurations are merged in order, with later entries winning. JavaScript and\r\nTypeScript targets are rejected (D1).\n\nSee [extends](https://stylelint.io/user-guide/configure/#extends)",
+          "description": "Configurations to extend.\r\n\r\nEach entry is a package name, a relative JSON path, or an inline configuration\r\nobject. Configurations are merged in order, with later entries winning. JavaScript and\r\nTypeScript targets are rejected (D1).\n\nSee [extends](https://stylelint.io/user-guide/configure/#extends)",
+          "markdownDescription": "Configurations to extend.\r\n\r\nEach entry is a package name, a relative JSON path, or an inline configuration\r\nobject. Configurations are merged in order, with later entries winning. JavaScript and\r\nTypeScript targets are rejected (D1).\n\nSee [extends](https://stylelint.io/user-guide/configure/#extends)",
           "anyOf": [
             {
               "type": "string"

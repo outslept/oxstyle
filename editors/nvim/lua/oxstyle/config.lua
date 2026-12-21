@@ -18,8 +18,6 @@ M.root_markers = {
   {
     '.oxstylerc',
     '.oxstylerc.json',
-    '.oxstylerc.yaml',
-    '.oxstylerc.yml',
     'oxstyle.config.js',
     'oxstyle.config.cjs',
     'oxstyle.config.mjs',
@@ -27,8 +25,6 @@ M.root_markers = {
     '.oxstyleignore',
     '.stylelintrc',
     '.stylelintrc.json',
-    '.stylelintrc.yaml',
-    '.stylelintrc.yml',
     'stylelint.config.js',
     'stylelint.config.cjs',
     'stylelint.config.mjs',

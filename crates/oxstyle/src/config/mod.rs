@@ -9,7 +9,6 @@ mod presets;
 mod raw;
 mod resolver;
 mod store;
-mod yaml;
 
 pub use model::{Config, ConfigError};
 pub use resolver::{ConfigPool, LoadedConfig, ResolveError};

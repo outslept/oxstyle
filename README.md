@@ -97,13 +97,12 @@ Exit codes are 0 for success, 1 for a runtime failure, 2 for lint problems or an
 ## Configuration reference
 
 Config discovery walks up from each linted file and checks `package.json` (the `oxstyle`
-field, falling back to `stylelint`), `.oxstylerc`, `.oxstylerc.json`, `.oxstylerc.yaml`,
-`.oxstylerc.yml`, the same names under `.config/`, and `oxstyle.config.*`, followed by the
-Stylelint-compatible `.stylelintrc*`, `.config/stylelintrc*` and `stylelint.config.*` names.
-`--config` selects a file explicitly. JSON files use JSON; `.yaml`, `.yml` and extensionless
-`.oxstylerc`/`.stylelintrc` files use YAML, which also accepts JSON. JavaScript and TypeScript
-config files and `extends` targets exit 78 with an error instead of silently falling through
-to a parent config.
+field, falling back to `stylelint`), `.oxstylerc`, `.oxstylerc.json`, the same names under
+`.config/`, and `oxstyle.config.*`, followed by the Stylelint-compatible `.stylelintrc*`,
+`.config/stylelintrc*` and `stylelint.config.*` names. `--config` selects a file explicitly.
+`.json` and extensionless `.oxstylerc`/`.stylelintrc` files use strict JSON. JavaScript,
+TypeScript and YAML config files and `extends` targets exit 78 with an error instead of
+silently falling through to a parent config.
 
 Rules, `extends`, `overrides`, `ignoreFiles`, `defaultSeverity`, `languageOptions`,
 `referenceFiles`, `$import`, `$schema`, `plugins` and Stylelint's linter options use Stylelint's
@@ -112,8 +111,8 @@ shapes. Unknown keys are errors. `plugins` accepts the built-in `stylelint-order
 and are ignored.
 
 `extends` accepts the built-in `stylelint-config-recommended`, `stylelint-config-standard` and
-SCSS/Less presets, relative JSON/YAML files, JSON/YAML packages installed under `node_modules`,
-inline objects and arrays. `$import` loads additional JSON/YAML configs with deep object merge
+SCSS/Less presets, relative JSON files, JSON packages installed under `node_modules`,
+inline objects and arrays. `$import` loads additional JSON configs with deep object merge
 and array concatenation; cycles are errors.
 
 The npm package ships `configuration_schema.json` for editor completion and validation:

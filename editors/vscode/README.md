@@ -146,7 +146,7 @@ these targets and publishes them to the VS Code Marketplace and Open VSX through
 
 The extension currently uses the same native language server as `oxstyle --lsp`. JavaScript or
 TypeScript configuration files, JavaScript plugins and custom syntax modules are part of the
-oxstyle roadmap; the native server reads JSON/YAML configuration files and built-in syntaxes.
+oxstyle roadmap; the native server reads JSON configuration files and built-in syntaxes.
 
 ## License
 

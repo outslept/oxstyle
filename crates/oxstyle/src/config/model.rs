@@ -613,7 +613,7 @@ impl fmt::Display for ConfigError {
             Self::Unsupported { path } => {
                 write!(
                     f,
-                    "Unsupported config format in {}: use JSON or YAML",
+                    "Unsupported config format in {}: use JSON",
                     path.display()
                 )
             }
@@ -696,7 +696,7 @@ mod tests {
     #[test]
     fn unsupported_message_tells_the_user_what_to_do() {
         let text = ConfigError::Unsupported { path: path() }.to_string();
-        assert!(text.contains("use JSON or YAML"), "{text}");
+        assert!(text.contains("use JSON"), "{text}");
     }
 
     #[test]

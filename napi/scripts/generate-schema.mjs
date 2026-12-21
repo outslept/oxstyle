@@ -655,7 +655,7 @@ function buildRootConfigSchema(rulesDefinition) {
     Rules: rulesDefinition,
   };
 
-  const description = "Stylelint-compatible oxstyle configuration for `.oxstylerc.json`, `.oxstylerc.yaml` and `.oxstylerc` files (with `.stylelintrc*` fallback). Point `$schema` at `./node_modules/oxstyle/configuration_schema.json` for editor completion and validation.";
+  const description = "Stylelint-compatible oxstyle configuration for `.oxstylerc.json` and `.oxstylerc` files (with `.stylelintrc*` fallback). Point `$schema` at `./node_modules/oxstyle/configuration_schema.json` for editor completion and validation.";
 
   return {
     $schema: "http://json-schema.org/draft-07/schema#",
