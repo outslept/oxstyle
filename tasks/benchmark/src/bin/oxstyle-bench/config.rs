@@ -14,11 +14,46 @@ pub struct WorkspaceSizeConfig {
     pub files: usize,
     pub max_depth: usize,
     pub dirs_per_level: usize,
+    /// Number of entries written in the generated config's `rules` object.
     pub rules: usize,
+    /// Number of unique override patterns requested by the workspace profile.
     pub overrides: usize,
     pub extends: usize,
     pub syntaxes: usize,
     pub reference_files: usize,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceMetrics {
+    pub generated_files: usize,
+    pub expected_lint_files: usize,
+    pub configured_rule_entries: usize,
+    pub explicitly_enabled_rules: usize,
+    pub explicitly_disabled_rules: usize,
+    pub declared_overrides: usize,
+    pub generated_overrides: usize,
+    pub non_empty_overrides: usize,
+    pub unique_resolved_configs: usize,
+    pub active_rules_min: usize,
+    pub active_rules_max: usize,
+    pub active_rules_average: f64,
+}
+
+impl WorkspaceMetrics {
+    #[must_use]
+    pub fn overrides_summary(&self) -> String {
+        format!("{}/{}", self.generated_overrides, self.declared_overrides)
+    }
+
+    #[must_use]
+    pub fn active_rules_summary(&self) -> String {
+        if self.active_rules_min == self.active_rules_max {
+            self.active_rules_min.to_string()
+        } else {
+            format!("{}-{}", self.active_rules_min, self.active_rules_max)
+        }
+    }
 }
 
 pub const SIZE_NAMES: [&str; 4] = ["small", "medium", "large", "xlarge"];

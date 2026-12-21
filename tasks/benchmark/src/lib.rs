@@ -90,8 +90,32 @@ fn data_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/benchmark-inputs")
 }
 
+fn url_hash(url: &str) -> u64 {
+    url.bytes().fold(0xcbf2_9ce4_8422_2325u64, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
+}
+
+fn cache_path(name: &str, url: &str) -> PathBuf {
+    let parsed = Path::new(name);
+    let stem = parsed
+        .file_stem()
+        .and_then(|value| value.to_str())
+        .unwrap_or(name);
+    let extension = parsed
+        .extension()
+        .and_then(|value| value.to_str())
+        .map_or_else(String::new, |value| format!(".{value}"));
+    let keyed = data_dir().join(format!("{stem}-{:016x}{extension}", url_hash(url)));
+    let legacy = data_dir().join(name);
+    if !keyed.exists() && legacy.exists() {
+        let _ = fs::rename(&legacy, &keyed);
+    }
+    keyed
+}
+
 fn load(name: &str, url: &str) -> String {
-    let path = data_dir().join(name);
+    let path = cache_path(name, url);
     if let Ok(source) = fs::read_to_string(&path) {
         return source;
     }

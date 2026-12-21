@@ -180,16 +180,16 @@ fn run_system(args: SystemArgs) -> Result<(), String> {
             workspaces.push(generate_workspace(
                 &workspaces_dir.join(size),
                 size,
-                &|message| println!("{message}"),
+                &|message| eprintln!("{message}"),
             )?);
         }
     }
     if args.generate_only {
-        println!("Done!");
+        eprintln!("Done!");
         return Ok(());
     }
 
-    println!(
+    eprintln!(
         "\nRunning benchmarks: modes={}, warmup={warmup}, iterations={iterations}",
         modes
             .iter()
@@ -199,10 +199,10 @@ fn run_system(args: SystemArgs) -> Result<(), String> {
     );
     let mut all_results: ResultsByMode = BTreeMap::new();
     for mode in modes {
-        println!("\n{} mode...", mode.as_str().cow_to_uppercase());
+        eprintln!("\n{} mode...", mode.as_str().cow_to_uppercase());
         let mut mode_results = BTreeMap::new();
         for workspace in &workspaces {
-            println!("  {} workspace", workspace.config.name);
+            eprintln!("  {} workspace", workspace.config.name);
             let result = run_benchmark(
                 workspace,
                 &BenchmarkOptions {
@@ -210,12 +210,13 @@ fn run_system(args: SystemArgs) -> Result<(), String> {
                     warmup,
                     mode,
                 },
-                &|message| println!("    {message}"),
+                &|message| eprintln!("    {message}"),
             )?;
             mode_results.insert(workspace.size.clone(), result);
         }
         all_results.insert(mode.as_str().to_owned(), mode_results);
     }
+    validate_mode_consistency(&all_results)?;
 
     let timestamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -234,13 +235,45 @@ fn run_system(args: SystemArgs) -> Result<(), String> {
             .map_err(|error| format!("failed to serialize report: {error}"))?;
         fs::write(path, format!("{text}\n"))
             .map_err(|error| format!("failed to save {}: {error}", path.display()))?;
-        println!("Results saved to: {}", path.display());
+        eprintln!("Results saved to: {}", path.display());
     }
     if let Some(path) = &args.compare {
         let baseline = load_report(path)?;
-        print!("{}", generate_comparison_report(&baseline, &report));
+        let comparison = generate_comparison_report(&baseline, &report);
+        if matches!(args.output, OutputFormat::Json) {
+            eprint!("{comparison}");
+        } else {
+            print!("{comparison}");
+        }
     }
-    println!("Done!");
+    eprintln!("Done!");
+    Ok(())
+}
+
+fn validate_mode_consistency(results: &ResultsByMode) -> Result<(), String> {
+    let Some(api) = results.get("api") else {
+        return Ok(());
+    };
+    let Some(cli) = results.get("cli") else {
+        return Ok(());
+    };
+    for (size, api_result) in api {
+        let Some(cli_result) = cli.get(size) else {
+            continue;
+        };
+        if api_result.files_linted != cli_result.files_linted {
+            return Err(format!(
+                "workspace {size}: API linted {} files, CLI linted {} files",
+                api_result.files_linted, cli_result.files_linted
+            ));
+        }
+        if api_result.errors_found != cli_result.errors_found {
+            return Err(format!(
+                "workspace {size}: API reported {} diagnostics, CLI reported {}",
+                api_result.errors_found, cli_result.errors_found
+            ));
+        }
+    }
     Ok(())
 }
 
