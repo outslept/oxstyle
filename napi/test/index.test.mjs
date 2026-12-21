@@ -5,17 +5,16 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
+import { pathToFileURL } from 'node:url'
 import stylelint, { defineConfig, lint } from 'oxstyle'
 
 const config = { rules: { 'color-hex-length': 'short' } }
 const code = 'a { color: #FFFFFF; }'
 
-test('loads from ESM and CommonJS', async () => {
-  assert.equal(createRequire(import.meta.url)('oxstyle').lint, lint)
+test('loads from ESM', async () => {
   assert.equal(stylelint.lint, lint)
   const config = { rules: { 'block-no-empty': true } }
   assert.equal(defineConfig(config), config)
-  assert.equal(createRequire(import.meta.url)('oxstyle').defineConfig(config), config)
   const result = await lint({ code: 'a {}', config })
   assert.equal(result.errored, true)
   assert.equal(result.results[0].warnings[0].rule, 'block-no-empty')
@@ -211,7 +210,7 @@ test('CLI loads JSONC and TypeScript configs including defineConfig', (t) => {
   assert.equal(jsoncResult.status, 2, jsoncResult.stderr)
   assert.equal(JSON.parse(jsoncResult.stderr)[0].warnings[0].rule, 'color-hex-length')
 
-  const defineConfigUrl = new URL('../src-js/index.js', import.meta.url).href
+  const defineConfigUrl = pathToFileURL(createRequire(import.meta.url).resolve('oxstyle')).href
   for (const name of ['oxstyle.config.ts', 'oxstyle.config.mts']) {
     const project = cliProject(t, {
       [name]: `import { defineConfig } from ${JSON.stringify(defineConfigUrl)};

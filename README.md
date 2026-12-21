@@ -103,8 +103,9 @@ modules. `.json` and `.jsonc` files may contain `//` and `/* */` comments and tr
 JavaScript and TypeScript configs are evaluated through Node and must default-export a config
 object; `defineConfig` from `oxstyle` keeps rule and option types inferred in TypeScript.
 Stylelint config names (`.stylelintrc*`, `stylelint.config.*`) and `package.json` fields are
-not discovered, and unsupported formats such as YAML exit 78 with an error. TypeScript configs
-require Node.js 22.18+ or 24+.
+not discovered, and unsupported formats such as YAML exit 78 with an error. The npm package
+supports the same Node.js ranges as Stylelint 18 (`^22.22.2 || ^24.15.0 || >=26.0.0`), where
+TypeScript configs use Node.js native type stripping.
 
 Rules, `extends`, `overrides`, `ignoreFiles`, `defaultSeverity`, `languageOptions`,
 `referenceFiles`, `$import`, `$schema`, `plugins` and Stylelint's linter options use Stylelint's

@@ -1,10 +1,12 @@
-'use strict'
-
 // Public Node entry point: mirrors the parts of Stylelint's default export that can be
 // served without a JavaScript runtime. JS plugins, custom syntaxes and processors remain
 // unsupported (D2). Custom formatter functions are executed on the JavaScript side below.
-const binding = require('./bindings.js')
-const { version } = require('../package.json')
+import { createRequire } from 'node:module'
+import packageJson from '../package.json' with { type: 'json' }
+
+const require = createRequire(import.meta.url)
+const binding = require('./bindings.cjs')
+const { version } = packageJson
 
 const formatterNames = ['compact', 'json', 'string', 'tap', 'unix', 'verbose']
 const formatters = {}
@@ -112,6 +114,7 @@ async function resolveConfig(filePath, options = {}) {
 }
 
 const defineConfig = (config) => config
+const { __runCli } = binding
 
 const api = {
   version,
@@ -119,16 +122,8 @@ const api = {
   resolveConfig,
   defineConfig,
   formatters,
-  __runCli: binding.__runCli,
+  __runCli,
 }
 
-api.default = api
-
-module.exports = api
-// Static assignments let Node's CommonJS lexer expose named ESM imports.
-module.exports.version = version
-module.exports.lint = lint
-module.exports.resolveConfig = resolveConfig
-module.exports.defineConfig = defineConfig
-module.exports.formatters = formatters
-module.exports.__runCli = binding.__runCli
+export { __runCli, defineConfig, formatters, lint, resolveConfig, version }
+export default api

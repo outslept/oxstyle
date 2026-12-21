@@ -3,7 +3,7 @@
 /napi/node_modules/
 /napi/npm/
 /napi/artifacts/
-/napi/src-js/bindings.js
+/napi/src-js/bindings.cjs
 /napi/src-js/index.d.ts
 /napi/src-js/*.node
 /napi/*.tgz

@@ -436,7 +436,7 @@ jobs:
           name: bindings-${{ matrix.target }}
           path: |
             napi/src-js/*.node
-            napi/src-js/bindings.js
+            napi/src-js/bindings.cjs
             napi/src-js/index.d.ts
           if-no-files-found: error
           retention-days: 7

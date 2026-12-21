@@ -15,7 +15,7 @@ await createBuildCommand([
   '--output-dir',
   'src-js',
   '--js',
-  'bindings.js',
+  'bindings.cjs',
   '--dts',
   'index.d.ts',
   ...target,

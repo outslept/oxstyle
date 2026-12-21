@@ -20,7 +20,7 @@
     "directory": "napi"
   },
   "license": "MIT",
-  "type": "commonjs",
+  "type": "module",
   "main": "src-js/index.js",
   "types": "src-js/index.d.ts",
   "exports": {
@@ -32,7 +32,7 @@
   },
   "files": [
     "src-js/index.js",
-    "src-js/bindings.js",
+    "src-js/bindings.cjs",
     "src-js/index.d.ts",
     "src-js/rules.d.ts",
     "src-js/cli.js",
@@ -40,7 +40,7 @@
     "README.md"
   ],
   "engines": {
-    "node": ">=22.14.0"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "publishConfig": {
     "access": "public",

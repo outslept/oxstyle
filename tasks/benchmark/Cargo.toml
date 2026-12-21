@@ -36,6 +36,8 @@ path = "examples/files_api_bench.rs"
 [dependencies]
 criterion2 = { workspace = true }
 oxstyle = { workspace = true }
-rayon = { workspace = true }
 serde_json = { workspace = true }
 ureq = { workspace = true, features = ["rustls"] }
+
+[dev-dependencies]
+rayon = { workspace = true }

@@ -159,7 +159,7 @@ deny:
 
 clean:
     cargo clean
-    node -e "const fs = require('fs'); const dir = 'napi/src-js'; for (const f of fs.readdirSync(dir)) if (f.endsWith('.node') || f === 'bindings.js' || f === 'index.d.ts') fs.rmSync(dir + '/' + f, { force: true });"
+    node -e "const fs = require('fs'); const dir = 'napi/src-js'; for (const f of fs.readdirSync(dir)) if (f.endsWith('.node') || f === 'bindings.cjs' || f === 'index.d.ts') fs.rmSync(dir + '/' + f, { force: true });"
 
 alias b := build
 alias c := check

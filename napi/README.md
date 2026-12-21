@@ -9,6 +9,8 @@ Less linter written in Rust with a Stylelint-compatible API.
 npm install --save-dev oxstyle
 ```
 
+The package is ESM-only, matching Stylelint 18.
+
 ## Quick start
 
 ```js

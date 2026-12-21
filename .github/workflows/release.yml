@@ -206,7 +206,7 @@ jobs:
         run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Assemble npm packages
         run: |
-          cp artifacts/bindings-x86_64-unknown-linux-gnu/bindings.js src-js/
+          cp artifacts/bindings-x86_64-unknown-linux-gnu/bindings.cjs src-js/
           cp artifacts/bindings-x86_64-unknown-linux-gnu/index.d.ts src-js/
           pnpm exec napi create-npm-dirs
           pnpm exec napi artifacts
@@ -344,7 +344,7 @@ jobs:
           cd "$prefix"
           version=$(./node_modules/.bin/oxstyle --version | tr -d '\r')
           test "$version" = "oxstyle $VERSION"
-          printf '{"rules":{"color-no-invalid-hex":true}}\n' > .stylelintrc.json
+          printf '{"rules":{"color-no-invalid-hex":true}}\n' > .oxstylerc.json
           printf 'a { color: #12; }\n' > sample.css
           set +e
           output=$(./node_modules/.bin/oxstyle sample.css 2>&1)

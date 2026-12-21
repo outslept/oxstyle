@@ -1,8 +1,8 @@
 // Generates src-js/rules.d.ts from Stylelint's `CoreRules` type and the rule
 // reference comments in the Rust rule modules.
 //
-// Run from `napi/` when the pinned Stylelint package is installed in
-// `tasks/benchmark` (or pass the path to `stylelint/types/stylelint/index.d.ts`):
+// Run from `napi/` when the pinned Stylelint devDependency is installed
+// (or pass the path to `stylelint/types/stylelint/index.d.ts`):
 //
 //   node scripts/generate-rules.mjs [--check] [path/to/stylelint/index.d.ts]
 
@@ -25,15 +25,15 @@ const typesArg = args.find((arg) => !arg.startsWith("--"));
 function findStylelintTypes() {
   const candidates = [
     typesArg,
-    resolve(
-      repoRoot,
-      "tasks/benchmark/node_modules/stylelint/types/stylelint/index.d.ts",
-    ),
+    resolve(napiDir, "node_modules/stylelint/types/stylelint/index.d.ts"),
     resolve(
       repoRoot,
       "tasks/conformance/repos/stylelint/types/stylelint/index.d.ts",
     ),
-    resolve(napiDir, "node_modules/stylelint/types/stylelint/index.d.ts"),
+    resolve(
+      repoRoot,
+      "tasks/benchmark/node_modules/stylelint/types/stylelint/index.d.ts",
+    ),
   ].filter(Boolean);
   const found = candidates.find((candidate) => existsSync(candidate));
   if (!found) {
