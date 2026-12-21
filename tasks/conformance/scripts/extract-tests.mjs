@@ -473,8 +473,7 @@ globalThis.testRule = recordRule;
 
 globalThis.testConfig = () => {};
 
-globalThis.dedent = (strings) =>
-  strings[0].replaceAll(/^[ \t]+/gm, '').replaceAll(/^\s*\n/gm, '');
+globalThis.dedent = stripIndent;
 
 globalThis.stripIndent = stripIndent;
 
