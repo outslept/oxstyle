@@ -14,7 +14,6 @@ use serde_json::Value;
 
 use super::{
     config::{WorkspaceMetrics, WorkspaceSizeConfig},
-    memory,
     workspace::Workspace,
 };
 
@@ -39,8 +38,6 @@ pub struct RawResult {
     pub duration: f64,
     pub files_linted: usize,
     pub errors_found: usize,
-    #[serde(default)]
-    pub peak_rss: Option<u64>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -54,15 +51,6 @@ pub struct TimingStats {
     pub std_dev: f64,
     pub cv: f64,
     pub p95: f64,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MemoryStats {
-    #[serde(default)]
-    pub mean_peak_rss: Option<u64>,
-    #[serde(default)]
-    pub max_peak_rss: Option<u64>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -81,7 +69,6 @@ pub struct BenchmarkResult {
     pub files_linted: usize,
     pub errors_found: usize,
     pub timing: TimingStats,
-    pub memory: MemoryStats,
     pub per_file: PerFileStats,
     pub raw: Vec<RawResult>,
 }
@@ -104,7 +91,6 @@ struct ChildRun {
     stdout: String,
     stderr: String,
     elapsed_ms: f64,
-    peak_rss: Option<u64>,
     exit_code: Option<i32>,
 }
 
@@ -122,7 +108,6 @@ fn run_child(mut command: Command, name: &str) -> Result<ChildRun, String> {
     let mut child = command
         .spawn()
         .map_err(|error| format!("failed to start {name}: {error}"))?;
-    let pid = child.id();
     let stdout = child
         .stdout
         .take()
@@ -134,12 +119,10 @@ fn run_child(mut command: Command, name: &str) -> Result<ChildRun, String> {
         .map(read_pipe)
         .ok_or_else(|| format!("{name} stderr was not captured"))?;
 
-    let sampler = memory::PeakSampler::start(pid);
     let status = child
         .wait()
         .map_err(|error| format!("failed to wait for {name}: {error}"))?;
     let elapsed_ms = start.elapsed().as_secs_f64() * 1000.0;
-    let peak_rss = memory::child_peak(&child).or_else(|| sampler.finish());
     let stdout = stdout
         .join()
         .map_err(|_| format!("{name} stdout reader panicked"))?;
@@ -150,7 +133,6 @@ fn run_child(mut command: Command, name: &str) -> Result<ChildRun, String> {
         stdout: String::from_utf8_lossy(&stdout).into_owned(),
         stderr: String::from_utf8_lossy(&stderr).into_owned(),
         elapsed_ms,
-        peak_rss,
         exit_code: status.code(),
     })
 }
@@ -190,7 +172,7 @@ fn workspace_pattern(workspace: &Path) -> String {
     format!("{base}/src/**/*.{{{extensions}}}")
 }
 
-fn run_api_child(workspace: &Workspace) -> Result<(WorkerOutput, Option<u64>), String> {
+fn run_api_child(workspace: &Workspace) -> Result<WorkerOutput, String> {
     let exe =
         std::env::current_exe().map_err(|error| format!("cannot locate current exe: {error}"))?;
     let mut command = Command::new(exe);
@@ -213,7 +195,7 @@ fn run_api_child(workspace: &Workspace) -> Result<(WorkerOutput, Option<u64>), S
             run.stderr.trim()
         )
     })?;
-    Ok((output, run.peak_rss))
+    Ok(output)
 }
 
 fn run_cli_child(workspace: &Workspace) -> Result<RawResult, String> {
@@ -261,19 +243,17 @@ fn run_cli_child(workspace: &Workspace) -> Result<RawResult, String> {
         duration: run.elapsed_ms,
         files_linted: results.len(),
         errors_found,
-        peak_rss: run.peak_rss,
     })
 }
 
 fn run_once(workspace: &Workspace, mode: Mode) -> Result<RawResult, String> {
     match mode {
         Mode::Api => {
-            let (output, peak_rss) = run_api_child(workspace)?;
+            let output = run_api_child(workspace)?;
             Ok(RawResult {
                 duration: output.duration,
                 files_linted: output.files_linted,
                 errors_found: output.errors_found,
-                peak_rss,
             })
         }
         Mode::Cli => run_cli_child(workspace),
@@ -344,16 +324,6 @@ fn calculate_stats(
         },
         p95,
     };
-    let peak_values: Vec<u64> = results
-        .iter()
-        .filter_map(|result| result.peak_rss)
-        .collect();
-    let mean_peak_rss = if peak_values.is_empty() {
-        None
-    } else {
-        Some((peak_values.iter().sum::<u64>() as f64 / peak_values.len() as f64) as u64)
-    };
-    let max_peak_rss = peak_values.iter().copied().max();
     let files_linted = results.first().map_or(0, |result| result.files_linted);
     BenchmarkResult {
         workspace: workspace.size.clone(),
@@ -363,10 +333,6 @@ fn calculate_stats(
         files_linted,
         errors_found: results.first().map_or(0, |result| result.errors_found),
         timing,
-        memory: MemoryStats {
-            mean_peak_rss,
-            max_peak_rss,
-        },
         per_file: PerFileStats {
             mean: if files_linted == 0 {
                 0.0
@@ -486,7 +452,6 @@ mod tests {
                 duration: value as f64,
                 files_linted: 2,
                 errors_found: 3,
-                peak_rss: Some(100 + value),
             })
             .collect();
         let stats = calculate_stats(results, &workspace, 10);
@@ -495,8 +460,6 @@ mod tests {
         assert_eq!(stats.timing.max, 10.0);
         assert_eq!(stats.timing.median, 5.5);
         assert!((stats.timing.trimmed_mean - 5.5).abs() < 1e-9);
-        assert_eq!(stats.memory.mean_peak_rss, Some(105));
-        assert_eq!(stats.memory.max_peak_rss, Some(110));
         assert!((stats.per_file.mean - 2.75).abs() < 1e-9);
         assert!((stats.timing.p95 - 9.55).abs() < 1e-9);
     }

@@ -18,8 +18,6 @@ pub struct SummaryEntry {
     pub cv: f64,
     pub per_file_time: f64,
     #[serde(default)]
-    pub peak_rss: Option<u64>,
-    #[serde(default)]
     pub generated_overrides: usize,
     #[serde(default)]
     pub declared_overrides: usize,
@@ -58,7 +56,6 @@ impl JsonReport {
                         mean: result.timing.mean,
                         cv: result.timing.cv,
                         per_file_time: result.per_file.mean,
-                        peak_rss: result.memory.max_peak_rss,
                         generated_overrides: result.workspace_metrics.generated_overrides,
                         declared_overrides: result.workspace_metrics.declared_overrides,
                         non_empty_overrides: result.workspace_metrics.non_empty_overrides,
@@ -77,22 +74,6 @@ impl JsonReport {
             detailed: results.clone(),
         }
     }
-}
-
-fn format_bytes(bytes: u64) -> String {
-    if bytes < 1024 {
-        format!("{bytes} B")
-    } else if bytes < 1024 * 1024 {
-        format!("{:.2} KiB", bytes as f64 / 1024.0)
-    } else if bytes < 1024 * 1024 * 1024 {
-        format!("{:.2} MiB", bytes as f64 / (1024.0 * 1024.0))
-    } else {
-        format!("{:.2} GiB", bytes as f64 / (1024.0 * 1024.0 * 1024.0))
-    }
-}
-
-fn format_optional_bytes(bytes: Option<u64>) -> String {
-    bytes.map_or_else(|| "N/A".to_owned(), format_bytes)
 }
 
 fn format_active_rules(result: &BenchmarkResult) -> String {
@@ -157,15 +138,15 @@ pub fn generate_report(results: &ResultsByMode) -> String {
     if modes.len() == 1 {
         let _ = writeln!(
             out,
-            "  {:<10}{:<7}{:<7}{:<8}{:<10}{:<12}{:<7}{:<10}{:<12}",
-            "Size", "Files", "Rules", "Active", "Overrides", "Time", "CV", "Per file", "Memory"
+            "  {:<10}{:<7}{:<7}{:<8}{:<10}{:<12}{:<7}{:<10}",
+            "Size", "Files", "Rules", "Active", "Overrides", "Time", "CV", "Per file"
         );
-        let _ = writeln!(out, "  {}", "-".repeat(87));
+        let _ = writeln!(out, "  {}", "-".repeat(73));
         for (_, result) in ordered_sizes(first_results) {
             let config = &result.workspace_config;
             let _ = writeln!(
                 out,
-                "  {:<10}{:<7}{:<7}{:<8}{:<10}{:<12}{:<7}{:<10}{:<12}",
+                "  {:<10}{:<7}{:<7}{:<8}{:<10}{:<12}{:<7}{:<10}",
                 config.name,
                 result.files_linted,
                 result.workspace_metrics.configured_rule_entries,
@@ -174,7 +155,6 @@ pub fn generate_report(results: &ResultsByMode) -> String {
                 format_time(result.timing.trimmed_mean),
                 format!("{:.1}%", result.timing.cv),
                 format_time(result.per_file.mean),
-                format_optional_bytes(result.memory.max_peak_rss),
             );
         }
     } else {
@@ -271,12 +251,6 @@ pub fn generate_report(results: &ResultsByMode) -> String {
                 format_time(timing.max),
                 format_time(timing.median),
                 format_time(timing.p95)
-            );
-            let _ = writeln!(
-                out,
-                "    Memory: Mean peak RSS {}, Max peak RSS {}",
-                format_optional_bytes(result.memory.mean_peak_rss),
-                format_optional_bytes(result.memory.max_peak_rss)
             );
         }
     }

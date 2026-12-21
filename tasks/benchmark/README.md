@@ -56,8 +56,8 @@ CLI in fresh child processes. `API` means a fresh `api-worker` process that
 includes config loading, file discovery, file I/O and linting, but excludes
 process startup and CLI parsing; it is distinct from the warm long-lived API
 benchmark in `stylelint-comparison`. Timing statistics (trimmed mean, median,
-CV, p95), peak RSS and per-file cost are reported as text or JSON. Progress
-messages go to stderr, so `--output json` writes only JSON to stdout.
+CV, p95) and per-file cost are reported as text or JSON. Progress messages go
+to stderr, so `--output json` writes only JSON to stdout.
 
 ```sh
 # Generate and benchmark all sizes, API and CLI modes.
@@ -83,7 +83,6 @@ cargo run --locked --release -p oxstyle-benchmark --bin oxstyle-bench -- \
 JS plugins and custom syntax modules are unsupported (D2), so the generated
 configs use only built-in rules and presets. The CLI mode resolves the
 `oxstyle` binary next to `oxstyle-bench` (or `OXSTYLE_BIN`); `just benchmark-system`
-builds the release binary first. Peak RSS is queried from the OS on Windows and
-sampled from `/proc` on Linux; other platforms report `N/A`. Workspace metrics
-distinguish configured rule entries, explicitly enabled/disabled entries,
-resolved active rules per file, and generated/declared overrides.
+builds the release binary first. Workspace metrics distinguish configured rule
+entries, explicitly enabled/disabled entries, resolved active rules per file,
+and generated/declared overrides.

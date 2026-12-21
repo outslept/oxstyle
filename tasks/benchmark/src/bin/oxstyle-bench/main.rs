@@ -7,11 +7,10 @@
 //! System benchmarks for oxstyle.
 //!
 //! The system mode generates deterministic synthetic workspaces, runs the CLI and
-//! library API in child processes, aggregates timing and peak-memory statistics,
-//! and can save, show and compare JSON baselines.
+//! library API in child processes, aggregates timing statistics, and can save,
+//! show and compare JSON baselines.
 
 mod config;
-mod memory;
 mod report;
 mod runner;
 mod workspace;
