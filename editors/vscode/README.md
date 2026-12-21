@@ -13,6 +13,8 @@ CSS, SCSS, Sass, Less and Stylelint-compatible linting for VS Code, powered by t
 - Completion snippets for `oxstyle-disable*` comments.
 - Commands for linting the workspace, linting all files matching a glob, clearing diagnostics,
   restarting the server, showing the output channel and applying autofixes.
+- Works without a config file using the built-in recommended preset; a discovered config
+  replaces it.
 - Configuration discovery using `.oxstylerc.json`, `.oxstylerc.jsonc`, `oxstyle.config.ts`,
   `oxstyle.config.mts` and `.oxstyleignore`.
 

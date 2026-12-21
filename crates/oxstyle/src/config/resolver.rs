@@ -13,7 +13,7 @@ use std::{
 
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use rustc_hash::FxHashMap;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::{ConfigError, ConfigStore, load, model::Config};
 use crate::{diagnostic::Issue, lint::LintPatch};
@@ -85,8 +85,9 @@ impl LoadedConfig {
 
     /// The standard preset.
     ///
-    /// Config discovery never falls back to this: a run without a config is an error,
-    /// as in Stylelint. It exists for callers that opt in explicitly.
+    /// Config discovery uses the default config when no config file exists: the recommended
+    /// preset, with SCSS and Less variants. This method is for callers that explicitly ask
+    /// for standard alone.
     #[must_use]
     pub fn standard(patch: LintPatch) -> Self {
         Self {
@@ -285,6 +286,7 @@ pub struct ConfigPool {
     config_basedir: Option<PathBuf>,
     configs: Vec<LoadedConfig>,
     index_of: FxHashMap<PathBuf, usize>,
+    default_indices: FxHashMap<&'static str, usize>,
 }
 
 impl ConfigPool {
@@ -306,18 +308,18 @@ impl ConfigPool {
             config_basedir: config_basedir.map(Path::to_path_buf),
             configs: Vec::new(),
             index_of: FxHashMap::default(),
+            default_indices: FxHashMap::default(),
         }
     }
 
     /// The index of the config that applies to files in `directory`, loading it on first use.
     ///
     /// `subject` is the file being linted (or the working directory for anonymous
-    /// stdin). It is only used to name the culprit in the error.
+    /// stdin). It names the culprit in errors and selects the default preset's syntax.
     ///
     /// # Errors
     ///
-    /// Returns a [`ResolveError`] when no configuration applies or the discovered
-    /// config cannot be loaded.
+    /// Returns a [`ResolveError`] when the discovered config cannot be loaded.
     pub fn config_index(
         &mut self,
         directory: &Path,
@@ -331,16 +333,19 @@ impl ConfigPool {
 
     /// Like [`Self::config_index`], but returns `None` when no config is found.
     ///
+    /// Discovery currently always yields either a discovered config or the built-in default,
+    /// so this returns `Some` for every valid path. The `Option` is kept for API callers.
+    ///
     /// # Errors
     ///
-    /// Returns a [`ResolveError`] when the discovered config cannot be loaded.
+    /// Returns a [`ResolveError`] when the discovered or default config cannot be loaded.
     pub fn maybe_config_index(
         &mut self,
         directory: &Path,
-        _subject: &Path,
+        subject: &Path,
     ) -> Result<Option<usize>, ResolveError> {
         let Some(path) = self.lookup.find(directory) else {
-            return Ok(None);
+            return self.default_config_index(subject).map(Some);
         };
         if let Some(&index) = self.index_of.get(&path) {
             return Ok(Some(index));
@@ -357,9 +362,43 @@ impl ConfigPool {
         Ok(Some(index))
     }
 
+    fn default_config_index(&mut self, subject: &Path) -> Result<usize, ResolveError> {
+        let preset = default_preset(subject);
+        if let Some(&index) = self.default_indices.get(preset) {
+            return Ok(index);
+        }
+        let loaded = LoadedConfig::from_json_with_cwd(
+            json!({ "extends": preset }),
+            &self.cwd,
+            &self.cwd,
+            self.patch.clone(),
+        )?;
+        debug_assert!(
+            loaded.issues().is_empty(),
+            "built-in default config produced issues: {:?}",
+            loaded.issues()
+        );
+        self.configs.push(loaded);
+        let index = self.configs.len() - 1;
+        self.default_indices.insert(preset, index);
+        Ok(index)
+    }
+
     #[must_use]
     pub fn configs(&self) -> &[LoadedConfig] {
         &self.configs
+    }
+}
+
+fn default_preset(subject: &Path) -> &'static str {
+    let extension = subject.extension().and_then(|ext| ext.to_str());
+    let is = |name: &str| extension.is_some_and(|ext| ext.eq_ignore_ascii_case(name));
+    if is("scss") || is("sass") || is("sss") || is("sugarss") {
+        "stylelint-config-recommended-scss"
+    } else if is("less") {
+        "stylelint-config-recommended-less"
+    } else {
+        "oxstyle:recommended"
     }
 }
 
@@ -429,6 +468,34 @@ mod tests {
         assert!(lookup.cache.contains_key(&dir.0.join("a")));
         assert!(lookup.cache.contains_key(&dir.0));
         assert_eq!(lookup.find(&dir.0.join("a")), Some(config));
+    }
+
+    #[test]
+    fn default_configs_are_syntax_specific_and_cached() {
+        let dir = TempDir::new("default-syntax");
+        let mut pool = ConfigPool::new(None, &dir.0, LintPatch::default());
+        let css = dir.0.join("a.css");
+        let scss = dir.0.join("a.scss");
+        let less = dir.0.join("a.less");
+
+        let css_index = pool.config_index(&dir.0, &css).unwrap();
+        let scss_index = pool.config_index(&dir.0, &scss).unwrap();
+        let less_index = pool.config_index(&dir.0, &less).unwrap();
+        assert_ne!(css_index, scss_index);
+        assert_ne!(css_index, less_index);
+        assert_eq!(pool.config_index(&dir.0, &css).unwrap(), css_index);
+        assert_eq!(pool.configs().len(), 3);
+
+        let css_config = pool.configs()[css_index].config();
+        assert!(css_config.rules.contains_key("block-no-empty"));
+        assert!(!css_config.rules.contains_key("color-hex-length"));
+        assert!(!css_config.rules.contains_key("color-no-hex"));
+        let scss_config = pool.configs()[scss_index].config();
+        assert!(scss_config.rules.contains_key("scss/at-rule-no-unknown"));
+        assert!(!scss_config.rules.contains_key("color-no-hex"));
+        let less_config = pool.configs()[less_index].config();
+        assert!(less_config.rules.contains_key("less/color-no-invalid-hex"));
+        assert!(!less_config.rules.contains_key("color-no-hex"));
     }
 
     #[test]

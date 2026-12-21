@@ -564,7 +564,8 @@ impl fmt::Debug for Config {
 /// The empty configuration rooted at the working directory.
 ///
 /// Reads the working directory; prefer [`Config::empty`] where the base is known.
-/// This is not what the CLI uses when no config file exists; see [`Config::standard`].
+/// Config discovery does not use this when no config file exists; it loads the
+/// recommended preset instead.
 impl Default for Config {
     fn default() -> Self {
         Self::empty(super::load::current_dir())

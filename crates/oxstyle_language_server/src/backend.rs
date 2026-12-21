@@ -2060,6 +2060,53 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_document_without_a_config_uses_the_default_presets() {
+        let dir = TempDir::new("default-no-config");
+        let uri = file_path_to_uri(&dir.0.join("a.css")).unwrap();
+        let mut client = TestClient::spawn(options(dir.0.clone()));
+        client
+            .send(json!({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "processId": null,
+                    "rootUri": null,
+                    "capabilities": {},
+                    "workspaceFolders": [{"uri": file_path_to_uri(&dir.0).unwrap(), "name": "w"}]
+                }
+            }))
+            .await;
+        let _ = client.recv().await;
+        client
+            .send(json!({"jsonrpc":"2.0","method":"initialized","params":{}}))
+            .await;
+        client
+            .send(json!({
+                "jsonrpc": "2.0",
+                "method": "textDocument/didOpen",
+                "params": {
+                    "textDocument": {
+                        "uri": uri,
+                        "languageId": "css",
+                        "version": 1,
+                        "text": "a {}"
+                    }
+                }
+            }))
+            .await;
+        let publish = client.recv_method("textDocument/publishDiagnostics").await;
+        let diagnostics = publish["params"]["diagnostics"].as_array().unwrap();
+        let codes: Vec<&str> = diagnostics
+            .iter()
+            .filter_map(|diagnostic| diagnostic["code"].as_str())
+            .collect();
+        assert_eq!(codes, ["block-no-empty"]);
+        let status = client.recv_method("oxstyle/status").await;
+        assert_eq!(status["params"]["state"], 1);
+    }
+
+    #[tokio::test]
     async fn malformed_configuration_warns_and_keeps_the_previous_settings() {
         let dir = TempDir::new("bad-settings");
         dir.write(

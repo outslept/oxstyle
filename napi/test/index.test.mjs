@@ -225,13 +225,30 @@ export default defineConfig({ rules: { 'color-hex-length': 'short' } });`,
 
 test('config discovery ignores Stylelint config names and package.json fields', (t) => {
   const project = cliProject(t, {
-    '.stylelintrc.json': JSON.stringify(config),
-    'package.json': JSON.stringify({ name: 'x', stylelint: config }),
-    'style.css': code,
+    '.stylelintrc.json': JSON.stringify({ rules: { 'block-no-empty': null } }),
+    'package.json': JSON.stringify({
+      name: 'x',
+      stylelint: { rules: { 'block-no-empty': null } },
+    }),
+    'style.css': 'a {}',
   })
-  const result = project.run(['style.css'])
-  assert.equal(result.status, 78)
-  assert.match(result.stderr, /No configuration provided/)
+  const result = project.run(['style.css', '-f', 'json'])
+  assert.equal(result.status, 2, result.stderr)
+  const warnings = JSON.parse(result.stderr)[0].warnings
+  assert.ok(warnings.some((warning) => warning.rule === 'block-no-empty'))
+  assert.doesNotMatch(result.stderr, /No configuration provided/)
+})
+
+test('CLI lints without a config using the default recommended preset', (t) => {
+  const project = cliProject(t, {
+    'style.css': 'a {}',
+  })
+  const result = project.run(['style.css', '-f', 'json'])
+  assert.equal(result.status, 2, result.stderr)
+  const rules = JSON.parse(result.stderr)[0].warnings.map((warning) => warning.rule)
+  assert.ok(rules.includes('block-no-empty'), `${rules}`)
+  assert.ok(!rules.includes('color-no-hex'), `${rules}`)
+  assert.ok(!rules.includes('selector-class-pattern'), `${rules}`)
 })
 
 test('CLI fixes files in place and can save the stderr report', (t) => {

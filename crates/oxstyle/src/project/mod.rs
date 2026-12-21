@@ -1079,23 +1079,37 @@ mod tests {
     // ---- missing config ---------------------------------------------------------------
 
     #[test]
-    fn a_run_without_any_config_is_an_error_naming_the_file() {
+    fn a_run_without_any_config_uses_the_default_presets() {
         // Both the working directory and the file live in a fresh temp directory, so the
         // repository's own config is not found. This assumes that no config file exists
         // in the temp directory's ancestors (true on CI and on ordinary machines).
         let dir = TempDir::new("no-config");
         let file = dir.0.join("a.css");
         let mut pool = ConfigPool::new(None, &dir.0, LintPatch::default());
-        let error = pool
+        let index = pool
             .config_index(&dir.0, &file)
-            .map_err(ProjectError::from)
-            .unwrap_err();
-        assert!(matches!(error, ProjectError::Config(_)));
-        assert_eq!(
-            error.to_string(),
-            format!("No configuration provided for {}", file.display())
-        );
-        assert!(pool.configs().is_empty());
+            .expect("default config applies");
+        let config = pool.configs()[index].config();
+        assert!(config.rules().contains_key("block-no-empty"));
+        assert!(!config.rules().contains_key("color-no-hex"));
+        assert!(!config.rules().contains_key("color-hex-length"));
+        assert_eq!(pool.configs().len(), 1);
+        assert_eq!(pool.configs()[index].path(), None);
+    }
+
+    #[test]
+    fn a_discovered_config_replaces_the_default_presets() {
+        let dir = TempDir::new("config-replaces-default");
+        dir.write(".oxstylerc.json", br#"{"rules": {"color-no-hex": true}}"#);
+        let file = dir.0.join("a.css");
+        let mut pool = ConfigPool::new(None, &dir.0, LintPatch::default());
+        let index = pool
+            .config_index(&dir.0, &file)
+            .expect("discovered config applies");
+        let config = pool.configs()[index].config();
+        assert!(config.rules().contains_key("color-no-hex"));
+        assert!(!config.rules().contains_key("block-no-empty"));
+        assert!(!config.rules().contains_key("color-hex-length"));
     }
 
     #[test]

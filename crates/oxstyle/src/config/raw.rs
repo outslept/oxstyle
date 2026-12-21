@@ -924,11 +924,25 @@ mod tests {
             "stylelint:standard",
             "oxstyle:standard",
             "stylelint-config-standard",
+            "stylelint:modern",
+            "oxstyle:modern",
+            "stylelint-config-modern",
         ] {
             let (config, issues) = parse(json!({ "extends": name }));
             assert_clean(&issues);
             assert!(!config.rules.is_empty(), "{name}");
         }
+        let (config, issues) = parse(json!({ "extends": "stylelint-config-modern" }));
+        assert_clean(&issues);
+        assert!(config.rules.contains_key("color-no-hex"));
+        assert_eq!(
+            config.language_options.directionality.block.as_deref(),
+            Some("top-to-bottom")
+        );
+        assert_eq!(
+            config.language_options.directionality.inline.as_deref(),
+            Some("left-to-right")
+        );
     }
 
     #[test]

@@ -608,7 +608,7 @@ mod tests {
             crate::project::Formatter::invalid_option_message()
         );
 
-        let error = run(request(
+        let output = run(request(
             dir.path(),
             code(),
             RunConfig::File {
@@ -616,8 +616,15 @@ mod tests {
                 basedir: None,
             },
         ))
-        .unwrap_err();
-        assert_eq!(error.kind(), ErrorKind::Config);
+        .unwrap();
+        assert_eq!(output.files.len(), 1);
+        let linted = output.files[0].linted.as_ref().unwrap();
+        assert!(
+            linted
+                .warnings
+                .iter()
+                .any(|warning| warning.rule == "block-no-empty")
+        );
     }
 
     #[test]

@@ -734,7 +734,7 @@ pub fn run_cli(args: Vec<String>) -> u32 {
 }
 
 /// Resolves the effective configuration for a file as JSON, backing `resolveConfig`
-/// in the Node wrapper. `None` means no configuration applies.
+/// in the Node wrapper. `None` means no file path was supplied.
 ///
 /// # Errors
 ///

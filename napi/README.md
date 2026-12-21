@@ -57,7 +57,10 @@ const result = await lint({
 Configuration uses Stylelint's shapes in `.oxstylerc.json`, `.oxstylerc.jsonc`,
 `oxstyle.config.ts`, `oxstyle.config.mts` and explicit `configFile` modules, including
 `extends`, `overrides`, `ignoreFiles`, `defaultSeverity`, `languageOptions` and linter
-options. JSON/JSONC files support comments and trailing commas; JavaScript and TypeScript
+options. When no config file is found, the built-in `stylelint-config-recommended` preset
+applies (`stylelint-config-recommended-scss` or `stylelint-config-recommended-less` for SCSS
+and Less); an explicit or discovered config replaces those defaults completely. JSON/JSONC
+files support comments and trailing commas; JavaScript and TypeScript
 modules are evaluated through Node, and `defineConfig` from `oxstyle` preserves inferred types.
 JavaScript plugins and custom syntax modules are not executed. `configuration_schema.json`
 ships with the package for editor completion and validation; set

@@ -1,0 +1,23 @@
+{
+  "languageOptions": {
+    "directionality": {
+      "block": "top-to-bottom",
+      "inline": "left-to-right"
+    }
+  },
+  "rules": {
+    "color-named": "never",
+    "color-no-hex": true,
+    "display-notation": "full",
+    "function-disallowed-list": ["rgb", "hsl", "hwb", "lab", "lch", "oklab"],
+    "property-layout-mappings": "flow-relative",
+    "relative-selector-nesting-notation": "implicit",
+    "unit-layout-mappings": "flow-relative",
+    "value-keyword-layout-mappings": [
+      "flow-relative",
+      {
+        "ignoreProperties": ["offset-anchor", "offset-position"]
+      }
+    ]
+  }
+}

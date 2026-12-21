@@ -10,6 +10,7 @@ use crate::{
 
 const RECOMMENDED_JSON: &str = include_str!("recommended.json");
 const STANDARD_JSON: &str = include_str!("standard.json");
+const MODERN_JSON: &str = include_str!("modern.json");
 const RECOMMENDED_SCSS_JSON: &str = include_str!("recommended-scss.json");
 const STANDARD_SCSS_JSON: &str = include_str!("standard-scss.json");
 const RECOMMENDED_LESS_JSON: &str = include_str!("recommended-less.json");
@@ -19,6 +20,7 @@ const STANDARD_LESS_JSON: &str = include_str!("standard-less.json");
 pub(super) enum Preset {
     Recommended,
     Standard,
+    Modern,
     RecommendedScss,
     StandardScss,
     RecommendedLess,
@@ -31,6 +33,7 @@ impl Preset {
         match self {
             Self::Recommended => "recommended",
             Self::Standard => "standard",
+            Self::Modern => "modern",
             Self::RecommendedScss => "recommended-scss",
             Self::StandardScss => "standard-scss",
             Self::RecommendedLess => "recommended-less",
@@ -49,6 +52,7 @@ pub(super) fn lookup(name: &str) -> Option<Found> {
             Preset::Recommended
         }
         "oxstyle:standard" | "stylelint:standard" | "stylelint-config-standard" => Preset::Standard,
+        "oxstyle:modern" | "stylelint:modern" | "stylelint-config-modern" => Preset::Modern,
         "stylelint-config-recommended-scss" => Preset::RecommendedScss,
         "stylelint-config-standard-scss" => Preset::StandardScss,
         "stylelint-config-recommended-less" => Preset::RecommendedLess,
@@ -80,6 +84,8 @@ pub(super) fn apply(preset: Preset, rules: &mut RuleSettings, issues: &mut Vec<I
 struct PresetFile {
     #[serde(default)]
     extends: Option<String>,
+    #[serde(default, rename = "languageOptions")]
+    language_options: Option<Value>,
     rules: Map<String, Value>,
 }
 
@@ -104,6 +110,7 @@ impl PresetCell {
 
 static RECOMMENDED: PresetCell = PresetCell::new(RECOMMENDED_JSON);
 static STANDARD: PresetCell = PresetCell::new(STANDARD_JSON);
+static MODERN: PresetCell = PresetCell::new(MODERN_JSON);
 static RECOMMENDED_SCSS: PresetCell = PresetCell::new(RECOMMENDED_SCSS_JSON);
 static STANDARD_SCSS: PresetCell = PresetCell::new(STANDARD_SCSS_JSON);
 static RECOMMENDED_LESS: PresetCell = PresetCell::new(RECOMMENDED_LESS_JSON);
@@ -113,6 +120,7 @@ fn file(preset: Preset) -> &'static PresetFile {
     match preset {
         Preset::Recommended => RECOMMENDED.get(),
         Preset::Standard => STANDARD.get(),
+        Preset::Modern => MODERN.get(),
         Preset::RecommendedScss => RECOMMENDED_SCSS.get(),
         Preset::StandardScss => STANDARD_SCSS.get(),
         Preset::RecommendedLess => RECOMMENDED_LESS.get(),
@@ -127,6 +135,9 @@ pub(super) fn value(preset: Preset) -> Value {
     if let Some(extends) = &file.extends {
         map.insert("extends".into(), Value::String(extends.clone()));
     }
+    if let Some(language_options) = &file.language_options {
+        map.insert("languageOptions".into(), language_options.clone());
+    }
     map.insert("rules".into(), Value::Object(file.rules.clone()));
     Value::Object(map)
 }
@@ -138,9 +149,10 @@ mod tests {
     use super::*;
     use crate::rules::validate_setting;
 
-    const ALL_PRESETS: [Preset; 6] = [
+    const ALL_PRESETS: [Preset; 7] = [
         Preset::Recommended,
         Preset::Standard,
+        Preset::Modern,
         Preset::RecommendedScss,
         Preset::StandardScss,
         Preset::RecommendedLess,
@@ -160,6 +172,7 @@ mod tests {
         match preset {
             Preset::Recommended => RECOMMENDED_JSON,
             Preset::Standard => STANDARD_JSON,
+            Preset::Modern => MODERN_JSON,
             Preset::RecommendedScss => RECOMMENDED_SCSS_JSON,
             Preset::StandardScss => STANDARD_SCSS_JSON,
             Preset::RecommendedLess => RECOMMENDED_LESS_JSON,
@@ -174,6 +187,29 @@ mod tests {
         assert!(recommended.len() >= 40);
         assert!(standard.len() > recommended.len());
         assert!(recommended.keys().all(|name| standard.contains_key(name)));
+    }
+
+    #[test]
+    fn modern_preset_matches_the_stylelint_config_modern_rules() {
+        let modern = rules_of(Preset::Modern);
+        for name in [
+            "color-named",
+            "color-no-hex",
+            "display-notation",
+            "function-disallowed-list",
+            "property-layout-mappings",
+            "relative-selector-nesting-notation",
+            "unit-layout-mappings",
+            "value-keyword-layout-mappings",
+        ] {
+            assert!(modern.contains_key(name), "missing {name}");
+        }
+        assert_eq!(modern.len(), 8);
+        let value = value(Preset::Modern);
+        assert_eq!(
+            value["languageOptions"]["directionality"],
+            json!({ "block": "top-to-bottom", "inline": "left-to-right" })
+        );
     }
 
     #[test]
@@ -260,13 +296,16 @@ mod tests {
 
     #[test]
     fn lookup_knows_exactly_the_documented_names() {
-        let cases: [(&str, Option<&str>); 12] = [
+        let cases: [(&str, Option<&str>); 15] = [
             ("oxstyle:recommended", Some("recommended")),
             ("stylelint:recommended", Some("recommended")),
             ("stylelint-config-recommended", Some("recommended")),
             ("oxstyle:standard", Some("standard")),
             ("stylelint:standard", Some("standard")),
             ("stylelint-config-standard", Some("standard")),
+            ("oxstyle:modern", Some("modern")),
+            ("stylelint:modern", Some("modern")),
+            ("stylelint-config-modern", Some("modern")),
             (
                 "stylelint-config-recommended-scss",
                 Some("recommended-scss"),

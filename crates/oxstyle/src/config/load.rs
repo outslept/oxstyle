@@ -705,7 +705,10 @@ impl Config {
         Ok((config, issues))
     }
 
-    /// The configuration used when no config file exists: the `oxstyle:standard` preset.
+    /// The standard preset on its own.
+    ///
+    /// Config discovery uses the recommended preset when no config file exists; see
+    /// [`super::ConfigPool`].
     #[must_use]
     pub fn standard() -> Config {
         let mut rules = RuleSettings::new();

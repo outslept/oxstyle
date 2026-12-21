@@ -34,34 +34,30 @@ cargo install --path crates/oxstyle_cli --bin oxstyle
 
 This walkthrough takes one stylesheet from a lint error to a fixed file.
 
-1. Install the package and create `.oxstylerc.json` in your project:
+1. Install the package:
 
    ```sh
    npm install --save-dev oxstyle
    ```
 
-   ```json
-   {
-     "rules": {
-       "color-hex-length": "short"
-     }
-   }
-   ```
-
-2. Create `styles.css` with a long hex colour:
+2. Create `styles.css`:
 
    ```css
-   a { color: #ffffff; }
+   a { color: red; color: blue; }
    ```
 
-3. Run `npx oxstyle styles.css`. oxstyle reports `Expected "#ffffff" to be "#fff"
-   (color-hex-length)` on stderr and exits with code 2.
+3. Run `npx oxstyle styles.css`. No config is required: oxstyle uses the built-in
+   `recommended` preset (and its SCSS/Less variants). It reports
+   `Duplicate property "color" (declaration-block-no-duplicate-properties)` on stderr and
+   exits with code 2.
 
-4. Run `npx oxstyle styles.css --fix`. The file becomes `a { color: #fff; }`, and the next run
-   exits with code 0.
+4. Run `npx oxstyle styles.css --fix`. The file becomes `a { color: blue; }`, and the next
+   run exits with code 0.
 
 The report goes to stderr. With `--stdin --fix`, stdout carries only the fixed stylesheet, so
-redirecting stdout does not mix in the report.
+redirecting stdout does not mix in the report. A discovered config replaces the default presets
+completely; create `.oxstylerc.json`, `.oxstylerc.jsonc`, `oxstyle.config.ts` or
+`oxstyle.config.mts` to customize the rules.
 
 ## Command line reference
 
@@ -99,7 +95,10 @@ Exit codes are 0 for success, 1 for a runtime failure, 2 for lint problems or an
 Config discovery walks up from each linted file and checks `.oxstylerc.json`,
 `.oxstylerc.jsonc`, `oxstyle.config.ts` and `oxstyle.config.mts` in that order. `--config`
 selects a file explicitly and also accepts `.js`, `.cjs`, `.mjs`, `.ts`, `.cts` and `.mts`
-modules. `.json` and `.jsonc` files may contain `//` and `/* */` comments and trailing commas.
+modules. When no config file is found, the built-in `stylelint-config-recommended` preset
+applies (`stylelint-config-recommended-scss` or `stylelint-config-recommended-less` for SCSS
+and Less). A discovered or explicit config replaces those defaults completely. `.json` and `.jsonc` files may contain `//` and `/* */` comments and
+trailing commas.
 JavaScript and TypeScript configs are evaluated through Node and must default-export a config
 object; `defineConfig` from `oxstyle` keeps rule and option types inferred in TypeScript.
 Stylelint config names (`.stylelintrc*`, `stylelint.config.*`) and `package.json` fields are
@@ -113,10 +112,10 @@ shapes. Unknown keys are errors. `plugins` accepts the built-in `stylelint-order
 `stylelint-scss`, `stylelint-less` and `@stylistic/stylelint-plugin` names; other entries warn
 and are ignored.
 
-`extends` accepts the built-in `stylelint-config-recommended`, `stylelint-config-standard` and
-SCSS/Less presets, relative JSON/JSONC and JS/TS files, packages installed under `node_modules`,
-inline objects and arrays. `$import` loads additional JSON/JSONC and JS/TS configs with deep
-object merge and array concatenation; cycles are errors.
+`extends` accepts the built-in `stylelint-config-recommended`, `stylelint-config-standard`,
+`stylelint-config-modern` and SCSS/Less presets, relative JSON/JSONC and JS/TS files, packages
+installed under `node_modules`, inline objects and arrays. `$import` loads additional
+JSON/JSONC and JS/TS configs with deep object merge and array concatenation; cycles are errors.
 
 A TypeScript config can use `defineConfig` for full type inference:
 
