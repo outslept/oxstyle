@@ -149,7 +149,15 @@ Options:
   if (!options.skipBuild) {
     const build = spawnSync(
       'cargo',
-      ['build', '--locked', '--release', '-p', 'oxstyle-benchmark', '--example', 'files_api_bench'],
+      [
+        'build',
+        '--locked',
+        '--release',
+        '-p',
+        'oxstyle-benchmark',
+        '--example',
+        'files_api_bench',
+      ],
       { cwd: REPO_ROOT, stdio: 'inherit' },
     );
     if (build.error) throw build.error;

@@ -90,9 +90,8 @@ Rust, Node.js and `just`, and installs the toolchain pinned by `rust-toolchain.t
 - `editors/vscode/` contains the TypeScript VS Code extension client for the language server.
 - `editors/zed/` contains the Rust Zed extension for the language server.
 - `editors/nvim/` contains the Lua Neovim plugin for the language server.
-- `tasks/conformance/` extracts and runs upstream rule tests; `tasks/benchmark/` contains
-  Criterion, system and single-rule benchmarks, with the real-world Stylelint comparison under
-  `tasks/benchmark/stylelint-comparison/`.
+- `tasks/conformance/` extracts and runs upstream rule tests; `tasks/benchmark/` contains the
+  Criterion pipeline benchmarks and real-world Stylelint comparison.
 
 Read [`AGENTS.md`](AGENTS.md) before changing shared architecture or parser behavior. It
 records the project's compatibility contract, layer rules and implementation rules.
@@ -112,9 +111,7 @@ just vscode            # install, build and test the VS Code extension
 just vscode-server     # build the release server and stage it into the extension
 just zed               # test, lint and build the Zed extension
 just nvim              # run the Neovim plugin headless tests
-just benchmark         # Criterion benchmarks
-just benchmark-system  # generated-workspace API and CLI benchmarks
-just benchmark-rule value-keyword-case lower # one rule benchmark
+just benchmark         # Criterion lint/fix pipeline benchmarks
 just deny              # dependency advisories, licenses and bans
 ```
 

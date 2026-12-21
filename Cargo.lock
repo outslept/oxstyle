@@ -920,12 +920,9 @@ dependencies = [
 name = "oxstyle-benchmark"
 version = "0.0.3"
 dependencies = [
- "clap",
- "cow-utils",
  "criterion2",
  "oxstyle",
  "rayon",
- "serde",
  "serde_json",
  "ureq",
 ]

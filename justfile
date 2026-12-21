@@ -63,14 +63,9 @@ conformance *args:
 conformance-check:
     cargo run --locked --release -p oxstyle-conformance -- --check
 
-# Run benchmarks (or filter: `just benchmark --bench linter`).
+# Run pipeline benchmarks (or filter: `just benchmark --bench linter`).
 benchmark *args:
     cargo bench --locked -p oxstyle-benchmark {{args}}
-
-# Run system benchmarks over synthetic workspaces (API and CLI modes).
-benchmark-system *args:
-    cargo build --locked --release --bin oxstyle
-    cargo run --locked --release -p oxstyle-benchmark --bin oxstyle-bench -- system {{args}}
 
 # Check that the publishable crate can be packaged.
 package:

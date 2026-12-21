@@ -8,11 +8,10 @@ repository.workspace = true
 homepage.workspace = true
 license.workspace = true
 publish = false
-description = "Criterion and system benchmarks for oxstyle"
+description = "Criterion and Stylelint comparison benchmarks for oxstyle"
 readme = "README.md"
 keywords = ["css", "scss", "less", "linter", "benchmark"]
 categories = ["development-tools::testing"]
-exclude = ["stylelint-comparison"]
 
 [lints]
 workspace = true
@@ -30,16 +29,13 @@ harness = false
 name = "fix"
 harness = false
 
-[[bin]]
-name = "oxstyle-bench"
-path = "src/bin/oxstyle-bench/main.rs"
+[[example]]
+name = "files_api_bench"
+path = "examples/files_api_bench.rs"
 
 [dependencies]
-clap = { workspace = true }
-cow-utils = { workspace = true }
 criterion2 = { workspace = true }
 oxstyle = { workspace = true }
 rayon = { workspace = true }
-serde = { workspace = true }
 serde_json = { workspace = true }
 ureq = { workspace = true, features = ["rustls"] }

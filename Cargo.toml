@@ -1,5 +1,10 @@
 [workspace]
-members = ["crates/*", "napi", "tasks/*"]
+members = [
+    "crates/*",
+    "napi",
+    "tasks/conformance",
+    "tasks/benchmark",
+]
 exclude = ["editors/zed"]
 resolver = "3"
 

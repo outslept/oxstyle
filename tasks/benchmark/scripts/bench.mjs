@@ -89,7 +89,7 @@ Options:
   -p, --project <ids>    Comma-separated project ids (default: all)
       --warmup <count>   Hyperfine warmup runs (default: 1)
   -r, --runs <count>     Hyperfine measured runs (default: 5)
-      --concurrency <n>  Also benchmark Stylelint with --concurrency <n|auto>
+      --concurrency <n|auto> Also benchmark Stylelint with --concurrency <n|auto>
   -h, --help             Show this help
 
 Environment:

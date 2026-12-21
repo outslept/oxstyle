@@ -65,7 +65,6 @@ jobs:
               - 'crates/**'
               - 'tasks/conformance/**'
               - 'tasks/benchmark/**'
-              - '!tasks/benchmark/stylelint-comparison/**'
               - 'napi/Cargo.toml'
               - 'napi/build.rs'
               - 'napi/src/**'

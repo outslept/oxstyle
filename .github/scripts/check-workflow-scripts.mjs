@@ -16,17 +16,6 @@ function shellFiles(dir) {
 }
 
 const shellScripts = shellFiles(scriptsDir);
-const benchDir = join(root, "tasks", "benchmark", "stylelint-comparison");
-for (const entry of readdirSync(benchDir, { withFileTypes: true }).sort((a, b) =>
-  a.name.localeCompare(b.name),
-)) {
-  const path = join(benchDir, entry.name);
-  if (entry.isFile() && entry.name.endsWith(".sh")) {
-    shellScripts.push(path);
-  } else if (entry.isDirectory() && entry.name.startsWith("bench-")) {
-    shellScripts.push(...shellFiles(path));
-  }
-}
 
 for (const script of shellScripts) {
   execFileSync("shellcheck", [script], { stdio: "inherit" });

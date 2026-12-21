@@ -32,8 +32,8 @@ Never hide a known difference: fix it, or pin it in a test named
 - `crates/oxstyle_report` - canonical result model and Stylelint-compatible formatters.
 - `crates/oxstyle_language_server` - Stylelint-compatible LSP library.
 - `crates/oxstyle_cli` - `oxstyle` binary, argument parsing, printing, exit codes, `--lsp`.
-- `napi/` - Node bindings and Node-API system tests; `tasks/` - conformance and benchmark
-  tooling.
+- `napi/` - Node bindings and Node-API system tests; `tasks/` - conformance runner,
+  pipeline benchmarks and Stylelint comparison benchmarks.
 - `editors/vscode/` - TypeScript VS Code client for the language server (settings and commands
   under `oxstyle.*`).
 - `editors/zed/` - Rust/Zed extension for `oxstyle`, with settings under `lsp.oxstyle`.

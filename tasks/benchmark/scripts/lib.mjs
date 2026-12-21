@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 export const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const REPO_ROOT = path.resolve(PACKAGE_ROOT, '../../..');
+export const REPO_ROOT = path.resolve(PACKAGE_ROOT, '../..');
 export const PROJECTS_DIR = path.join(PACKAGE_ROOT, 'projects');
 export const CONFIGS_DIR = path.join(PACKAGE_ROOT, 'configs');
 export const TMP_DIR = path.join(PACKAGE_ROOT, 'tmp');
