@@ -524,6 +524,11 @@ impl CssRule for SelectorNoInvalid {
                 continue;
             }
             let mut reasons = unforgiving_reasons(ctx, child);
+            if !source.contains("::") {
+                // Stylelint's `mayHaveUnforgivingArguments` only recognizes
+                // `::slotted()`; a single-colon `:slotted(...)` escapes the check.
+                reasons.retain(|reason| !reason.contains("\":slotted()\""));
+            }
             reasons.extend(top_level_reason(complex));
             reasons.extend(dir_reasons(ctx, child));
             for reason in reasons {
@@ -853,6 +858,17 @@ mod tests {
             )],
         )
         .with_custom_syntax("postcss-less")
+        .test();
+    }
+
+    #[test]
+    fn single_colon_slotted_is_not_treated_as_an_unforgiving_argument_check() {
+        Tester::new(
+            RULE_NAME,
+            json!(true),
+            [":slotted(a .foo) {}"],
+            Vec::<FailCase>::new(),
+        )
         .test();
     }
 }

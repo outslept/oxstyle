@@ -136,6 +136,9 @@ impl NoInvalidPositionDeclaration {
         node: &crate::lint::semantic::AstNode<'a>,
         ctx: &mut LintContext<'a>,
     ) {
+        if ctx.inline_style_root() {
+            return;
+        }
         if node.flags().in_keyframes() || node.flags().in_less_detached() {
             return;
         }
@@ -511,6 +514,21 @@ mod tests {
             &[],
         )
         .with_custom_syntax("postcss-scss")
+        .test();
+    }
+
+    #[test]
+    fn inline_style_attributes_are_not_checked_as_styleslabs() {
+        Tester::new(
+            "no-invalid-position-declaration",
+            json!(true),
+            [
+                "<a style=\"color: red\"></a>",
+                "<style>a { color: red; }</style>",
+            ],
+            [],
+        )
+        .with_custom_syntax("postcss-html")
         .test();
     }
 }

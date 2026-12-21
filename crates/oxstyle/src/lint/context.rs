@@ -45,6 +45,9 @@ pub struct LintContext<'a> {
     current_fix_disabled: bool,
     /// Stylelint's `quiet`: warning-severity reports are dropped at the source.
     quiet: bool,
+    /// Stylelint's `computeEditInfo`, exposed to rules that must mirror how the
+    /// reporter applies a fix while computing edit info.
+    compute_edit_info: bool,
     language: Option<&'a LanguageOptions>,
     embedded: Option<&'a EmbeddedInfo>,
     path: Option<&'a Path>,
@@ -81,6 +84,7 @@ impl<'a> LintContext<'a> {
             current_rule_name: None,
             current_fix_disabled: false,
             quiet: false,
+            compute_edit_info: false,
             language: None,
             embedded: None,
             path: None,
@@ -241,6 +245,31 @@ impl<'a> LintContext<'a> {
     pub fn with_quiet(mut self, quiet: bool) -> Self {
         self.quiet = quiet;
         self
+    }
+
+    /// Attaches whether `computeEditInfo` is active for this run.
+    #[must_use]
+    pub(crate) fn with_compute_edit_info(mut self, compute_edit_info: bool) -> Self {
+        self.compute_edit_info = compute_edit_info;
+        self
+    }
+
+    /// Whether `computeEditInfo` is active for this run.
+    ///
+    /// When set, Stylelint's reporter applies the first fix per node while
+    /// computing edit info, so rules that inspect mutated nodes must mirror
+    /// that mutation.
+    #[inline]
+    #[must_use]
+    pub fn compute_edit_info(&self) -> bool {
+        self.compute_edit_info
+    }
+
+    /// Whether the current rule's `disableFix` secondary option suppresses fixes.
+    #[inline]
+    #[must_use]
+    pub(crate) fn fix_disabled(&self) -> bool {
+        self.current_fix_disabled
     }
 
     /// Whether `content` (the text inside a comment) is a configuration comment,
@@ -492,6 +521,7 @@ impl<'a> LintContext<'a> {
             current_rule_name: None,
             current_fix_disabled: false,
             quiet: self.quiet,
+            compute_edit_info: self.compute_edit_info,
             language: self.language,
             embedded: self.embedded,
             path: self.path,

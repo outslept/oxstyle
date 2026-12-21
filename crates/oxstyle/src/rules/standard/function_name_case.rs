@@ -19,7 +19,7 @@
 
 use cow_utils::CowUtils;
 
-use oxc_css_parser::ast::Declaration;
+use oxc_css_parser::Span;
 use serde_json::{Map, Value};
 
 use crate::{
@@ -27,7 +27,7 @@ use crate::{
     diagnostic::Fix,
     utils::{
         CAMEL_CASE_FUNCTIONS, OptionMatcher, ValueTokenKind, is_standard_syntax_function,
-        is_standard_syntax_value, options_matches, parse_option_matchers,
+        is_standard_syntax_value, options_matches, parse_option_matchers, sass_variable_value_span,
     },
 };
 
@@ -130,20 +130,29 @@ impl crate::rules::CssRule for FunctionNameCase {
         node: &crate::lint::semantic::AstNode<'a>,
         ctx: &mut crate::lint::context::LintContext<'a>,
     ) {
-        let crate::lint::semantic::AstKind::Declaration(decl) = node.kind() else {
-            return;
-        };
-        self.check_declaration(decl, ctx);
+        match node.kind() {
+            crate::lint::semantic::AstKind::Declaration(decl) => {
+                if let Some(value_span) = ctx.decl_value_span(decl) {
+                    self.check_value_span(value_span, ctx);
+                }
+            }
+            crate::lint::semantic::AstKind::SassVariableDeclaration(decl) => {
+                if let Some(value_span) = sass_variable_value_span(ctx.source, decl) {
+                    self.check_value_span(value_span, ctx);
+                }
+            }
+            _ => {}
+        }
     }
 }
 
-crate::impl_rule_runner!(FunctionNameCase, run = [Declaration]);
+crate::impl_rule_runner!(
+    FunctionNameCase,
+    run = [Declaration, SassVariableDeclaration]
+);
 
 impl FunctionNameCase {
-    fn check_declaration<'a>(&self, decl: &'a Declaration<'a>, ctx: &mut LintContext<'a>) {
-        let Some(value_span) = ctx.decl_value_span(decl) else {
-            return;
-        };
+    fn check_value_span<'a>(&self, value_span: Span, ctx: &mut LintContext<'a>) {
         let value = ctx.slice(value_span);
         if !value.contains('(') || !is_standard_syntax_value(value) {
             return;
@@ -183,9 +192,14 @@ impl FunctionNameCase {
             if name != expected {
                 let mut span = token.span;
                 span.end -= 1;
+                let report_span = if ctx.syntax == oxc_css_parser::Syntax::Css {
+                    span
+                } else {
+                    crate::utils::postcss_scss_value_report_span(ctx.source, value_span.start, span)
+                };
                 ctx.report_with_fix(
                     NAME,
-                    span,
+                    report_span,
                     expected_message(name, &expected),
                     Fix::single(span, expected),
                 );
@@ -197,7 +211,7 @@ impl FunctionNameCase {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tester::{Tester, reject, reject_warnings};
+    use crate::tester::{Tester, reject, reject_message, reject_warnings};
     use serde_json::json;
 
     #[test]
@@ -761,5 +775,18 @@ mod tests {
         )
         .with_fix(true)
         .test();
+    }
+
+    #[test]
+    fn scss_variable_declarations_check_function_names() {
+        let fail = [reject_message(
+            "$x: URL(a);",
+            Some("$x: url(a);"),
+            expected_message("URL", "url"),
+        )];
+        Tester::new(NAME, json!("lower"), [], fail)
+            .with_custom_syntax("postcss-scss")
+            .with_fix(true)
+            .test();
     }
 }

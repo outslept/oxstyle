@@ -439,7 +439,11 @@ fn has_unescaped_whitespace(s: &str) -> bool {
 #[inline]
 #[must_use]
 fn has_interpolation(s: &str) -> bool {
-    s.contains("#{") || s.contains("@{") || s.contains("${") || s.contains("$(")
+    s.contains("#{")
+        || s.contains("@{")
+        || s.contains("${")
+        || s.contains("$(")
+        || crate::utils::has_tpl_interpolation(s)
 }
 
 /// Returns `true` if an unquoted URL argument starts with a Sass variable (`$`),
@@ -1146,5 +1150,16 @@ mod tests {
         Tester::new("function-url-quotes", json!("always"), pass, fail)
             .with_custom_syntax("postcss-scss")
             .test();
+    }
+
+    #[test]
+    fn template_interpolation_in_unquoted_urls_is_ignored() {
+        Tester::new(
+            "function-url-quotes",
+            json!("always"),
+            ["a { background: url({image}.png); }"],
+            [],
+        )
+        .test();
     }
 }

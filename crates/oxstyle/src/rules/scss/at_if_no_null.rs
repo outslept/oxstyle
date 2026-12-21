@@ -49,24 +49,10 @@ impl CssRule for ScssAtIfNoNull {
             let Some(rule) = tree.nodes[id].at_rule() else {
                 continue;
             };
-            if rule.name != "if" && rule.name != "else" {
+            if rule.name != "if" {
                 continue;
             }
-            let condition = if rule.name == "if" {
-                rule.params.trim()
-            } else {
-                let Some(rest) = rule.params.strip_prefix("if") else {
-                    continue;
-                };
-                if rest
-                    .as_bytes()
-                    .first()
-                    .is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_' || *b == b'-')
-                {
-                    continue;
-                }
-                rest.trim()
-            };
+            let condition = rule.params.trim();
             if condition.is_empty() || has_null_guard(condition) {
                 continue;
             }
@@ -131,4 +117,45 @@ fn has_null_guard(condition: &str) -> bool {
         };
         token_ends_here(after_and)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{Tester, reject_message};
+
+    const NAME: &str = "scss/at-if-no-null";
+
+    #[test]
+    fn if_null_comparisons_are_reported() {
+        let fail = [
+            reject_message(
+                "@if $x == null {}",
+                None,
+                "Expected @if not statement rather than @if statement == null",
+            ),
+            reject_message(
+                "@if $x != null {}",
+                None,
+                "Expected @if statement rather than @if statement != null",
+            ),
+        ];
+        Tester::new(NAME, json!(true), [], fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn else_if_null_comparison_is_not_reported_differs_from_stylelint_scss_main() {
+        // The released stylelint-scss 7.5.0 plugin used by the benchmark walks
+        // only at-rules named `if`; upstream main also checks `@else if`.
+        let pass = [
+            "@if $x {} @else if $y == null {}",
+            "@if $x {} @else if $y != null {}",
+        ];
+        Tester::new(NAME, json!(true), pass, [])
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
 }

@@ -118,9 +118,11 @@ impl StringNoNewline {
             }
 
             if ctx.syntax != Syntax::Css
-                && brackets == 0
                 && byte == b'/'
                 && bytes.get(i + 1) == Some(&b'/')
+                && i.checked_sub(1)
+                    .and_then(|prev| bytes.get(prev))
+                    .is_none_or(|prev| !matches!(prev, b':' | b'('))
             {
                 i += 2;
                 while i < len && bytes[i] != b'\n' {
@@ -443,6 +445,21 @@ mod tests {
                 (1, 14, 1, 21),
             )],
         )
+        .test();
+    }
+
+    #[test]
+    fn scss_line_comments_inside_parentheses_are_skipped() {
+        Tester::new(
+            "string-no-newline",
+            json!(true),
+            [
+                "$map: (\n  // it's a comment\n  key: value\n);",
+                "a { background: url(http://example.com/a.png); }",
+            ],
+            [],
+        )
+        .with_custom_syntax("postcss-scss")
         .test();
     }
 }

@@ -232,7 +232,10 @@ pub fn function_calls<'a>(source: &'a str, span: Span) -> Vec<FunctionCall<'a>> 
             break;
         }
         if b == b'/' && i + 1 < end && bytes[i + 1] == b'/' {
-            break;
+            while i < end && !matches!(bytes[i], b'\n' | b'\r') {
+                i += 1;
+            }
+            continue;
         }
         let is_name_start =
             b.is_ascii_alphabetic() || matches!(b, b'_' | b'-' | b'$' | b'#' | b'%');
@@ -1370,6 +1373,9 @@ fn push_sass_if<'a>(
         let block = &clause.block;
         let cond_start = clause.condition.span().start.min(block.span.start);
         let else_start = find_else_start(source, prev_end, cond_start).unwrap_or(prev_end);
+        push_chain_comments(
+            nodes, source, comments, parent_id, prev_end, else_start, child_ids,
+        );
         let name_span = Span {
             start: else_start.saturating_add(1),
             end: else_start.saturating_add(5),
@@ -1390,6 +1396,9 @@ fn push_sass_if<'a>(
     }
     if let Some(block) = &sass_if.else_clause {
         let else_start = find_else_start(source, prev_end, block.span.start).unwrap_or(prev_end);
+        push_chain_comments(
+            nodes, source, comments, parent_id, prev_end, else_start, child_ids,
+        );
         let name_span = Span {
             start: else_start.saturating_add(1),
             end: else_start.saturating_add(5),
@@ -1412,6 +1421,33 @@ fn push_sass_if<'a>(
 fn find_else_start(source: &str, from: u32, before: u32) -> Option<u32> {
     let slice = source.get(from as usize..before as usize)?;
     slice.rfind("@else").map(|offset| from + offset as u32)
+}
+
+/// Inserts comments between two branches of an `@if` chain as siblings,
+/// matching PostCSS's node order.
+fn push_chain_comments<'a>(
+    nodes: &mut Vec<Node<'a>>,
+    source: &'a str,
+    comments: &'a [Comment<'a>],
+    parent_id: usize,
+    from: u32,
+    to: u32,
+    child_ids: &mut Vec<usize>,
+) {
+    if from >= to {
+        return;
+    }
+    let mut cursor = from;
+    push_comments_range(
+        nodes,
+        source,
+        comments,
+        parent_id,
+        from,
+        to,
+        child_ids,
+        &mut cursor,
+    );
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1505,4 +1541,25 @@ fn push_sass_branch<'a>(
         block.span.end.saturating_sub(1),
     );
     id
+}
+
+#[cfg(test)]
+mod tests {
+    use oxc_css_parser::Span;
+
+    use super::function_calls;
+
+    #[test]
+    fn function_calls_skips_line_comments_without_stopping() {
+        let source = "width: 1px // foo(bar)\n + calc(2px);";
+        let calls = function_calls(
+            source,
+            Span {
+                start: 0,
+                end: source.len() as u32,
+            },
+        );
+        let names: Vec<&str> = calls.iter().map(|call| call.name).collect();
+        assert_eq!(names, ["calc"]);
+    }
 }

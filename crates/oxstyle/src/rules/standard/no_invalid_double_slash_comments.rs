@@ -10,7 +10,7 @@
 //!    syntaxes such as SCSS and Less.
 
 use crate::{context::LintContext, utils::skip_escape};
-use oxc_css_parser::{Span, ast::Stylesheet, token::CommentKind};
+use oxc_css_parser::{Span, Syntax, ast::Stylesheet, token::CommentKind};
 
 crate::define_oxstyle_rule! {
     /// Report double-slash comments where CSS does not support them.
@@ -239,6 +239,9 @@ crate::impl_rule_runner!(NoInvalidDoubleSlashComments, run_once);
 
 impl NoInvalidDoubleSlashComments {
     fn check_stylesheet<'a>(&self, _ast: &'a Stylesheet<'a>, ctx: &mut LintContext<'a>) {
+        if ctx.syntax != Syntax::Css {
+            return;
+        }
         let line_comments: Vec<_> = ctx
             .comments
             .iter()

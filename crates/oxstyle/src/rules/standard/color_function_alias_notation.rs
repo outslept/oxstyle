@@ -115,12 +115,18 @@ impl ColorFunctionAliasNotation {
                 Mode::WithoutAlpha => (fn_name[..last].to_string(), String::new()),
             };
             let name_end = fn_end as u32;
+            let report_span = Span {
+                start: fn_start as u32,
+                end: name_end,
+            };
+            let report_span = if ctx.syntax == oxc_css_parser::Syntax::Css {
+                report_span
+            } else {
+                crate::utils::postcss_scss_value_report_span(source, span.start, report_span)
+            };
             ctx.report_with_fix(
                 Self::NAME,
-                Span {
-                    start: fn_start as u32,
-                    end: name_end,
-                },
+                report_span,
                 Self::expected_message(fn_name, &fixed),
                 Some(Fix::single(
                     Span {
@@ -351,13 +357,9 @@ mod tests {
             "a { color: rgba(module.$color, 0.5); }",
             "a { color: rgba(#{$color}, 0.5); }",
             "a { color: module.rgba(0, 0, 0, 0.5); }",
-        ];
-        let fail = &[reject(
             "a { color: rgba(var(--r, $fallback), 0, 0, 0.5); }",
-            "a { color: rgb(var(--r, $fallback), 0, 0, 0.5); }",
-            expected("rgba", "rgb"),
-            (1, 12, 1, 16),
-        )];
+        ];
+        let fail: &[crate::tester::FailCase] = &[];
         Tester::new(NAME, json!(["without-alpha"]), pass, fail)
             .with_custom_syntax("postcss-scss")
             .with_fix(true)

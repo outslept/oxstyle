@@ -12,8 +12,8 @@ use crate::{
     context::LintContext,
     lint::semantic::{AstKind, AstNode},
     utils::{
-        COLOR_PROPERTIES, FONT_FAMILY_KEYWORDS, NAMED_COLORS_KEYWORDS, OptionMatcher,
-        SYSTEM_COLORS_KEYWORDS, UNITS, ValueToken, ValueTokenBuffer, ValueTokenKind,
+        COLOR_PROPERTIES, FONT_FAMILY_KEYWORDS, FONT_SHORTHAND_KEYWORDS, NAMED_COLORS_KEYWORDS,
+        OptionMatcher, SYSTEM_COLORS_KEYWORDS, UNITS, ValueToken, ValueTokenBuffer, ValueTokenKind,
         contains_ascii_case_insensitive, decl_value_span, find_matching_paren_escaped,
         function_ident, ident_name, in_set_ignore_case, is_custom_property, is_math_function,
         is_standard_syntax_value, options_matches, parse_property_matcher_entries, skip_comment,
@@ -525,15 +525,31 @@ fn color_count(tokens: &[ValueToken<'_>]) -> Option<usize> {
     while i < tokens.len() {
         let token = &tokens[i];
         if token.raw == "#" {
-            let next = tokens.get(i + 1)?;
-            if token.span.end != next.span.start
-                || next.kind != ValueTokenKind::Ident
-                || !matches!(next.raw.len(), 3 | 4 | 6 | 8)
-                || !next.raw.bytes().all(|byte| byte.is_ascii_hexdigit())
-            {
+            let mut end = token.span.end;
+            let mut hex_len = 0usize;
+            let mut next_index = i + 1;
+            while let Some(next) = tokens.get(next_index) {
+                if next.span.start != end
+                    || !matches!(
+                        next.kind,
+                        ValueTokenKind::Ident
+                            | ValueTokenKind::Number
+                            | ValueTokenKind::Dimension { .. }
+                    )
+                {
+                    break;
+                }
+                if !next.raw.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                    return None;
+                }
+                hex_len += next.raw.len();
+                end = next.span.end;
+                next_index += 1;
+            }
+            if !matches!(hex_len, 3 | 4 | 6 | 8) {
                 return None;
             }
-            i += 2;
+            i = next_index;
         } else if token.kind == ValueTokenKind::Ident
             && (token.raw.eq_ignore_ascii_case("transparent")
                 || token.raw.eq_ignore_ascii_case("currentcolor")
@@ -636,9 +652,16 @@ fn known_value(
         }
         "position" => Some(
             tokens.len() == 1
-                && ["static", "relative", "absolute", "fixed", "sticky"]
-                    .iter()
-                    .any(|keyword| keyword.eq_ignore_ascii_case(tokens[0].raw)),
+                && [
+                    "static",
+                    "relative",
+                    "absolute",
+                    "fixed",
+                    "sticky",
+                    "-webkit-sticky",
+                ]
+                .iter()
+                .any(|keyword| keyword.eq_ignore_ascii_case(tokens[0].raw)),
         ),
         "visibility" => Some(
             tokens.len() == 1
@@ -711,6 +734,13 @@ fn font_or_edge_mismatch(prop: &str, tokens: &[ValueToken<'_>]) -> Option<Span> 
             } else {
                 Some(token.span)
             }
+        }
+        ("font", [token]) if in_set_ignore_case(FONT_SHORTHAND_KEYWORDS, token.raw) => {
+            let end = token.span.end;
+            Some(Span {
+                start: end,
+                end: end + 1,
+            })
         }
         ("font-family", _)
             if !tokens
@@ -2870,5 +2900,15 @@ mod tests {
             ),
         ];
         Tester::new(RULE_NAME, json!(true), [], fail).test();
+    }
+
+    #[test]
+    fn accepts_numeric_hex_colors_and_webkit_sticky_position() {
+        let pass = [
+            "a { color: #0a0a0a; }",
+            "a { box-shadow: 0 0 #123456; }",
+            "a { position: -webkit-sticky; }",
+        ];
+        Tester::new(RULE_NAME, json!(true), pass, []).test();
     }
 }

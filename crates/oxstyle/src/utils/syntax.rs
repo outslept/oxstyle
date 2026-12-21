@@ -252,8 +252,10 @@ pub fn is_standard_syntax_value(value: &str) -> bool {
     if matches!(normalized.as_bytes().first(), Some(b'$' | b'@')) {
         return false;
     }
-    if memchr::memchr(b'$', value.as_bytes()).is_some()
-        && memchr::memmem::find(value.as_bytes(), b".$").is_some_and(|idx| idx > 0)
+    let first_line_end = memchr::memchr(b'\n', value.as_bytes()).unwrap_or(value.len());
+    let first_line = &value[..first_line_end];
+    if memchr::memchr(b'$', first_line.as_bytes()).is_some()
+        && memchr::memmem::find(first_line.as_bytes(), b".$").is_some_and(|idx| idx > 0)
     {
         return false;
     }
@@ -280,25 +282,27 @@ fn has_msg_placeholder(value: &str) -> bool {
         .is_some_and(|(body, _)| !body.is_empty() && !body.chars().any(char::is_whitespace))
 }
 
-/// Returns `true` if the text before the first `(` ends in `namespace.function`
-/// (a SCSS module call such as `math.div(`).
+/// Returns `true` if the first line contains `namespace.function(` (a SCSS
+/// module call such as `math.div(`), matching Stylelint's anchored regex.
 fn is_namespaced_function_call(value: &str) -> bool {
-    let Some(paren_idx) = memchr::memchr(b'(', value.as_bytes()) else {
-        return false;
-    };
-    let before_paren = &value[..paren_idx];
-    let Some(dot_idx) = memchr::memrchr(b'.', before_paren.as_bytes()) else {
-        return false;
-    };
-    if dot_idx == 0 {
-        return false;
+    let line_end = memchr::memchr(b'\n', value.as_bytes()).unwrap_or(value.len());
+    let line = &value[..line_end];
+    let bytes = line.as_bytes();
+    for dot_idx in 1..bytes.len() {
+        if bytes[dot_idx] != b'.' {
+            continue;
+        }
+        let mut end = dot_idx + 1;
+        while end < bytes.len()
+            && (bytes[end].is_ascii_alphanumeric() || matches!(bytes[end], b'_' | b'-'))
+        {
+            end += 1;
+        }
+        if end > dot_idx + 1 && bytes.get(end) == Some(&b'(') {
+            return true;
+        }
     }
-    let before_dot = &before_paren[..dot_idx];
-    let after_dot = &before_paren[dot_idx + 1..];
-    let is_name_char = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
-    after_dot.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
-        && after_dot.chars().all(is_name_char)
-        && before_dot.chars().next_back().is_some_and(is_name_char)
+    false
 }
 
 /// Returns `true` if `raw` is a standard CSS selector combinator rather than a reference
@@ -1352,6 +1356,8 @@ mod tests {
                 ("@{var}", false),
                 ("__MSG_@@bidi_dir__", false),
                 ("__msg_@@bidi_dir__", true),
+                ("foo\nbar.$baz", true),
+                ("foo\nmath.div(1, 2)", true),
             ],
         );
     }
@@ -1365,7 +1371,7 @@ mod tests {
                 ("map.get($m, k)", false),
                 ("a-b_c.fn(1)", false),
                 (".fn(1)", true),
-                ("a.1(2)", true),
+                ("a.1(2)", false),
                 ("a.b", true),
                 ("__MSG_name__", false),
                 ("__MSG_two words__", true),

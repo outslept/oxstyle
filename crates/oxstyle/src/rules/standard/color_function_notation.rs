@@ -186,6 +186,13 @@ impl ColorFunctionNotation {
                 return;
             }
             if let Some(close) = find_matching_paren_bounded(bytes, fn_end, end) {
+                if !crate::utils::is_standard_syntax_color_function(
+                    bytes,
+                    fn_end + 1,
+                    (close + 1).min(bytes.len()),
+                ) {
+                    return;
+                }
                 self.check_call(ctx, decl_span, fn_start, fn_end, close);
             }
         });
@@ -229,7 +236,12 @@ impl ColorFunctionNotation {
             }
             Mode::Legacy => None,
         };
-        ctx.report_with_fix(Self::NAME, span, self.expected_message(), fix);
+        let report_span = if ctx.syntax == oxc_css_parser::Syntax::Css {
+            span
+        } else {
+            crate::utils::postcss_scss_value_report_span(source, decl_span.start, span)
+        };
+        ctx.report_with_fix(Self::NAME, report_span, self.expected_message(), fix);
     }
 }
 
@@ -914,6 +926,8 @@ mod tests {
         let pass = &[
             "a {\n  color: rgb(\n    0 // red\n    0 // green\n    0 // blue\n  );\n}",
             "a { color: rgba(#{$r}, #{$g}, #{$b}, 0.5); }",
+            "a { color: rgba(var(--r, #{$r}), 0, 0, 0.5); }",
+            "a { color: rgba(var(--r, $fallback), 0, 0, 0.5); }",
         ];
         let fail = &[reject(
             "a {\n  color: rgba(\n    0, // red\n    0, // green\n    0, // blue\n    0.5\n  );\n}",

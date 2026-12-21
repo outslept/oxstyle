@@ -301,10 +301,14 @@ fn skip_shorthand_prefix_tokens<'a, 'b>(group: &'b [ValueToken<'a>]) -> &'b [Val
         let is_font_size =
             FONT_SIZE_KEYWORDS.contains(&lower.as_ref()) || is_number_or_dimension(raw);
         if is_shorthand_kw {
-            // If this is the sole remaining keyword (e.g. `font-family: math`, `font: inherit`,
-            // or `font: math math` on the second `math`) and not followed by `/`, keep it as the family!
+            // A sole keyword is a family only when it is also a generic family
+            // keyword (e.g. `font-family: math`); `font: bold` has no family.
             if idx + 1 == group.len() && !next_is_slash {
-                break;
+                if crate::utils::is_generic_font_family_keyword(raw) {
+                    break;
+                }
+                idx += 1;
+                continue;
             }
             if next_is_slash {
                 let slash_tok = &group[idx + 1];
@@ -653,5 +657,10 @@ mod tests {
             fail,
         )
         .test();
+    }
+
+    #[test]
+    fn font_shorthand_with_a_single_non_family_keyword_is_accepted() {
+        Tester::new(RULE_NAME, json!(true), ["a { font: bold; }"], []).test();
     }
 }

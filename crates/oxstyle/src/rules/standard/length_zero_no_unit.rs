@@ -24,13 +24,13 @@ use crate::{
     context::LintContext,
     diagnostic::Fix,
     utils::{
-        OptionMatcher, ValueTokenKind, at_rule_prelude_span, declaration_value_span,
+        OptionMatcher, ValueTokenKind, at_rule_prelude_span, declaration_value_span, ident_span,
         options_matches, parse_option_matchers, secondary_has_flag,
     },
 };
 use oxc_css_parser::{
     Span,
-    ast::{AtRule, Declaration, InterpolableIdent, Stylesheet},
+    ast::{AtRule, Declaration, Stylesheet},
 };
 use serde_json::{Map, Value};
 
@@ -184,6 +184,13 @@ impl LengthZeroNoUnit {
                 continue;
             }
             if let ValueTokenKind::Dimension { num_len } = tok.kind {
+                let start = tok.span.start as usize;
+                let end = tok.span.end as usize;
+                let bytes = ctx.source.as_bytes();
+                if bytes.get(start.wrapping_sub(1)) == Some(&b'{') || bytes.get(end) == Some(&b'}')
+                {
+                    continue;
+                }
                 let num_str = &tok.raw[..num_len];
                 if !num_str.parse::<f64>().is_ok_and(|value| value == 0.0) {
                     continue;
@@ -322,14 +329,13 @@ impl LengthZeroNoUnit {
         if node.flags().in_less_detached() {
             return;
         }
-        let InterpolableIdent::Literal(ident) = &decl.name else {
-            return;
-        };
-        let prop: &str = ident.name;
+        let prop_span = ident_span(&decl.name);
+        let prop = ctx.slice(prop_span);
+        let prop_start = prop_span.start;
         if prop.starts_with(['$', '@'])
-            || (ident.span.start > 0
+            || (prop_start > 0
                 && matches!(
-                    ctx.source.as_bytes()[(ident.span.start - 1) as usize],
+                    ctx.source.as_bytes()[(prop_start - 1) as usize],
                     b'$' | b'@'
                 ))
             || (prop.starts_with("--") && self.ignore_custom_properties)
@@ -908,5 +914,21 @@ mod tests {
         Tester::new(RULE_NAME, json!(true), [], fail)
             .with_fix(true)
             .test();
+    }
+
+    #[test]
+    fn scss_interpolation_tokens_are_not_treated_as_zero_units() {
+        Tester::new(
+            RULE_NAME,
+            json!(true),
+            [
+                "a { width: #{0px}; }",
+                "a { #{0px}: 1px; }",
+                "a { $width: #{0px}; }",
+            ],
+            [],
+        )
+        .with_custom_syntax("postcss-scss")
+        .test();
     }
 }

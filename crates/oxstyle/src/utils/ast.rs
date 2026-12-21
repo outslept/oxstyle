@@ -272,6 +272,60 @@ pub fn sass_variable_value_span(source: &str, decl: &SassVariableDeclaration<'_>
     })
 }
 
+/// Shifts `span` by the extra bytes postcss-scss inserts when normalizing `//`
+/// comments to `/* ... */` inside a declaration value or at-rule node. Rules
+/// that report offsets into `getDeclarationValue(node)` use this to match
+/// Stylelint's warning positions.
+#[must_use]
+pub fn postcss_scss_value_report_span(source: &str, value_start: u32, span: Span) -> Span {
+    let bytes = source.as_bytes();
+    let len = bytes.len();
+    let start = (value_start as usize).min(len);
+    let end = (span.start as usize).clamp(start, len);
+    let mut shift = 0u32;
+    let mut i = start;
+    while i < end {
+        match bytes[i] {
+            b'\\' => i = (i + 2).min(len),
+            b'"' | b'\'' => {
+                let quote = bytes[i];
+                i += 1;
+                while i < len {
+                    if bytes[i] == b'\\' {
+                        i = (i + 2).min(len);
+                    } else if bytes[i] == quote {
+                        i += 1;
+                        break;
+                    } else {
+                        i += 1;
+                    }
+                }
+            }
+            b'/' if bytes.get(i + 1) == Some(&b'*') => {
+                i += 2;
+                while i + 1 < len && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
+                    i += 1;
+                }
+                i = (i + 2).min(len);
+            }
+            b'/' if bytes.get(i + 1) == Some(&b'/')
+                && (i == 0 || !matches!(bytes[i - 1], b':' | b'(')) =>
+            {
+                shift = shift.saturating_add(2);
+                i += 2;
+                while i < len && bytes[i] != b'\n' {
+                    i += 1;
+                }
+            }
+            _ => i += 1,
+        }
+    }
+    Span {
+        start: span.start.saturating_add(shift),
+        end: span.end.saturating_add(shift),
+    }
+}
+
 /// Returns both the raw slice and [`Span`] of `decl`'s value (excluding `!important`).
 #[cfg(test)]
 #[inline]
@@ -907,5 +961,35 @@ mod tests {
                 "{source:?}"
             );
         }
+    }
+
+    #[test]
+    fn postcss_scss_report_span_shifts_after_line_comments() {
+        let source = "a { color: rgb(0 // c\n 0 0); }";
+        let value_start = source.find("rgb").unwrap() as u32;
+        let at = source.find(" 0 0").unwrap() as u32;
+        let span = Span {
+            start: at,
+            end: at + 1,
+        };
+        assert_eq!(
+            postcss_scss_value_report_span(source, value_start, span),
+            Span {
+                start: at + 2,
+                end: at + 3
+            }
+        );
+
+        let source = "a { background: url(http://x/a.png); }";
+        let value_start = source.find("url(").unwrap() as u32;
+        let at = source.find("a.png").unwrap() as u32;
+        let span = Span {
+            start: at,
+            end: at + 5,
+        };
+        assert_eq!(
+            postcss_scss_value_report_span(source, value_start, span),
+            span
+        );
     }
 }

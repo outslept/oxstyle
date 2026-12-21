@@ -25,10 +25,16 @@ use crate::{
     diagnostic::Fix,
     utils::{
         RANGE_TYPE_MEDIA_FEATURE_NAMES, ScannedMediaFeature, ValueToken, ValueTokenKind,
-        at_rule_prelude_span, scan_plain_or_range_media_feature, secondary_str_list,
-        single_function_name, split_ratio_tokens, tokenize_value,
+        at_rule_prelude_span, in_set_ignore_case, scan_plain_or_range_media_feature,
+        secondary_str_list, single_function_name, split_ratio_tokens, tokenize_value,
     },
 };
+
+/// Math function names accepted as `<mf-value>` and `<ratio>` operands by `@csstools/media-query-list-parser`.
+const MF_VALUE_FUNCTIONS: &[&str] = &[
+    "abs", "acos", "asin", "atan", "atan2", "calc", "calc-mix", "clamp", "cos", "exp", "hypot",
+    "log", "max", "min", "mod", "pow", "rem", "round", "sign", "sin", "sqrt", "tan",
+];
 
 /// Primary mode for `media-feature-range-notation`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -193,22 +199,26 @@ fn is_valid_mf_value(tokens: &[ValueToken<'_>]) -> bool {
         return false;
     }
     if let [single] = tokens {
-        return matches!(
-            single.kind,
-            ValueTokenKind::Ident | ValueTokenKind::Number | ValueTokenKind::Dimension { .. }
-        );
+        return match single.kind {
+            ValueTokenKind::Ident => is_ident(single),
+            ValueTokenKind::Number | ValueTokenKind::Dimension { .. } => true,
+            _ => false,
+        };
     }
-    if single_function_name(tokens).is_some() {
+    if single_function_name(tokens).is_some_and(|name| {
+        name.eq_ignore_ascii_case("env") || in_set_ignore_case(MF_VALUE_FUNCTIONS, name)
+    }) {
         return true;
     }
     split_ratio_tokens(tokens)
         .is_some_and(|(left, right)| is_ratio_operand(left) && is_ratio_operand(right))
 }
 
-/// Returns `true` if `tokens` is a valid `<ratio>` operand (number or function).
+/// Returns `true` if `tokens` is a valid `<ratio>` operand (number or math function).
 fn is_ratio_operand(tokens: &[ValueToken<'_>]) -> bool {
     matches!(tokens, [single] if single.kind == ValueTokenKind::Number)
-        || single_function_name(tokens).is_some()
+        || single_function_name(tokens)
+            .is_some_and(|name| in_set_ignore_case(MF_VALUE_FUNCTIONS, name))
 }
 
 /// Walks a single `<media-query>` token slice and visits each valid parenthesized feature group.
@@ -643,5 +653,16 @@ mod tests {
         )
         .with_fix(true)
         .test();
+    }
+
+    #[test]
+    fn accepts_math_functions_and_env_as_media_feature_values() {
+        let pass = [
+            "@media (width >= calc(10px + 2px)) {}",
+            "@media (width >= round(10px, 1px)) {}",
+            "@media (width >= env(safe-area-inset-top)) {}",
+            "@media (aspect-ratio > calc(16 / 9)) {}",
+        ];
+        Tester::new("media-feature-range-notation", json!("context"), pass, []).test();
     }
 }

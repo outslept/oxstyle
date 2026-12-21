@@ -260,6 +260,7 @@ impl<'a> Tester<'a> {
                 crate::project::runner::RunOptions {
                     quiet: false,
                     fix: fix.then_some(crate::project::runner::FixMode::Lax),
+                    compute_edit_info: false,
                 },
             );
             let mut parse_error = None;
@@ -416,7 +417,14 @@ impl<'a> Tester<'a> {
         let active_rules = build_rule_set(&settings);
         let lint_options = LintOptions {
             language: self.language.unwrap_or_default(),
+            compute_edit_info: self.compute_edit_info,
             ..LintOptions::default()
+        };
+        // Stylelint's reporter ignores `computeEditInfo` while fixing, so the
+        // fix pass of a test must not observe the compute-edit-info mutation.
+        let fix_options = LintOptions {
+            compute_edit_info: false,
+            ..lint_options.clone()
         };
         let scope = DisableScope::default();
         let name = self.rule_name;
@@ -447,7 +455,7 @@ impl<'a> Tester<'a> {
             }
             if self.fix {
                 let (fixed, _) =
-                    lint_and_fix_with(code, syntax, &active_rules, false, &lint_options, &scope);
+                    lint_and_fix_with(code, syntax, &active_rules, false, &fix_options, &scope);
                 if fixed != code {
                     errors.push(format!(
                         "{what} was changed by autofix!\nCode:\n{code}\nFixed:\n{fixed}"
@@ -508,7 +516,7 @@ impl<'a> Tester<'a> {
             }
             if self.fix {
                 let (fixed, after) =
-                    lint_and_fix_with(code, syntax, &active_rules, false, &lint_options, &scope);
+                    lint_and_fix_with(code, syntax, &active_rules, false, &fix_options, &scope);
                 if parsed
                     && after.parse_error.is_some()
                     && !KNOWN_PARSE_FAILURES.contains(&(syntax, fixed.as_str()))

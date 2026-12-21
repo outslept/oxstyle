@@ -150,6 +150,29 @@ fn is_keyword(property: &str, lowercase_word: &str) -> bool {
     }
 }
 
+fn is_unicode_range_part(source: &str, span: Span, word: &str) -> bool {
+    let bytes = source.as_bytes();
+    if word.eq_ignore_ascii_case("u") {
+        let next = span.end as usize;
+        return bytes.get(next) == Some(&b'+')
+            && bytes
+                .get(next + 1)
+                .is_some_and(|byte| byte.is_ascii_hexdigit() || *byte == b'?');
+    }
+    if !word
+        .bytes()
+        .all(|byte| byte.is_ascii_hexdigit() || matches!(byte, b'-' | b'?'))
+    {
+        return false;
+    }
+    let start = span.start as usize;
+    if start < 2 || bytes[start - 1] != b'+' || !matches!(bytes[start - 2], b'u' | b'U') {
+        return false;
+    }
+    start < 3
+        || !(bytes[start - 3].is_ascii_alphanumeric() || matches!(bytes[start - 3], b'-' | b'_'))
+}
+
 fn minimal_edit(span: Span, actual: &str, expected: &str) -> (Span, String) {
     let actual_bytes = actual.as_bytes();
     let expected_bytes = expected.as_bytes();
@@ -316,6 +339,7 @@ impl ValueKeywordCase {
                     let word = ctx.slice(span);
                     if matches!(word, "+" | "-" | "/" | "*" | "%")
                         || !is_standard_syntax_value(word)
+                        || is_unicode_range_part(ctx.source, span, word)
                     {
                         continue;
                     }
@@ -340,7 +364,16 @@ impl ValueKeywordCase {
                     };
                     if word != expected.as_ref() {
                         let expected = expected.into_owned();
-                        let (line, _) = ctx.line_index.line_col(ctx.source, span.start);
+                        let report_span = if ctx.syntax == oxc_css_parser::Syntax::Css {
+                            span
+                        } else {
+                            crate::utils::postcss_scss_value_report_span(
+                                ctx.source,
+                                value_span.start,
+                                span,
+                            )
+                        };
+                        let (line, _) = ctx.line_index.line_col(ctx.source, report_span.start);
                         if ctx.disables.is_suppressed(Self::NAME, line) {
                             continue;
                         }
@@ -350,12 +383,12 @@ impl ValueKeywordCase {
                             let (edit_span, replacement) = minimal_edit(span, word, &expected);
                             ctx.report_with_fix(
                                 NAME,
-                                span,
+                                report_span,
                                 message,
                                 Fix::single(edit_span, replacement),
                             );
                         } else {
-                            ctx.report(NAME, span, message);
+                            ctx.report(NAME, report_span, message);
                         }
                     }
                 }
@@ -2015,5 +2048,30 @@ mod tests {
         .with_fix(true)
         .with_compute_edit_info(true)
         .test();
+    }
+
+    #[test]
+    fn unicode_range_parts_are_not_keywords_and_scss_comments_shift_columns() {
+        Tester::new(
+            NAME,
+            json!("lower"),
+            [
+                "@font-face { unicode-range: U+0025-00FF; }",
+                "@font-face { unicode-range: u+4??; }",
+            ],
+            [],
+        )
+        .test();
+
+        let fail = [reject_start(
+            "a { display: // comment\n  BLOCK; }",
+            "a { display: // comment\n  block; }",
+            expected("BLOCK", "block"),
+            (2, 5),
+        )];
+        Tester::new(NAME, json!("lower"), [], fail)
+            .with_custom_syntax("postcss-scss")
+            .with_fix(true)
+            .test();
     }
 }

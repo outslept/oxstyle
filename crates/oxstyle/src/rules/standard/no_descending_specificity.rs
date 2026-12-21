@@ -19,7 +19,7 @@ use oxc_css_parser::{
     Allocator, ParserBuilder,
     ast::{
         ComplexSelector, ComplexSelectorChild, QualifiedRule, SelectorList, SimpleSelector,
-        Statement,
+        Statement, TypeSelector,
     },
 };
 use serde_json::Value;
@@ -133,36 +133,52 @@ fn comparison_key(selector: &ComplexSelector<'_>, source: &str) -> Option<String
     let ComplexSelectorChild::CompoundSelector(compound) = selector.children.last()? else {
         return None;
     };
-    let mut parts: Vec<_> = compound
-        .children
-        .iter()
-        .filter_map(|node| {
-            let pseudo_element = match node {
-                SimpleSelector::PseudoClass(pseudo) => {
-                    if !ident_name(&pseudo.name).is_some_and(|name| {
-                        in_set_ignore_case(LEVEL_ONE_AND_TWO_PSEUDO_ELEMENTS, name)
-                    }) {
-                        return None;
-                    }
-                    true
-                }
-                SimpleSelector::PseudoElement(_) => true,
-                _ => false,
-            };
-            let span = node.span();
-            Some((
-                pseudo_element,
-                &source[span.start as usize..span.end as usize],
-            ))
-        })
-        .collect();
-    if parts.is_empty() {
+    let mut groups: Vec<Vec<(u8, &str)>> = Vec::new();
+    let mut current: Vec<(u8, &str)> = Vec::new();
+    for node in compound.children.iter() {
+        let span = node.span();
+        let raw = &source[span.start as usize..span.end as usize];
+        let Some(priority) = simple_priority(node) else {
+            continue;
+        };
+        if matches!(node, SimpleSelector::PseudoElement(_)) {
+            if !current.is_empty() {
+                groups.push(std::mem::take(&mut current));
+            }
+            groups.push(vec![(priority, raw)]);
+            continue;
+        }
+        current.push((priority, raw));
+    }
+    if !current.is_empty() {
+        groups.push(current);
+    }
+    if groups.is_empty() {
         return None;
     }
-    for segment in parts.split_mut(|(pseudo_element, _)| *pseudo_element) {
-        segment.sort_unstable();
+    for group in &mut groups {
+        group.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(b.1)));
     }
-    Some(parts.into_iter().map(|(_, raw)| raw).collect())
+    Some(groups.into_iter().flatten().map(|(_, raw)| raw).collect())
+}
+
+/// Priority from Stylelint's `normalizeSelector`; `None` skips ordinary
+/// pseudo-classes (only Level 1/2 pseudo-elements survive in the comparison key).
+fn simple_priority(node: &SimpleSelector<'_>) -> Option<u8> {
+    match node {
+        SimpleSelector::Type(TypeSelector::Universal(_)) => Some(0),
+        SimpleSelector::Type(TypeSelector::TagName(_)) => Some(1),
+        SimpleSelector::Nesting(_) => Some(2),
+        SimpleSelector::Id(_) => Some(3),
+        SimpleSelector::Class(_) => Some(4),
+        SimpleSelector::Attribute(_) => Some(5),
+        SimpleSelector::SassPlaceholder(_) => Some(4),
+        SimpleSelector::PseudoClass(pseudo) => ident_name(&pseudo.name).and_then(|name| {
+            in_set_ignore_case(LEVEL_ONE_AND_TWO_PSEUDO_ELEMENTS, name).then_some(6)
+        }),
+        SimpleSelector::PseudoElement(_) => Some(6),
+        _ => None,
+    }
 }
 
 /// Recorded entry for a previously seen selector in the same comparison context.
@@ -639,6 +655,20 @@ mod tests {
             [
                 "#a .bar, .foo .bar { color: red; } .bar { color: blue; }",
                 "b a { color: red; } a, b { color: blue; }",
+            ],
+            &[],
+        )
+        .test();
+    }
+
+    #[test]
+    fn normalizes_level_one_pseudo_classes_in_comparison_keys() {
+        Tester::new(
+            RULE_NAME,
+            json!([true]),
+            [
+                "a:before.b { color: red; } a.b:before { color: red; }",
+                ".foo.bar { color: red; } .bar.foo { color: red; }",
             ],
             &[],
         )

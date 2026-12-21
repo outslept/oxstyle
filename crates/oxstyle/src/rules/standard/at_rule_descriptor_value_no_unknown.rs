@@ -234,6 +234,9 @@ fn is_valid_descriptor_value(at_rule_name: &str, descriptor: &str, value: &str) 
                 || value.split_ascii_whitespace().all(is_custom_ident);
         }
     } else if at_rule_name.eq_ignore_ascii_case("font-face") {
+        if descriptor.eq_ignore_ascii_case("src") {
+            return !value.starts_with(['@', '$']);
+        }
         if descriptor.eq_ignore_ascii_case("font-display") {
             return in_set_ignore_case(FONT_DISPLAY_KEYWORDS, value);
         }
@@ -472,7 +475,7 @@ mod tests {
         rejected_message,
     };
     use crate::rules::CssRule;
-    use crate::tester::{Tester, reject, reject_warnings};
+    use crate::tester::{Tester, reject, reject_message, reject_warnings};
 
     const NAME: &str = AtRuleDescriptorValueNoUnknown::NAME;
 
@@ -736,5 +739,26 @@ mod tests {
         assert!(
             AtRuleDescriptorValueNoUnknown::from_configuration(Some(&json!(true)), None).is_some()
         );
+    }
+
+    #[test]
+    fn font_face_src_accepts_values_except_preprocessor_references() {
+        let pass = [
+            "@font-face { src: url(font.woff2); }",
+            "@font-face { src: local(\"Foo\"); }",
+        ];
+        let fail = [
+            reject_message(
+                "@font-face { src: @font; }",
+                None,
+                rejected_message("src", "@font"),
+            ),
+            reject_message(
+                "@font-face { src: $font; }",
+                None,
+                rejected_message("src", "$font"),
+            ),
+        ];
+        Tester::new(NAME, json!(true), pass, fail).test();
     }
 }

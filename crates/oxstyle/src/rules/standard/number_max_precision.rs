@@ -258,13 +258,19 @@ impl crate::rules::CssRule for NumberMaxPrecision {
     ) {
         match node.kind() {
             crate::lint::semantic::AstKind::Declaration(decl) => self.check_declaration(decl, ctx),
+            crate::lint::semantic::AstKind::SassVariableDeclaration(decl) => {
+                self.check_sass_variable_declaration(decl, ctx)
+            }
             crate::lint::semantic::AstKind::AtRule(at_rule) => self.check_at_rule(at_rule, ctx),
             _ => {}
         }
     }
 }
 
-crate::impl_rule_runner!(NumberMaxPrecision, run = [Declaration, AtRule]);
+crate::impl_rule_runner!(
+    NumberMaxPrecision,
+    run = [Declaration, AtRule, SassVariableDeclaration]
+);
 
 impl NumberMaxPrecision {
     fn check_at_rule<'a>(&self, at_rule: &'a AtRule<'a>, ctx: &mut LintContext<'a>) {
@@ -290,12 +296,22 @@ impl NumberMaxPrecision {
         };
         self.check_value_span(val_span, ctx);
     }
+
+    fn check_sass_variable_declaration<'a>(
+        &self,
+        decl: &'a oxc_css_parser::ast::SassVariableDeclaration<'a>,
+        ctx: &mut LintContext<'a>,
+    ) {
+        if let Some(span) = crate::utils::sass_variable_value_span(ctx.source, decl) {
+            self.check_value_span(span, ctx);
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::expected_message;
-    use crate::tester::{Tester, reject, reject_warnings};
+    use crate::tester::{Tester, reject, reject_message, reject_warnings};
     use serde_json::json;
 
     #[test]
@@ -608,5 +624,17 @@ mod tests {
             )],
         )
         .test();
+    }
+
+    #[test]
+    fn scss_variable_declarations_are_checked() {
+        let fail = [reject_message(
+            "$x: 1.23456px;",
+            None,
+            expected_message(1.23456, 1.2346),
+        )];
+        Tester::new("number-max-precision", json!(4), [], fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
     }
 }

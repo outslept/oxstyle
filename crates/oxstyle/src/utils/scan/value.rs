@@ -119,6 +119,15 @@ impl<'a> Iterator for ValueTokens<'a> {
                 self.i = skip_comment(self.slice, i);
                 continue;
             }
+            if b == b'/'
+                && i + 1 < end_idx
+                && bytes[i + 1] == b'/'
+                && (i == 0 || !matches!(bytes[i - 1], b':' | b'('))
+            {
+                self.i = memchr::memchr(b'\n', &bytes[i + 2..end_idx])
+                    .map_or(end_idx, |offset| i + 2 + offset);
+                continue;
+            }
             if b == b'"' || b == b'\'' {
                 let tok_start = i;
                 let end = skip_quoted(self.slice, i);
@@ -1017,7 +1026,12 @@ pub fn for_each_function_call_in_range<'a>(
                 fn_end += 1;
             }
             if fn_end < end && bytes[fn_end] == b'(' {
-                f(fn_start, fn_end, &source[fn_start..fn_end]);
+                let in_interpolation = fn_start >= start + 2
+                    && bytes[fn_start - 1] == b'{'
+                    && matches!(bytes[fn_start - 2], b'#' | b'@' | b'$');
+                if !in_interpolation {
+                    f(fn_start, fn_end, &source[fn_start..fn_end]);
+                }
             }
             i = fn_end;
             continue;
@@ -1032,33 +1046,75 @@ pub fn for_each_function_call_in_range<'a>(
 /// (SCSS module-namespaced variable, e.g. `rgba(module.$color, 0.5)`).
 #[must_use]
 pub fn is_standard_syntax_color_function(bytes: &[u8], args_start: usize, limit: usize) -> bool {
-    let mut pos = args_start;
-    let mut paren_depth: usize = 0;
+    is_standard_color_args(bytes, args_start, limit, 0)
+}
+
+fn is_standard_color_args(bytes: &[u8], start: usize, limit: usize, depth: usize) -> bool {
+    if depth >= 64 {
+        return true;
+    }
+    let limit = limit.min(bytes.len());
+    let mut pos = start;
     while pos < limit {
         let b = bytes[pos];
         if b == b'\\' {
             pos = (pos + 2).min(limit);
             continue;
         }
-        if let Some(next) = skip_comment_or_string_bounded(bytes, pos, args_start, limit) {
+        if let Some(next) = skip_comment_or_string_bounded(bytes, pos, start, limit) {
             pos = next;
             continue;
         }
+        if b.is_ascii_whitespace() || matches!(b, b')' | b',' | b'/' | b':') {
+            pos += 1;
+            continue;
+        }
+        if matches!(b, b'[' | b']') {
+            pos += 1;
+            continue;
+        }
         if b == b'(' {
-            paren_depth += 1;
-            pos += 1;
-            continue;
-        }
-        if b == b')' {
-            if paren_depth == 0 {
-                return true;
-            }
-            paren_depth -= 1;
-            pos += 1;
-            continue;
-        }
-        if paren_depth == 0 && (b == b'#' || b == b'$') {
             return false;
+        }
+        if b.is_ascii_alphabetic()
+            || matches!(
+                b,
+                b'_' | b'-' | b'#' | b'$' | b'%' | b'.' | b'{' | b'}' | b'`'
+            )
+            || b >= 0x80
+        {
+            let word_start = pos;
+            while pos < limit {
+                let c = bytes[pos];
+                if c.is_ascii_alphanumeric()
+                    || matches!(
+                        c,
+                        b'_' | b'-' | b'#' | b'$' | b'%' | b'.' | b'{' | b'}' | b'`'
+                    )
+                    || c >= 0x80
+                {
+                    pos += 1;
+                } else {
+                    break;
+                }
+            }
+            if pos < limit && bytes[pos] == b'(' {
+                let name = &bytes[word_start..pos];
+                if name.starts_with(b"#{") || name.starts_with(b"${") || name.starts_with(b"`") {
+                    return false;
+                }
+                let close =
+                    crate::utils::find_matching_paren_bounded(bytes, pos, limit).unwrap_or(limit);
+                return is_standard_color_args(bytes, pos + 1, close, depth + 1);
+            }
+            let word = &bytes[word_start..pos];
+            if word.starts_with(b"#")
+                || word.starts_with(b"$")
+                || word.windows(2).any(|pair| pair == b".$")
+            {
+                return false;
+            }
+            continue;
         }
         pos += 1;
     }
@@ -1457,5 +1513,33 @@ mod tests {
         assert!(tokenize_value(src, sp(50, 60)).is_empty());
         assert_eq!(tokens("12345", sp(0, 2)), [(ValueTokenKind::Number, "12")]);
         assert_eq!(tokens("'abc'", sp(0, 3)), [(ValueTokenKind::String, "'ab")]);
+    }
+
+    #[test]
+    fn scss_line_comments_do_not_swallow_later_value_tokens() {
+        use ValueTokenKind::*;
+        let src = "1px // comment\n 2px";
+        assert_eq!(
+            tokens(src, whole(src)),
+            [
+                (Dimension { num_len: 1 }, "1px"),
+                (Dimension { num_len: 1 }, "2px")
+            ]
+        );
+    }
+
+    #[test]
+    fn standard_color_function_checks_nested_function_arguments() {
+        assert!(is_standard_syntax_color_function(b"var(--r, 0)", 0, 11));
+        assert!(!is_standard_syntax_color_function(
+            b"var(--r, #{$r})",
+            0,
+            16
+        ));
+        assert!(!is_standard_syntax_color_function(
+            b"var(--r, $fallback)",
+            0,
+            20
+        ));
     }
 }

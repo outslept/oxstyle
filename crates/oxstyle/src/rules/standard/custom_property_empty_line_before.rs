@@ -169,6 +169,7 @@ struct BlockState {
     stmt_start: usize,
     open_brace_pos: usize,
     is_single_line: bool,
+    is_root: bool,
     last_token_end: usize,
     items: Vec<ChildItem>,
 }
@@ -211,6 +212,9 @@ fn has_empty_line(raw_before: &str) -> bool {
 /// Mirrors Stylelint's `isFirstNested(decl)`.
 #[must_use]
 fn is_first_nested(source: &str, block: &BlockState, decl_start: usize) -> bool {
+    if block.is_root {
+        return false;
+    }
     for item in &block.items {
         if item.kind != ChildKind::Comment {
             return false;
@@ -250,11 +254,16 @@ fn get_previous_non_shared_line_comment_node(
             continue;
         }
         // Check if this comment shares a line with the preceding non-comment node (or `{`)
+        let root_start = if block.is_root {
+            0
+        } else {
+            block.open_brace_pos + 1
+        };
         let prev_non_comment_end = items[..idx]
             .iter()
             .rev()
             .find(|it| it.kind != ChildKind::Comment)
-            .map_or(block.open_brace_pos + 1, |it| it.end);
+            .map_or(root_start, |it| it.end);
         if !has_newline_between(source, prev_non_comment_end, item.start) {
             continue;
         }
@@ -374,12 +383,33 @@ fn is_custom_property_statement(stmt: &str) -> bool {
     if prop.len() <= 2 {
         return false;
     }
-    if prop.contains("#{") || prop.contains("@{") || prop.contains("$(") {
+    let bytes = prop.as_bytes();
+    let mut i = 2;
+    while i < bytes.len() {
+        let byte = bytes[i];
+        if (byte == b'#' || byte == b'@') && bytes.get(i + 1) == Some(&b'{') {
+            let mut depth = 1usize;
+            i += 2;
+            while i < bytes.len() && depth > 0 {
+                match bytes[i] {
+                    b'{' => depth += 1,
+                    b'}' => depth -= 1,
+                    _ => {}
+                }
+                i += 1;
+            }
+            if depth != 0 {
+                return false;
+            }
+            continue;
+        }
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_') || !byte.is_ascii() {
+            i += 1;
+            continue;
+        }
         return false;
     }
-    prop[2..]
-        .bytes()
-        .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || !b.is_ascii())
+    true
 }
 
 impl CustomPropertyEmptyLineBefore {
@@ -493,7 +523,14 @@ impl CssRule for CustomPropertyEmptyLineBefore {
             return;
         }
         let newline = detect_newline(source);
-        let mut stack: Vec<BlockState> = Vec::new();
+        let mut stack: Vec<BlockState> = vec![BlockState {
+            stmt_start: 0,
+            open_brace_pos: 0,
+            is_single_line: false,
+            is_root: true,
+            last_token_end: 0,
+            items: Vec::new(),
+        }];
         let mut item_buffers: Vec<Vec<ChildItem>> = Vec::new();
         let mut i = 0;
 
@@ -504,7 +541,9 @@ impl CssRule for CustomPropertyEmptyLineBefore {
                 continue;
             }
             if b == b'}' {
-                if let Some(popped) = stack.pop() {
+                if stack.len() > 1
+                    && let Some(popped) = stack.pop()
+                {
                     let depth = stack.len();
                     let block_end = i + 1;
                     let block_start = popped.stmt_start;
@@ -572,6 +611,10 @@ impl CssRule for CustomPropertyEmptyLineBefore {
                     i = skip_escape(source, i);
                     continue;
                 }
+                if (c == b'#' || c == b'@') && i + 1 < len && bytes[i + 1] == b'{' {
+                    i = (find_matching_close_brace(source, i + 1) + 1).min(len);
+                    continue;
+                }
                 if c == b'"' || c == b'\'' {
                     i = skip_quoted(bytes, i);
                     continue;
@@ -619,6 +662,7 @@ impl CssRule for CustomPropertyEmptyLineBefore {
                     stmt_start,
                     open_brace_pos,
                     is_single_line,
+                    is_root: false,
                     last_token_end: open_brace_pos + 1,
                     items,
                 });
@@ -660,7 +704,7 @@ crate::impl_rule_runner!(CustomPropertyEmptyLineBefore, run_once);
 #[cfg(test)]
 mod tests {
     use super::{EXPECTED_MSG, REJECTED_MSG};
-    use crate::tester::{Tester, reject_start};
+    use crate::tester::{Tester, reject_message, reject_messages, reject_start};
     use serde_json::json;
 
     const RULE_NAME: &str = "custom-property-empty-line-before";
@@ -1385,5 +1429,32 @@ mod tests {
         .with_fix(true)
         .with_compute_edit_info(true)
         .test();
+    }
+
+    #[test]
+    fn root_custom_properties_and_scss_interpolated_names() {
+        let fail = [
+            reject_message("--custom-prop: value;", None, EXPECTED_MSG),
+            reject_messages(
+                "--custom-prop: value;\n--custom-prop2: value;",
+                None,
+                vec![EXPECTED_MSG.to_string(), EXPECTED_MSG.to_string()],
+            ),
+        ];
+        Tester::new(RULE_NAME, json!("always"), [], fail).test();
+
+        for code in [
+            "a {\n  --custom-#{$name}: value;\n}",
+            "--custom-#{$name}: value;",
+        ] {
+            Tester::new(
+                RULE_NAME,
+                json!("always"),
+                [],
+                [reject_message(code, None, EXPECTED_MSG)],
+            )
+            .with_custom_syntax("postcss-scss")
+            .test();
+        }
     }
 }

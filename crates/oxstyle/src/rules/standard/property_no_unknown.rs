@@ -316,7 +316,6 @@ const KNOWN_PROPERTIES: &[&str] = &[
     "font-size",
     "font-size-adjust",
     "font-smooth",
-    "font-smoothing",
     "font-stretch",
     "font-style",
     "font-synthesis",
@@ -367,6 +366,7 @@ const KNOWN_PROPERTIES: &[&str] = &[
     "initial-value",
     "inline-size",
     "inset",
+    "inset-area",
     "inset-block",
     "inset-block-end",
     "inset-block-start",
@@ -751,7 +751,7 @@ impl PropertyNoUnknown {
 #[cfg(test)]
 mod tests {
     use super::rejected_message;
-    use crate::tester::{Tester, reject};
+    use crate::tester::{Tester, reject, reject_message};
     use serde_json::json;
 
     #[test]
@@ -1046,5 +1046,20 @@ mod tests {
         ];
 
         Tester::new("property-no-unknown", json!(true), pass, fail).test();
+    }
+
+    #[test]
+    fn inset_area_is_known_and_font_smoothing_is_not() {
+        Tester::new(
+            "property-no-unknown",
+            json!(true),
+            ["a { inset-area: top; }"],
+            [reject_message(
+                "a { font-smoothing: antialiased; }",
+                None,
+                rejected_message("font-smoothing"),
+            )],
+        )
+        .test();
     }
 }

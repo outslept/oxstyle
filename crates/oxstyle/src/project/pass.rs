@@ -1131,6 +1131,113 @@ fn is_interpolation_start(bytes: &[u8], at: usize) -> bool {
         && bytes.get(at + 1) == Some(&b'{')
 }
 
+/// Replaces template `{...}` expressions in an inline `style` attribute with a
+/// same-length word token, like postcss-html's template tokenizer.
+fn sanitize_inline_template(input: &str) -> Option<String> {
+    if !input.contains('{') || !input.contains('}') {
+        return None;
+    }
+    let bytes = input.as_bytes();
+    let len = bytes.len();
+    let mut out: Option<Vec<u8>> = None;
+    let mut i = 0usize;
+    while i < len {
+        if let Some(next) = skip_string_or_comment(bytes, i) {
+            i = next;
+            continue;
+        }
+        if bytes[i] != b'{' {
+            i += 1;
+            continue;
+        }
+        let open = i;
+        let mut depth = 1usize;
+        let mut j = i + 1;
+        while j < len && depth > 0 {
+            if let Some(next) = skip_string_or_comment(bytes, j) {
+                j = next;
+                continue;
+            }
+            match bytes[j] {
+                b'{' => depth += 1,
+                b'}' => depth -= 1,
+                _ => {}
+            }
+            j += 1;
+        }
+        if depth == 0 {
+            let out_bytes = out.get_or_insert_with(|| bytes.to_vec());
+            for byte in &mut out_bytes[open..j] {
+                *byte = b'x';
+            }
+            i = j;
+        } else {
+            i = open + 1;
+        }
+    }
+    out.and_then(|bytes| String::from_utf8(bytes).ok())
+}
+
+/// Neutralizes a SCSS at-rule prelude where an interpolation is directly
+/// followed by a parenthesized expression (`@at-root #{$sel}(...)`), which
+/// PostCSS-SCSS accepts but the parser rejects as a missing block opener.
+fn neutralize_interpolated_at_rule_call(source: &str, error_start: usize) -> Option<String> {
+    let bytes = source.as_bytes();
+    let len = bytes.len();
+    if bytes.get(error_start) != Some(&b'(') {
+        return None;
+    }
+    let Some(at_pos) = source[..error_start].rfind('@') else {
+        return None;
+    };
+    let mut j = error_start;
+    while j > 0 && bytes[j - 1].is_ascii_whitespace() {
+        j -= 1;
+    }
+    if j == 0 || bytes[j - 1] != b'}' {
+        return None;
+    }
+    let mut depth = 0usize;
+    let mut open_brace = j;
+    while open_brace > at_pos {
+        open_brace -= 1;
+        match bytes[open_brace] {
+            b'}' => depth += 1,
+            b'{' => {
+                depth -= 1;
+                if depth == 0 {
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    if depth != 0 || open_brace < at_pos + 2 || !matches!(bytes[open_brace - 1], b'#' | b'@' | b'$')
+    {
+        return None;
+    }
+    let interp_start = open_brace - 1;
+    let mut paren_depth = 1usize;
+    let mut end = error_start + 1;
+    while end < len && paren_depth > 0 {
+        match bytes[end] {
+            b'(' => paren_depth += 1,
+            b')' => paren_depth -= 1,
+            _ => {}
+        }
+        end += 1;
+    }
+    if paren_depth != 0 {
+        return None;
+    }
+    let mut out = bytes.to_vec();
+    for byte in &mut out[interp_start..end] {
+        *byte = b' ';
+    }
+    out[interp_start] = b'x';
+    String::from_utf8(out).ok()
+}
+
 /// Replaces the selector around a parser error with a same-length placeholder
 /// identifier. The AST spans still match the original selector text, which rules
 /// read with `ctx.slice`; the original text stays untouched for diagnostics.
@@ -1434,6 +1541,9 @@ fn patch_parse_error(source: &str, error: &ParseError) -> Option<String> {
         }
         _ => {}
     }
+    if let Some(out) = neutralize_interpolated_at_rule_call(source, start) {
+        return Some(out);
+    }
     neutralize_selector(source, start)
 }
 
@@ -1508,6 +1618,7 @@ impl Run<'_> {
             self.syntax,
         )
         .with_quiet(self.quiet)
+        .with_compute_edit_info(self.options.compute_edit_info)
         .with_language(&self.options.language)
         .with_embedded(self.options.embedded.as_ref())
         .with_path(path)
@@ -1618,10 +1729,33 @@ pub(crate) fn lint_once_with_path<'a>(
         scope,
         collect_fixes,
     };
-    let err = match run.parse_and_lint(input, input, path) {
+    let template_source = if options.embedded.as_ref().is_some_and(|info| info.inline) {
+        sanitize_inline_template(input)
+    } else {
+        None
+    };
+    let err = match run.parse_and_lint(input, template_source.as_deref().unwrap_or(input), path) {
         Ok(pass) => return pass,
         Err(err) => err,
     };
+    // Repair SCSS interpolation calls in at-rule preludes on the original text
+    // so `//` comments and disable directives remain visible to the parser.
+    let mut raw_candidate = input.to_owned();
+    let mut raw_error = err.clone();
+    for _ in 0..32 {
+        let Some(patched) =
+            neutralize_interpolated_at_rule_call(&raw_candidate, raw_error.span.start as usize)
+        else {
+            break;
+        };
+        match run.parse_and_lint(input, &patched, path) {
+            Ok(pass) => return pass,
+            Err(error) => {
+                raw_candidate = patched;
+                raw_error = error;
+            }
+        }
+    }
     // Retry direct repairs for malformed at-rule preludes and declaration
     // properties before the broader sanitizer renames known at-rules.
     if let Some(patched) = neutralize_media_prelude(input, err.span.start as usize)
@@ -2174,5 +2308,26 @@ mod tests {
             let pass = lint(&source, r#"{"rules":{"block-no-empty":true}}"#);
             assert!(pass.parse_error.is_none(), "{ch:?}: {:?}", pass.parse_error);
         }
+    }
+
+    #[test]
+    fn inline_template_expressions_are_masked_without_changing_length() {
+        let source = "color: {{ color }}; background: url({{ image }})";
+        let masked = sanitize_inline_template(source).expect("template detected");
+        assert_eq!(masked.len(), source.len());
+        assert!(!masked.contains('{'));
+        assert!(!masked.contains('}'));
+        assert_eq!(sanitize_inline_template("color: red;"), None);
+        assert_eq!(sanitize_inline_template("content: '{' \"}\""), None);
+    }
+
+    #[test]
+    fn interpolated_at_rule_calls_are_neutralized_in_place() {
+        let source = "@at-root #{$sel}(foo) { a { color: red; } }";
+        let error_start = source.find('(').unwrap();
+        let patched = neutralize_interpolated_at_rule_call(source, error_start)
+            .expect("interpolated call detected");
+        assert_eq!(patched.len(), source.len());
+        assert!(!patched.contains("$sel"));
     }
 }

@@ -254,6 +254,17 @@ impl MediaQueryNoInvalid {
                 }
                 return;
             }
+            if let TopItem::Word { text } = &items[idx]
+                && text.eq_ignore_ascii_case("not")
+            {
+                idx += 1;
+                if idx >= items.len() {
+                    if !self.has_ignored_function(q_str) {
+                        self.report_invalid(ctx, q_span, q_str, None);
+                    }
+                    return;
+                }
+            }
             match &items[idx] {
                 TopItem::Paren { start, end } => {
                     self.validate_media_in_parens(src, *start, *end, q_str, ctx);
@@ -741,7 +752,7 @@ fn is_valid_feature_name(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{MediaQueryNoInvalid, rejected_message};
-    use crate::tester::{Tester, reject, reject_warnings};
+    use crate::tester::{Tester, reject, reject_message, reject_warnings};
     use serde_json::json;
 
     const RULE_NAME: &str = MediaQueryNoInvalid::NAME;
@@ -1024,6 +1035,13 @@ mod tests {
                 (1, 8, 1, 31),
             ),
         ];
+        Tester::new(RULE_NAME, json!([true]), pass, fail).test();
+    }
+
+    #[test]
+    fn bare_not_without_a_query_is_invalid() {
+        let pass = ["@media not print {}", "@media not (color) {}"];
+        let fail = [reject_message("@media not {}", None, rejected("not"))];
         Tester::new(RULE_NAME, json!([true]), pass, fail).test();
     }
 }

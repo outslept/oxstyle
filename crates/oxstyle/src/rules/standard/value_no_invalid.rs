@@ -154,6 +154,23 @@ impl ValueNoInvalid {
                     token.kind == ValueTokenKind::Number,
                 ),
             };
+            let left_factor_start = match closed {
+                Some((_, open)) => open,
+                None => index,
+            };
+            let left_in_product = left_factor_start > 0
+                && matches!(&tokens[left_factor_start - 1], t if t.kind == ValueTokenKind::Slash || t.raw == "*");
+            let right_after_index = if left_is_dim && is_numeric_random(&tokens, index + 2) {
+                index + 7
+            } else {
+                index + 3
+            };
+            let right_in_product = tokens
+                .get(right_after_index)
+                .is_some_and(|t| t.kind == ValueTokenKind::Slash || t.raw == "*");
+            if left_in_product || right_in_product {
+                continue;
+            }
             let right_end = if left_is_number && is_dim(&right.kind)
                 || left_is_dim && right.kind == ValueTokenKind::Number
             {
@@ -420,5 +437,14 @@ mod tests {
         ];
 
         Tester::new(NAME, json!(true), pass, fail).test();
+    }
+
+    #[test]
+    fn products_in_math_functions_are_not_checked_as_addition_or_subtraction() {
+        let pass = [
+            "a { width: calc(1px * 2px); }",
+            "a { width: calc(2 * 3px / 4px); }",
+        ];
+        Tester::new(NAME, json!(true), pass, []).test();
     }
 }

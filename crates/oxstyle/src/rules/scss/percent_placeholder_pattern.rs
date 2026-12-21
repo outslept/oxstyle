@@ -127,16 +127,18 @@ fn split_selector_list(selector: &str) -> Vec<&str> {
 
 fn resolve_nested_selectors(tree: &Tree<'_>, id: usize, selector: &str) -> Vec<String> {
     let own_parts = split_selector_list(selector);
-    let mut parent_selector =
-        tree.nodes[id]
-            .parent
-            .and_then(|parent| match tree.nodes[parent].kind {
-                NodeKind::Rule { selector, .. } => Some(selector),
-                _ => None,
-            });
     let mut resolved: Vec<String> = own_parts.iter().map(|part| (*part).to_string()).collect();
-    while let Some(parent) = parent_selector {
-        let parent_parts = split_selector_list(parent);
+    let mut ancestor_id = tree.nodes[id].parent;
+    while let Some(current_id) = ancestor_id {
+        let NodeKind::Rule {
+            selector: parent_selector,
+            ..
+        } = tree.nodes[current_id].kind
+        else {
+            ancestor_id = tree.nodes[current_id].parent;
+            continue;
+        };
+        let parent_parts = split_selector_list(parent_selector);
         let mut next = Vec::new();
         for part in &resolved {
             if part.contains('&') {
@@ -148,20 +150,10 @@ fn resolve_nested_selectors(tree: &Tree<'_>, id: usize, selector: &str) -> Vec<S
             }
         }
         resolved = next;
-        let parent_id = tree.nodes[id].parent;
-        let grandparent_selector = parent_id
-            .and_then(|parent| tree.nodes[parent].parent)
-            .and_then(|grandparent| match tree.nodes[grandparent].kind {
-                NodeKind::Rule { selector, .. } => Some(selector),
-                _ => None,
-            });
-        if grandparent_selector.is_none() {
-            break;
-        }
         if resolved.iter().all(|part| !part.contains('&')) {
             break;
         }
-        parent_selector = grandparent_selector;
+        ancestor_id = tree.nodes[current_id].parent;
     }
     resolved
 }
@@ -175,6 +167,13 @@ fn placeholder_names(selector: &str) -> Vec<&str> {
             i += 1;
             continue;
         }
+        if i > 0
+            && (bytes[i - 1].is_ascii_alphanumeric()
+                || matches!(bytes[i - 1], b'_' | b'-' | b'%' | b'\\'))
+        {
+            i += 1;
+            continue;
+        }
         i += 1;
         let name_start = i;
         while i < bytes.len()
@@ -185,4 +184,15 @@ fn placeholder_names(selector: &str) -> Vec<&str> {
         out.push(&selector[name_start..i]);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::placeholder_names;
+
+    #[test]
+    fn placeholder_names_skips_escaped_percent_after_word_character() {
+        assert_eq!(placeholder_names(r"%foo\%bar"), ["foo"]);
+        assert_eq!(placeholder_names("%foo, %bar"), ["foo", "bar"]);
+    }
 }

@@ -92,10 +92,38 @@ impl CssRule for CommentWhitespaceInside {
     }
 
     fn run_once<'a>(&self, ctx: &mut LintContext<'a>) {
+        let source = ctx.source;
         let comments = ctx.comments;
         for comment in comments {
+            if !is_statement_level_comment(source, comment.span.start as usize) {
+                continue;
+            }
             self.check_comment(comment, ctx);
         }
+    }
+}
+
+/// PostCSS only creates Comment nodes at statement boundaries; a comment inside
+/// a selector, at-rule prelude, or declaration value stays raw text and is not
+/// visited by `root.walkComments`.
+fn is_statement_level_comment(source: &str, comment_start: usize) -> bool {
+    let bytes = source.as_bytes();
+    let mut i = comment_start.min(bytes.len());
+    loop {
+        while i > 0 && bytes[i - 1].is_ascii_whitespace() {
+            i -= 1;
+        }
+        if i >= 2 && &bytes[i - 2..i] == b"*/" {
+            let Some(open) = source[..i - 2].rfind("/*") else {
+                return false;
+            };
+            i = open;
+            continue;
+        }
+        if i == 0 {
+            return true;
+        }
+        return matches!(bytes[i - 1], b'{' | b'}' | b';');
     }
 }
 
@@ -538,5 +566,15 @@ mod tests {
             .with_fix(true)
             .with_compute_edit_info(true)
             .test();
+    }
+
+    #[test]
+    fn comments_inside_selectors_values_and_preludes_are_not_visited() {
+        let pass = [
+            "a/*x*/b {}",
+            "a { color: red/*x*/; }",
+            "@media/*x*/screen {}",
+        ];
+        Tester::new(RULE_NAME, json!(["always"]), pass, &[]).test();
     }
 }

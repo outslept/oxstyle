@@ -335,7 +335,11 @@ pub fn lint_source(
         .fix
         .or_else(|| resolved.options.fix.then_some(FixMode::Strict));
     let compute_edit_info = settings.compute_edit_info || resolved.options.compute_edit_info;
-    let run = RunOptions { quiet, fix };
+    let run = RunOptions {
+        quiet,
+        fix,
+        compute_edit_info,
+    };
     let outcome =
         lint_file_text_with_path(source, kind, settings.custom_syntax, &resolved, run, path);
     let warnings = outcome.warnings;

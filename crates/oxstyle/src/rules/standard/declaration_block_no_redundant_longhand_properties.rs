@@ -411,6 +411,34 @@ fn removal_span(source: &str, decl: &Declaration<'_>) -> Span {
     }
 }
 
+/// Shorthands listed in upstream `OVERLAPPING_SHORTHANDS`.
+fn is_overlapping_shorthand(shorthand: &str) -> bool {
+    matches!(
+        shorthand,
+        "border-width"
+            | "border-style"
+            | "border-color"
+            | "border-top"
+            | "border-right"
+            | "border-bottom"
+            | "border-left"
+            | "grid-column"
+            | "grid-row"
+    )
+}
+
+/// Lower-cased property name of a collected declaration.
+fn lowered_property(source: &str, decl: &Declaration<'_>) -> String {
+    let InterpolableIdent::Literal(ident) = &decl.name else {
+        return String::new();
+    };
+    ident
+        .span
+        .slice(source)
+        .cow_to_ascii_lowercase()
+        .into_owned()
+}
+
 /// Builds the autofix combining `parts` into a single shorthand declaration on the first node.
 fn shorthand_fix(
     ctx: &mut LintContext<'_>,
@@ -483,6 +511,8 @@ impl CssRule for DeclarationBlockNoRedundantLonghandProperties {
             return;
         }
         let descriptor_block = is_descriptor_declaration_node(ctx, node);
+        let compute_edit_info = ctx.compute_edit_info();
+        let mut edit_info_fix_applied = false;
         let mut groups = FxHashMap::<String, Group<'a>>::default();
         for (index, statement) in block.statements.iter().enumerate() {
             let Statement::Declaration(decl) = statement else {
@@ -547,6 +577,7 @@ impl CssRule for DeclarationBlockNoRedundantLonghandProperties {
                     let fix = (!ctx.disables.is_suppressed(RULE_NAME, line)).then(|| {
                         Fix::single(removal_span(ctx.source, decl), "").with_node(block.span)
                     });
+                    let fix_is_some = fix.is_some();
                     ctx.report_with_fix(
                         Self::NAME,
                         ident.span,
@@ -556,6 +587,13 @@ impl CssRule for DeclarationBlockNoRedundantLonghandProperties {
                         ),
                         fix,
                     );
+                    if compute_edit_info
+                        && !ctx.fix_disabled()
+                        && !edit_info_fix_applied
+                        && fix_is_some
+                    {
+                        edit_info_fix_applied = true;
+                    }
                     break;
                 }
                 let parts = &mut group.parts;
@@ -596,19 +634,32 @@ impl CssRule for DeclarationBlockNoRedundantLonghandProperties {
                     .collect();
                 let fix = shorthand_fix(ctx, &name, shorthand, &ordered, parts, descriptor_block)
                     .map(|fix| fix.with_node(block.span));
+                let fix_is_some = fix.is_some();
                 ctx.report_with_fix(
                     Self::NAME,
                     span,
                     format!("Expected shorthand property \"{name}\""),
                     fix,
                 );
-                let consumed = std::mem::take(parts);
-                for group in groups.values_mut() {
-                    group.parts.retain(|part| {
-                        !consumed.iter().any(|longhand| longhand.index == part.index)
-                    });
+                // With `computeEditInfo`, Stylelint's reporter calls the first fix
+                // applied to this declaration node to compute its edit info. The
+                // fix mutates the block, and subsequent reports on the same node do
+                // not apply because their ranges overlap.
+                if compute_edit_info && !ctx.fix_disabled() && !edit_info_fix_applied && fix_is_some
+                {
+                    edit_info_fix_applied = true;
+                    if is_overlapping_shorthand(shorthand) {
+                        let consumed: Vec<String> = parts
+                            .iter()
+                            .map(|part| lowered_property(ctx.source, part.decl))
+                            .collect();
+                        for group in groups.values_mut() {
+                            group.parts.retain(|part| {
+                                !consumed.contains(&lowered_property(ctx.source, part.decl))
+                            });
+                        }
+                    }
                 }
-                break;
             }
         }
     }
@@ -622,7 +673,7 @@ crate::impl_rule_runner!(
 #[cfg(test)]
 mod tests {
     use super::RULE_NAME;
-    use crate::tester::{Tester, reject, reject_warnings};
+    use crate::tester::{Tester, reject, reject_messages, reject_warnings};
     use serde_json::json;
 
     fn expected(property: &str) -> String {
@@ -1175,6 +1226,7 @@ mod tests {
 
         Tester::new(RULE_NAME, json!([true]), pass, fail)
             .with_fix(true)
+            .with_compute_edit_info(true)
             .test();
     }
 
@@ -1327,5 +1379,24 @@ mod tests {
         )
         .with_fix(true)
         .test();
+    }
+
+    #[test]
+    fn overlapping_shorthands_all_report_without_compute_edit_info() {
+        let code = "a {\n\tborder-top-width: 1px;\n\tborder-right-width: 2px;\n\tborder-bottom-width: 3px;\n\tborder-left-width: 4px;\n\tborder-top-color: red;\n\tborder-right-color: green;\n\tborder-bottom-color: blue;\n\tborder-left-color: yellow;\n\tborder-top-style: dotted;\n\tborder-right-style: solid;\n\tborder-bottom-style: dashed;\n\tborder-left-style: double;\n}";
+        let fail = [reject_messages(
+            code,
+            None,
+            vec![
+                expected("border-width"),
+                expected("border-color"),
+                expected("border-top"),
+                expected("border-right"),
+                expected("border-bottom"),
+                expected("border-left"),
+                expected("border-style"),
+            ],
+        )];
+        Tester::new(RULE_NAME, json!([true]), [], fail).test();
     }
 }

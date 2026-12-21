@@ -125,6 +125,11 @@ pub(super) fn check_conditional_brace_newline(
             start: node.start + node.text.len() as u32,
             end: node.start + node.text.len() as u32,
         };
+        let report_span = if ctx.syntax == oxc_css_parser::Syntax::Css {
+            report_span
+        } else {
+            crate::utils::postcss_scss_value_report_span(tree.source, node.start, report_span)
+        };
         let (message, replacement) = if is_else {
             if !has_newline {
                 continue;

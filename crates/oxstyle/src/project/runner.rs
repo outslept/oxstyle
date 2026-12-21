@@ -27,6 +27,9 @@ pub struct RunOptions {
     pub quiet: bool,
     /// `None` only reports; `Some(mode)` also applies safe fixes.
     pub fix: Option<FixMode>,
+    /// `computeEditInfo` from the caller's API options. Ignored while fixing,
+    /// matching Stylelint's reporter.
+    pub compute_edit_info: bool,
 }
 
 #[derive(Debug)]
@@ -159,13 +162,18 @@ fn lint_unguarded(
 ) -> Outcome {
     let rules = resolved.rule_set();
     let mut options_owned;
-    let options = if embedded.is_some() {
-        options_owned = resolved.options.clone();
-        options_owned.embedded = embedded;
-        &options_owned
-    } else {
-        &resolved.options
-    };
+    let rule_compute_edit_info = run.compute_edit_info && run.fix.is_none();
+    let options =
+        if embedded.is_some() || resolved.options.compute_edit_info != rule_compute_edit_info {
+            options_owned = resolved.options.clone();
+            options_owned.compute_edit_info = rule_compute_edit_info;
+            if embedded.is_some() {
+                options_owned.embedded = embedded;
+            }
+            &options_owned
+        } else {
+            &resolved.options
+        };
     let scope = &resolved.disable_scope;
     let pass = lint_once_with_path(
         source,
@@ -440,6 +448,9 @@ fn find_style_attribute(source: &str, mut pos: usize, gt: usize) -> Option<(usiz
                     pos += 1;
                 }
                 if name.eq_ignore_ascii_case("style") {
+                    if bytes.get(value_start) == Some(&b'{') {
+                        return None;
+                    }
                     return Some((value_start, pos));
                 }
             }
@@ -647,6 +658,7 @@ mod tests {
         RunOptions {
             quiet: false,
             fix: Some(FixMode::Strict),
+            compute_edit_info: false,
         }
     }
 

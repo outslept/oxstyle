@@ -265,6 +265,68 @@ fn is_data_uri(value: &str) -> bool {
         .is_some_and(|head| head.eq_ignore_ascii_case(b"data:"))
 }
 
+fn mask_comments(segment: &str) -> std::borrow::Cow<'_, str> {
+    let bytes = segment.as_bytes();
+    if !bytes.windows(2).any(|pair| pair == b"/*" || pair == b"//") {
+        return std::borrow::Cow::Borrowed(segment);
+    }
+    let mut masked = bytes.to_vec();
+    let mut i = 0usize;
+    let mut quote = None;
+    while i < bytes.len() {
+        let byte = bytes[i];
+        if let Some(active_quote) = quote {
+            if byte == b'\\' {
+                i = (i + 2).min(bytes.len());
+                continue;
+            }
+            if byte == active_quote {
+                quote = None;
+            }
+            i += 1;
+            continue;
+        }
+        if matches!(byte, b'"' | b'\'') {
+            quote = Some(byte);
+            i += 1;
+            continue;
+        }
+        if byte == b'/' && bytes.get(i + 1) == Some(&b'*') {
+            masked[i] = b' ';
+            masked[i + 1] = b' ';
+            i += 2;
+            while i < bytes.len() {
+                if bytes[i] == b'*' && bytes.get(i + 1) == Some(&b'/') {
+                    masked[i] = b' ';
+                    masked[i + 1] = b' ';
+                    i += 2;
+                    break;
+                }
+                masked[i] = b' ';
+                i += 1;
+            }
+            continue;
+        }
+        if byte == b'/'
+            && bytes.get(i + 1) == Some(&b'/')
+            && i.checked_sub(1)
+                .and_then(|prev| bytes.get(prev))
+                .is_none_or(|prev| !matches!(prev, b':' | b'('))
+        {
+            masked[i] = b' ';
+            masked[i + 1] = b' ';
+            i += 2;
+            while i < bytes.len() && bytes[i] != b'\n' && bytes[i] != b'\r' {
+                masked[i] = b' ';
+                i += 1;
+            }
+            continue;
+        }
+        i += 1;
+    }
+    std::borrow::Cow::Owned(String::from_utf8(masked).unwrap_or_else(|_| segment.to_string()))
+}
+
 fn add_span<'a>(
     source: &'a str,
     start: u32,
@@ -280,7 +342,8 @@ fn add_span<'a>(
     let Some(segment) = source.get(start_usize..end_usize) else {
         return;
     };
-    for op in find_operators(segment, is_after_colon) {
+    let masked = mask_comments(segment);
+    for op in find_operators(masked.as_ref(), is_after_colon) {
         let abs_start = start_usize + op.start;
         let abs_end = start_usize + op.end;
         let symbol = &source[abs_start..abs_end];
@@ -308,10 +371,15 @@ fn add_interpolations<'a>(source: &'a str, start: u32, end: u32, out: &mut Vec<O
     let mut pos = 0usize;
     while let Some(rel) = segment[pos..].find("#{") {
         let open = pos + rel;
-        let Some(close_rel) = segment[open + 2..].find('}') else {
-            break;
+        let content_start = open + 2;
+        let line_end = segment[content_start..]
+            .find(['\n', '\r'])
+            .map_or(segment.len(), |rel| content_start + rel);
+        let Some(close_rel) = segment[content_start..line_end].find('}') else {
+            pos = open + 2;
+            continue;
         };
-        let close = open + 2 + close_rel;
+        let close = content_start + close_rel;
         let match_start = start_usize + open;
         let match_end = start_usize + close + 1;
         add_span(source, match_start as u32, match_end as u32, false, out);
@@ -320,3 +388,38 @@ fn add_interpolations<'a>(source: &'a str, start: u32, end: u32, out: &mut Vec<O
 }
 
 crate::impl_rule_runner!(ScssOperatorNoUnspaced, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::mask_comments;
+    use crate::tester::Tester;
+
+    #[test]
+    fn masks_line_comments_but_keeps_protocol_slashes() {
+        let source = "value // 1+2";
+        let masked = mask_comments(source);
+        assert_eq!(masked.len(), source.len());
+        assert!(!masked.contains('+'));
+        assert_eq!(
+            mask_comments("url(https://example.com/a+b)"),
+            "url(https://example.com/a+b)"
+        );
+    }
+
+    #[test]
+    fn operators_inside_comments_and_urls_are_ignored() {
+        Tester::new(
+            "scss/operator-no-unspaced",
+            json!(true),
+            [
+                "a { width: calc(1px + 2px); // comment 1+2\n }",
+                "a { width: 1px + 2px; /* comment 1+2 */ }",
+            ],
+            [],
+        )
+        .with_custom_syntax("postcss-scss")
+        .test();
+    }
+}

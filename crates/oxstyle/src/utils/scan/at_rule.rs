@@ -174,12 +174,9 @@ pub fn for_each_standard_at_rule<'a>(
             at_statement_start = false;
             continue;
         }
-        // Look ahead past whitespace for a Less variable assignment `@var: ...`.
-        let mut look = pos;
-        while look < len && matches!(bytes[look], b' ' | b'\t') {
-            look += 1;
-        }
-        if look < len && bytes[look] == b':' {
+        // Less parses `@var: ...` as a variable only when the colon directly follows
+        // the name; whitespace before the colon makes it an at-rule.
+        if pos < len && bytes[pos] == b':' {
             at_statement_start = false;
             continue;
         }
@@ -640,6 +637,12 @@ mod tests {
             standard("@mixin foo($a) { b: c }"),
             [("mixin", "foo($a)", true)]
         );
+    }
+
+    #[test]
+    fn less_variable_colon_must_directly_follow_the_name() {
+        assert!(standard("@x: red;").is_empty());
+        assert_eq!(standard("@x : red;"), [("x", ": red", false)]);
     }
 
     #[test]

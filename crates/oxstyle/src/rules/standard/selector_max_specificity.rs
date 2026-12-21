@@ -241,6 +241,11 @@ fn pseudo_class_specificity(pseudo: &PseudoClassSelector<'_>) -> Specificity {
         (0, 0, 1)
     } else if name.eq_ignore_ascii_case("where") {
         NONE
+    } else if name.eq_ignore_ascii_case("global") || name.eq_ignore_ascii_case("local") {
+        pseudo
+            .arg
+            .as_ref()
+            .map_or(NONE, |arg| sum_argument_specificity(&arg.kind))
     } else if is_any_of(name, &SPECIFICITY_OF_ARGUMENT) {
         argument
     } else if is_any_of(
@@ -271,6 +276,37 @@ fn argument_specificity(kind: &PseudoClassSelectorArgKind<'_>) -> Specificity {
             .as_ref()
             .and_then(|matcher| matcher.selector.as_ref())
             .map_or(NONE, |list| max_of(list.selectors.iter().map(specificity))),
+        _ => NONE,
+    }
+}
+
+/// Sums the specificity of every selector in the argument list, matching
+/// `@csstools/selector-specificity` for `:local()` and `:global()`.
+fn sum_argument_specificity(kind: &PseudoClassSelectorArgKind<'_>) -> Specificity {
+    match kind {
+        PseudoClassSelectorArgKind::SelectorList(list) => list
+            .selectors
+            .iter()
+            .fold(NONE, |acc, selector| add(acc, specificity(selector))),
+        PseudoClassSelectorArgKind::CompoundSelectorList(list) => {
+            list.selectors.iter().fold(NONE, |acc, compound| {
+                add(acc, compound_specificity(compound))
+            })
+        }
+        PseudoClassSelectorArgKind::RelativeSelectorList(list) => {
+            list.selectors.iter().fold(NONE, |acc, relative| {
+                add(acc, specificity(&relative.complex_selector))
+            })
+        }
+        PseudoClassSelectorArgKind::Nth(nth) => nth
+            .matcher
+            .as_ref()
+            .and_then(|matcher| matcher.selector.as_ref())
+            .map_or(NONE, |list| {
+                list.selectors
+                    .iter()
+                    .fold(NONE, |acc, selector| add(acc, specificity(selector)))
+            }),
         _ => NONE,
     }
 }
@@ -726,5 +762,18 @@ mod tests {
                 .with_custom_syntax(syntax)
                 .test();
         }
+    }
+
+    #[test]
+    fn global_and_local_sum_argument_list_specificity() {
+        let fail = [
+            reject_message(
+                ":global(.a, .b) {}",
+                None,
+                expected(":global(.a, .b)", "0,1,0"),
+            ),
+            reject_message(":local(#id) {}", None, expected(":local(#id)", "0,1,0")),
+        ];
+        Tester::new(NAME, json!(["0,1,0"]), [":global(.a) {}"], fail).test();
     }
 }

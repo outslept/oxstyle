@@ -88,7 +88,7 @@ impl NestingSelectorNoMissingScopingRoot {
         ctx.nodes()
             .ancestors(node.id())
             .any(|ancestor| match ancestor.kind() {
-                AstKind::QualifiedRule(_) => true,
+                AstKind::QualifiedRule(_) | AstKind::LessMixinDefinition(_) => true,
                 AstKind::AtRule(a) => {
                     a.name.name.eq_ignore_ascii_case("scope")
                         || options_matches(&self.ignore_at_rules, a.name.name)
@@ -193,6 +193,9 @@ impl NestingSelectorNoMissingScopingRoot {
         node: &crate::lint::semantic::AstNode<'a>,
         ctx: &mut LintContext<'a>,
     ) {
+        if ctx.embedded().is_some() || !crate::utils::is_standard_syntax_rule(ctx.source, rule) {
+            return;
+        }
         let raw = ctx.slice(rule.selector.span);
         if !raw.contains('&') || self.has_root(ctx, node) {
             return;
@@ -206,7 +209,7 @@ impl NestingSelectorNoMissingScopingRoot {
         node: &crate::lint::semantic::AstNode<'a>,
         ctx: &mut LintContext<'a>,
     ) {
-        if !at_rule.name.name.eq_ignore_ascii_case("scope") {
+        if ctx.embedded().is_some() || !at_rule.name.name.eq_ignore_ascii_case("scope") {
             return;
         }
         let Some(sp) = at_rule_prelude_span(ctx.source, at_rule) else {
@@ -374,6 +377,27 @@ mod tests {
             &pass,
             &fail,
         )
+        .test();
+    }
+
+    #[test]
+    fn less_mixin_definitions_and_interpolated_selectors_are_scoping_roots() {
+        Tester::new(
+            "nesting-selector-no-missing-scoping-root",
+            json!(true),
+            [".mixin() { &:hover {} }"],
+            [],
+        )
+        .with_custom_syntax("postcss-less")
+        .test();
+
+        Tester::new(
+            "nesting-selector-no-missing-scoping-root",
+            json!(true),
+            ["#{$selector} & {}"],
+            [],
+        )
+        .with_custom_syntax("postcss-scss")
         .test();
     }
 }
