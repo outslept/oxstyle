@@ -6,10 +6,10 @@
 # upstream: https://github.com/stylelint-stylistic/stylelint-stylistic.git @ 4404f2ed0cfa52df526b0125ad6dabb67a691207
 # status: PASS = 100% strict; PERR = passed with parse errors; FAIL = mismatches; PANIC = crash
 
-rules_100_pct_strict: 456/457 (99.78%)
-strict_pass_rate:     21930/21932 (99.99%)
-lenient_pass_rate:    21930/21932 (99.99%)
-accounting_balance:   extracted=22306 = strict(21930) + perr(0) + failed(2) + panic(0) + skip_syntax(355) + skip_flag(19)
+rules_100_pct_strict: 457/457 (100.00%)
+strict_pass_rate:     21932/21932 (100.00%)
+lenient_pass_rate:    21932/21932 (100.00%)
+accounting_balance:   extracted=22306 = strict(21932) + perr(0) + failed(0) + panic(0) + skip_syntax(355) + skip_flag(19)
 
 # extraction
 files_discovered:     488
@@ -63,17 +63,15 @@ postcss/lib/stringifier  construct             2
 syntax          extract     eval   strict   perr  failed  panic    skip  strict%
 --------------------------------------------------------------------------------
 css               17132    17114    17114      0       0      0      18  100.00%
-scss               3717     3717     3715      0       2      0       0   99.95%
+scss               3717     3717     3717      0       0      0       0  100.00%
 sass                  4        4        4      0       0      0       0  100.00%
 less               1098     1097     1097      0       0      0       1  100.00%
 other (skip)        355        0        0      0       0      0     355    0.00%
 --------------------------------------------------------------------------------
-total             22306    21932    21930      0       2      0     374   99.99%
+total             22306    21932    21932      0       0      0     374  100.00%
 
 # failures by category
-category                    count    share%
--------------------------------------------
-WarningCount                    2   100.00%
+none
 
 # by rule
 status  rule                                           strict   eval  perr failed panic  skip  strict%
@@ -203,7 +201,7 @@ status  rule                                           strict   eval  perr faile
 [PASS ] scss__at-function-pattern                          32     32     0      0     0     0   100.0%
 [PASS ] scss__at-if-closing-brace-newline-after            24     24     0      0     0     0   100.0%
 [PASS ] scss__at-if-closing-brace-space-after              22     22     0      0     0     0   100.0%
-[FAIL ] scss__at-if-no-null                                12     14     0      2     0     0    85.7%
+[PASS ] scss__at-if-no-null                                14     14     0      0     0     0   100.0%
 [PASS ] scss__at-import-partial-extension-allowed-list     34     34     0      0     0     0   100.0%
 [PASS ] scss__at-import-partial-extension-disallowed-list     30     30     0      0     0     0   100.0%
 [PASS ] scss__at-mixin-argumentless-call-parentheses       76     76     0      0     0     0   100.0%

@@ -101,12 +101,12 @@ impl CssRule for ColorHexLength {
             AstKind::SassVariableDeclaration(decl) => sass_variable_value_span(source, decl),
             _ => None,
         };
-        let Some(span) = span else { return };
-        let value = &source[span.start as usize..span.end as usize];
+        let Some(value_span) = span else { return };
+        let value = &source[value_span.start as usize..value_span.end as usize];
         if !may_include_hex_color(value) {
             return;
         }
-        let base = span.start;
+        let base = value_span.start;
         walk_declaration_value_nodes(value, |event| match event {
             ValueNodeEvent::Word { start, end } => {
                 let word = &value[start..end];
@@ -118,15 +118,21 @@ impl CssRule for ColorHexLength {
                     Mode::Short if word.len() >= 6 && can_shrink(word) => shorter(word),
                     _ => return true,
                 };
-                let span = Span {
+                let original_span = Span {
                     start: base + start as u32,
                     end: base + end as u32,
+                };
+                let message = Self::expected_message(word, &replacement);
+                let span = if ctx.syntax == oxc_css_parser::Syntax::Scss {
+                    crate::utils::postcss_scss_raw_span(source, value_span, original_span)
+                } else {
+                    original_span
                 };
                 ctx.report_with_fix(
                     Self::NAME,
                     span,
-                    Self::expected_message(word, &replacement),
-                    Some(Fix::single(span, replacement)),
+                    message,
+                    Some(Fix::single(original_span, replacement)),
                 );
                 true
             }
@@ -250,6 +256,22 @@ mod tests {
         .with_fix(true)
         .with_compute_edit_info(true)
         .test();
+    }
+
+    #[test]
+    fn scss_map_comment_offsets_match_postcss_scss_raw_value() {
+        let code = "$map: (\n  // comment\n  color: #ffffff,\n);";
+        let fixed = "$map: (\n  // comment\n  color: #fff,\n);";
+        let fail = [reject(
+            code,
+            fixed,
+            expected("#ffffff", "#fff"),
+            (3, 12, 4, 1),
+        )];
+        Tester::new(NAME, json!(["short"]), [], fail)
+            .with_custom_syntax("postcss-scss")
+            .with_fix(true)
+            .test();
     }
 
     #[test]

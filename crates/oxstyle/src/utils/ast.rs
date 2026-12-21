@@ -199,6 +199,123 @@ pub fn is_standard_syntax_rule(source: &str, rule: &QualifiedRule<'_>) -> bool {
     is_standard_syntax_selector_list(source, &rule.selector)
 }
 
+/// Maps a span inside a declaration value to the position Stylelint reports.
+///
+/// PostCSS-SCSS rewrites inline `//` comments inside raw declaration values as
+/// `/*...*/` (adding two bytes per comment, plus two per `/*` or `*/` inside
+/// the comment body). Stylelint's value-offset rules use those rewritten
+/// offsets against the original source, so warnings after a line comment shift
+/// forward. This reproduces the shift for rules that read declaration values.
+#[must_use]
+pub fn postcss_scss_raw_span(source: &str, value_span: Span, span: Span) -> Span {
+    let shift = postcss_scss_comment_shift(source, value_span, span.start);
+    let limit = u32::try_from(source.len()).unwrap_or(u32::MAX);
+    let start = span.start.saturating_add(shift).min(limit);
+    let end = span.end.saturating_add(shift).min(limit).max(start);
+    Span { start, end }
+}
+
+/// Extra bytes PostCSS-SCSS inserts in the raw value before `before`.
+fn postcss_scss_comment_shift(source: &str, value_span: Span, before: u32) -> u32 {
+    let bytes = source.as_bytes();
+    let value_start = (value_span.start as usize).min(bytes.len());
+    let value_end = (value_span.end as usize).min(bytes.len());
+    let limit = (before as usize).min(value_end).max(value_start);
+    let mut shift = 0u32;
+    let mut i = value_start;
+
+    while i < limit {
+        let byte = bytes[i];
+        if byte == b'\'' || byte == b'"' {
+            let quote = byte;
+            i += 1;
+            while i < limit {
+                if bytes[i] == b'\\' {
+                    i = (i + 2).min(limit);
+                } else if bytes[i] == quote {
+                    i += 1;
+                    break;
+                } else {
+                    i += 1;
+                }
+            }
+            continue;
+        }
+        if byte == b'/' && bytes.get(i + 1) == Some(&b'*') {
+            i += 2;
+            while i + 1 < limit && bytes.get(i..i + 2) != Some(b"*/") {
+                i += 1;
+            }
+            i = (i + 2).min(limit);
+            continue;
+        }
+        if (byte == b'u' || byte == b'U')
+            && bytes
+                .get(i..i + 4)
+                .is_some_and(|name| name.eq_ignore_ascii_case(b"url("))
+            && (i == value_start
+                || !bytes
+                    .get(i - 1)
+                    .is_some_and(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-')))
+        {
+            let mut depth = 0u32;
+            let mut quote: Option<u8> = None;
+            i += 4;
+            while i < value_end {
+                let current = bytes[i];
+                if let Some(active) = quote {
+                    if current == b'\\' {
+                        i = (i + 2).min(value_end);
+                        continue;
+                    }
+                    if current == active {
+                        quote = None;
+                    }
+                    i += 1;
+                    continue;
+                }
+                match current {
+                    b'"' | b'\'' => quote = Some(current),
+                    b'(' => depth += 1,
+                    b')' => {
+                        if depth == 0 {
+                            i += 1;
+                            break;
+                        }
+                        depth -= 1;
+                    }
+                    _ => {}
+                }
+                i += 1;
+            }
+            continue;
+        }
+        if byte == b'/' && bytes.get(i + 1) == Some(&b'/') {
+            let body_start = i + 2;
+            let mut line_end = body_start;
+            while line_end < value_end && !matches!(bytes[line_end], b'\n' | b'\r') {
+                line_end += 1;
+            }
+            let mut extra = 2u32;
+            let mut j = body_start;
+            while j + 1 < line_end {
+                if matches!(bytes.get(j..j + 2), Some(b"/*" | b"*/")) {
+                    extra = extra.saturating_add(2);
+                    j += 2;
+                } else {
+                    j += 1;
+                }
+            }
+            shift = shift.saturating_add(extra);
+            i = line_end;
+            continue;
+        }
+        i += 1;
+    }
+
+    shift
+}
+
 /// Source text of an attribute selector operator.
 #[must_use]
 pub fn attribute_operator(kind: &AttributeSelectorMatcherKind) -> &'static str {

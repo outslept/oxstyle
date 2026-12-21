@@ -5,10 +5,10 @@ use crate::{
     context::LintContext,
     lint::semantic::{AstKind, AstNode},
     rules::CssRule,
-    utils::AN_PLUS_B_OF_S_NOTATION_PSEUDO_CLASSES,
+    utils::{AN_PLUS_B_OF_S_NOTATION_PSEUDO_CLASSES, syntax::first_line_comment_offset},
 };
 use oxc_css_parser::{
-    Span,
+    Span, Syntax,
     ast::{
         AttributeSelectorValue, ComplexSelector, ComplexSelectorChild, InterpolableIdent,
         SimpleSelector,
@@ -471,6 +471,22 @@ fn raw_selector_errors(selector: &str, base: u32) -> Vec<(Span, String)> {
     out
 }
 
+/// Replaces PostCSS-Less inline comments with spaces so the standard-syntax
+/// check sees the comment-free selector that `isStandardSyntaxRule` receives.
+fn without_line_comments(selector: &str) -> String {
+    let mut cleaned = selector.to_owned();
+    while let Some(offset) = first_line_comment_offset(&cleaned) {
+        let bytes = cleaned.as_bytes();
+        let mut end = offset + 2;
+        while end < bytes.len() && !matches!(bytes[end], b'\n' | b'\r') {
+            end += 1;
+        }
+        let replacement = " ".repeat(end - offset);
+        cleaned.replace_range(offset..end, &replacement);
+    }
+    cleaned
+}
+
 impl CssRule for SelectorNoInvalid {
     fn from_configuration(primary: Option<&Value>, _secondary: Option<&Value>) -> Option<Self> {
         (primary?.as_bool() == Some(true)).then_some(Self {})
@@ -484,6 +500,34 @@ impl CssRule for SelectorNoInvalid {
             return;
         }
         let Some(own) = standard_selector_rule(ctx, node) else {
+            if ctx.syntax != Syntax::Less {
+                return;
+            }
+            let Some(own) = ctx.nodes().rule_selector(node.id()) else {
+                return;
+            };
+            if list.span != own.span {
+                return;
+            }
+            let raw = ctx.slice(list.span);
+            let Some(offset) = first_line_comment_offset(raw) else {
+                return;
+            };
+            if !crate::utils::is_standard_syntax_selector(&without_line_comments(raw)) {
+                return;
+            }
+            // css-tree receives PostCSS-Less's raw selector, which retains the
+            // inline comments, and fails on the second slash.
+            let start = list.span.start + u32::try_from(offset + 1).unwrap_or(u32::MAX);
+            let span = Span {
+                start,
+                end: start.saturating_add(1),
+            };
+            ctx.report(
+                Self::NAME,
+                span,
+                rejected_message(raw, "identifier \"deep\" is expected"),
+            );
             return;
         };
         if list.span != own.span {
@@ -550,6 +594,27 @@ mod tests {
     use serde_json::json;
 
     const RULE_NAME: &str = SelectorNoInvalid::NAME;
+
+    #[test]
+    fn less_raw_selector_comments_fail_like_stylelint() {
+        let fail = [
+            reject(
+                ".a, // comment\n.b {}",
+                None,
+                rejected_message(".a, // comment\n.b", "identifier \"deep\" is expected"),
+                (1, 6, 1, 7),
+            ),
+            reject(
+                ".c,\n// another\n.d {}",
+                None,
+                rejected_message(".c,\n// another\n.d", "identifier \"deep\" is expected"),
+                (2, 2, 2, 3),
+            ),
+        ];
+        Tester::new(RULE_NAME, json!(true), [], fail)
+            .with_custom_syntax("postcss-less")
+            .test();
+    }
 
     #[test]
     fn default_css() {

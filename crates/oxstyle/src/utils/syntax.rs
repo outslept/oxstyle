@@ -379,15 +379,22 @@ pub fn is_standard_syntax_selector(selector: &str) -> bool {
 /// Returns `true` if `s` contains a `//` outside strings, attribute blocks, and
 /// `/* */` comments.
 fn has_line_comment(s: &str) -> bool {
+    first_line_comment_offset(s).is_some()
+}
+
+/// Byte offset of the first `//` outside strings, attribute blocks, and
+/// `/* */` comments.
+#[must_use]
+pub(crate) fn first_line_comment_offset(s: &str) -> Option<usize> {
     let bytes = s.as_bytes();
     if memchr::memchr(b'/', bytes).is_none() {
-        return false;
+        return None;
     }
     let mut i = 0usize;
     while i < bytes.len() {
         match bytes[i] {
             b'/' => match bytes.get(i + 1) {
-                Some(b'/') => return true,
+                Some(b'/') => return Some(i),
                 Some(b'*') => i = skip_comment(bytes, i).max(i + 1),
                 _ => i += 1,
             },
@@ -396,7 +403,7 @@ fn has_line_comment(s: &str) -> bool {
             _ => i += 1,
         }
     }
-    false
+    None
 }
 
 /// Returns `true` if `url` is a standard CSS `url(...)` argument free of preprocessor

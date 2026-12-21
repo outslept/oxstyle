@@ -49,10 +49,25 @@ impl CssRule for ScssAtIfNoNull {
             let Some(rule) = tree.nodes[id].at_rule() else {
                 continue;
             };
-            if rule.name != "if" {
+            let condition = if rule.name == "if" {
+                rule.params.trim()
+            } else if rule.name == "else" {
+                // postcss-scss parses `@else if $x` as an `@else` at-rule with
+                // params `if $x`; Stylelint's rule accepts both forms.
+                let Some(rest) = rule.params.strip_prefix("if") else {
+                    continue;
+                };
+                if rest
+                    .as_bytes()
+                    .first()
+                    .is_some_and(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+                {
+                    continue;
+                }
+                rest.trim()
+            } else {
                 continue;
-            }
-            let condition = rule.params.trim();
+            };
             if condition.is_empty() || has_null_guard(condition) {
                 continue;
             }
@@ -147,14 +162,20 @@ mod tests {
     }
 
     #[test]
-    fn else_if_null_comparison_is_not_reported_differs_from_stylelint_scss_main() {
-        // The released stylelint-scss 7.5.0 plugin used by the benchmark walks
-        // only at-rules named `if`; upstream main also checks `@else if`.
-        let pass = [
-            "@if $x {} @else if $y == null {}",
-            "@if $x {} @else if $y != null {}",
+    fn else_if_null_comparisons_are_reported() {
+        let fail = [
+            reject_message(
+                "@if $x {} @else if $y == null {}",
+                None,
+                "Expected @if not statement rather than @if statement == null",
+            ),
+            reject_message(
+                "@if $x {} @else if $y != null {}",
+                None,
+                "Expected @if statement rather than @if statement != null",
+            ),
         ];
-        Tester::new(NAME, json!(true), pass, [])
+        Tester::new(NAME, json!(true), [], fail)
             .with_custom_syntax("postcss-scss")
             .test();
     }

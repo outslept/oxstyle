@@ -193,12 +193,17 @@ impl AlphaValueNotation {
         }
 
         for (start, end, fixed) in violations {
-            let span = Span {
+            let original_span = Span {
                 start: value.start + start as u32,
                 end: value.start + end as u32,
             };
             let message = expected(&text[start..end], &fixed);
-            ctx.report_with_fix(Self::NAME, span, message, Fix::single(span, fixed));
+            let span = if ctx.syntax == oxc_css_parser::Syntax::Scss {
+                crate::utils::postcss_scss_raw_span(ctx.source, value, original_span)
+            } else {
+                original_span
+            };
+            ctx.report_with_fix(Self::NAME, span, message, Fix::single(original_span, fixed));
         }
     }
 }
@@ -884,6 +889,17 @@ mod tests {
         )
         .with_fix(true)
         .test();
+    }
+
+    #[test]
+    fn scss_map_comment_offsets_match_postcss_scss_raw_value() {
+        let code = "$map: (\n  // comment\n  color: rgba(0, 0, 0, 0.5),\n);";
+        let fixed = "$map: (\n  // comment\n  color: rgba(0, 0, 0, 50%),\n);";
+        let fail = [reject(code, fixed, expected("0.5", "50%"), (3, 26, 3, 29))];
+        Tester::new(AlphaValueNotation::NAME, json!("percentage"), [], fail)
+            .with_custom_syntax("postcss-scss")
+            .with_fix(true)
+            .test();
     }
 
     #[test]

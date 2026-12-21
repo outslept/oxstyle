@@ -228,14 +228,14 @@ impl NumberMaxPrecision {
 
             if let Some((actual, expected)) = self.check_number_str(num_str, precision) {
                 let len_u32 = u32::try_from(num_len).unwrap_or(0);
-                ctx.report(
-                    Self::NAME,
-                    Span {
-                        start: tok.span.start,
-                        end: tok.span.start + len_u32,
-                    },
-                    expected_message(actual, expected),
-                );
+                let mut span = Span {
+                    start: tok.span.start,
+                    end: tok.span.start + len_u32,
+                };
+                if ctx.syntax == oxc_css_parser::Syntax::Scss {
+                    span = crate::utils::postcss_scss_raw_span(ctx.source, val_span, span);
+                }
+                ctx.report(Self::NAME, span, expected_message(actual, expected));
             }
         }
     }
@@ -632,6 +632,19 @@ mod tests {
             "$x: 1.23456px;",
             None,
             expected_message(1.23456, 1.2346),
+        )];
+        Tester::new("number-max-precision", json!(4), [], fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn scss_map_comment_offsets_match_postcss_scss_raw_value() {
+        let fail = [reject(
+            "$map: (\n  // comment\n  x: 1.23456,\n);",
+            None,
+            expected_message(1.23456, 1.2346),
+            (3, 8, 4, 1),
         )];
         Tester::new("number-max-precision", json!(4), [], fail)
             .with_custom_syntax("postcss-scss")

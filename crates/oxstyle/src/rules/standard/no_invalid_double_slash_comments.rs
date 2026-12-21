@@ -9,7 +9,7 @@
 //!    `url(...)` functions, and valid single-line `//` comments in preprocessor
 //!    syntaxes such as SCSS and Less.
 
-use crate::{context::LintContext, utils::skip_escape};
+use crate::{context::LintContext, lint::semantic::AstKind, utils::skip_escape};
 use oxc_css_parser::{Span, Syntax, ast::Stylesheet, token::CommentKind};
 
 crate::define_oxstyle_rule! {
@@ -239,6 +239,10 @@ crate::impl_rule_runner!(NoInvalidDoubleSlashComments, run_once);
 
 impl NoInvalidDoubleSlashComments {
     fn check_stylesheet<'a>(&self, _ast: &'a Stylesheet<'a>, ctx: &mut LintContext<'a>) {
+        if ctx.syntax == Syntax::Less {
+            self.check_less_selector_comments(ctx);
+            return;
+        }
         if ctx.syntax != Syntax::Css {
             return;
         }
@@ -254,6 +258,62 @@ impl NoInvalidDoubleSlashComments {
             }
             ctx.report(Self::NAME, span, rejected_message());
         }
+    }
+
+    /// Stylelint walks Less rules and flags any comma-separated raw selector
+    /// segment that begins with `//`. PostCSS-Less keeps those comments in the
+    /// raw selector while stripping them from the semantic selector.
+    fn check_less_selector_comments<'a>(&self, ctx: &mut LintContext<'a>) {
+        let mut spans = Vec::new();
+        for node in ctx.nodes() {
+            let AstKind::SelectorList(list) = node.kind() else {
+                continue;
+            };
+            if !matches!(
+                ctx.nodes().parent_kind(node.id()),
+                Some(AstKind::QualifiedRule(_) | AstKind::SimpleBlock(_) | AstKind::Stylesheet(_))
+            ) {
+                continue;
+            }
+            let raw = ctx.slice(list.span);
+            collect_less_selector_comment_spans(ctx.source, raw, list.span.start, &mut spans);
+        }
+        for span in spans {
+            if is_suppressed_on_previous_line(ctx.source, span.start as usize) {
+                continue;
+            }
+            ctx.report(Self::NAME, span, rejected_message());
+        }
+    }
+}
+
+fn collect_less_selector_comment_spans(
+    source: &str,
+    raw_selector: &str,
+    base: u32,
+    spans: &mut Vec<Span>,
+) {
+    let bytes = raw_selector.as_bytes();
+    let source_len = source.len();
+    let mut segment_start = 0usize;
+    for index in 0..=bytes.len() {
+        if index != bytes.len() && bytes[index] != b',' {
+            continue;
+        }
+        let segment = &raw_selector[segment_start..index];
+        let trimmed = segment.trim_start();
+        if trimmed.starts_with("//") {
+            let start = segment_start + (segment.len() - trimmed.len());
+            let mut end = base as usize + start;
+            while end < source_len && !matches!(source.as_bytes()[end], b'\n' | b'\r') {
+                end += 1;
+            }
+            spans.push(Span {
+                start: base + start as u32,
+                end: end as u32,
+            });
+        }
+        segment_start = index + 1;
     }
 }
 
@@ -314,6 +374,17 @@ mod tests {
             .with_custom_syntax(syntax)
             .test();
         }
+    }
+
+    #[test]
+    fn less_selector_comments_are_reported() {
+        let fail = [
+            reject(".a, // comment\n.b {}", None, REJECTED, (1, 5, 1, 15)),
+            reject(".c,\n// another\n.d {}", None, REJECTED, (2, 1, 2, 11)),
+        ];
+        Tester::new("no-invalid-double-slash-comments", json!(true), [], fail)
+            .with_custom_syntax("postcss-less")
+            .test();
     }
 
     #[test]
