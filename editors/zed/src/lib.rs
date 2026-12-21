@@ -58,12 +58,14 @@ fn build_command(
     arguments: Option<Vec<String>>,
     env: Vec<(String, String)>,
 ) -> zed::Command {
-    let args = arguments.unwrap_or_else(|| {
-        LANGUAGE_SERVER_ARGS
-            .iter()
-            .map(|argument| (*argument).to_owned())
-            .collect()
-    });
+    let args = arguments
+        .filter(|arguments| !arguments.is_empty())
+        .unwrap_or_else(|| {
+            LANGUAGE_SERVER_ARGS
+                .iter()
+                .map(|argument| (*argument).to_owned())
+                .collect()
+        });
     zed::Command { command, args, env }
 }
 
@@ -264,6 +266,9 @@ mod tests {
         assert_eq!(command.command, "oxstyle");
         assert_eq!(command.args, vec!["--lsp".to_owned()]);
         assert!(command.env.is_empty());
+
+        let empty = build_command("oxstyle".to_owned(), Some(Vec::new()), Vec::new());
+        assert_eq!(empty.args, vec!["--lsp".to_owned()]);
     }
 
     #[test]
