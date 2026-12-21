@@ -518,6 +518,7 @@ function normWarning(warning) {
 
   return {
     hasFix,
+    rule: warning.rule === undefined || warning.rule === null ? null : String(warning.rule),
     message: normMessage(warning.message),
     line: warning.line ?? null,
     column: warning.column ?? null,

@@ -63,6 +63,8 @@ pub(crate) struct ExpectedWarning {
     /// (including `fix: undefined`).
     #[serde(default)]
     pub(crate) has_fix: bool,
+    #[serde(default)]
+    pub(crate) rule: Option<String>,
     pub(crate) message: Option<String>,
     pub(crate) line: Option<usize>,
     pub(crate) column: Option<usize>,
@@ -86,6 +88,7 @@ pub(crate) enum FailureKind {
     ParseErrorOnReject,
     UnexpectedWarning,
     WarningCount,
+    Rule,
     Message,
     Span,
     Fix,
@@ -102,6 +105,7 @@ impl FailureKind {
             Self::ParseErrorOnReject => "ParseErrorOnReject",
             Self::UnexpectedWarning => "UnexpectedWarning",
             Self::WarningCount => "WarningCount",
+            Self::Rule => "Rule",
             Self::Message => "Message",
             Self::Span => "Span",
             Self::Fix => "Fix",

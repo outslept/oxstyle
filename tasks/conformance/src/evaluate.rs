@@ -216,6 +216,23 @@ fn evaluate_reject_case(
         Vec::new()
     };
     for (w_idx, (actual, expected)) in warnings.iter().zip(&tc.warnings).enumerate() {
+        let expected_rule = expected.rule.as_deref();
+        let is_extra_rule = group
+            .extra_rules
+            .as_ref()
+            .and_then(Value::as_object)
+            .is_some_and(|rules| rules.contains_key(actual.rule));
+        let rule_matches = match expected_rule {
+            Some(expected_rule) => actual.rule == expected_rule,
+            None => actual.rule == group.rule_name || is_extra_rule,
+        };
+        if !rule_matches {
+            let expected = expected_rule.unwrap_or(&group.rule_name);
+            return CaseOutcome::Failed(
+                FailureKind::Rule,
+                format!("expected rule {expected:?}, got {:?}", actual.rule),
+            );
+        }
         if let Some(exp_msg) = &expected.message {
             if exp_msg == JS_FN_MARKER {
                 return CaseOutcome::Failed(
@@ -437,8 +454,14 @@ pub(crate) fn run_group(group: &TestGroup, group_idx: usize, report: &mut RuleRe
     };
 
     let is_disabled_config = group.config.is_null() || group.config == Value::Bool(false);
-    if active_rules.rule_names().next().is_none() && !is_disabled_config {
-        let reason = format!("rule inactive for config={}", group.config);
+    let target_rule_active = active_rules
+        .rule_names()
+        .any(|name| name == group.rule_name.as_str());
+    if !target_rule_active && !is_disabled_config {
+        let reason = format!(
+            "rule {} inactive for config={}",
+            group.rule_name, group.config
+        );
         record_group_level_failure(
             group,
             group_idx,
