@@ -72,10 +72,6 @@ benchmark-system *args:
     cargo build --locked --release --bin oxstyle
     cargo run --locked --release -p oxstyle-benchmark --bin oxstyle-bench -- system {{args}}
 
-# Run a single-rule benchmark: `just benchmark-rule value-keyword-case lower`.
-benchmark-rule *args:
-    cargo run --locked --release -p oxstyle-benchmark --bin oxstyle-bench -- rule {{args}}
-
 # Check that the publishable crate can be packaged.
 package:
     cargo package --locked -p oxstyle

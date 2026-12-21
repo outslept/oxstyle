@@ -4,7 +4,7 @@
     reason = "the benchmark CLI writes its report to stdout and errors to stderr"
 )]
 
-//! System and single-rule benchmarks for oxstyle.
+//! System benchmarks for oxstyle.
 //!
 //! The system mode generates deterministic synthetic workspaces, runs the CLI and
 //! library API in child processes, aggregates timing and peak-memory statistics,
@@ -13,7 +13,6 @@
 mod config;
 mod memory;
 mod report;
-mod rule;
 mod runner;
 mod workspace;
 
@@ -47,8 +46,6 @@ struct Cli {
 enum Command {
     /// Benchmark generated workspaces through the API and CLI modes.
     System(SystemArgs),
-    /// Benchmark one rule over local files or cached remote stylesheets.
-    Rule(RuleArgs),
     #[command(name = "api-worker", hide = true)]
     ApiWorker { workspace: PathBuf, config: PathBuf },
 }
@@ -94,20 +91,6 @@ struct SystemArgs {
 enum OutputFormat {
     Text,
     Json,
-}
-
-#[derive(Args)]
-struct RuleArgs {
-    /// Rule name, e.g. value-keyword-case.
-    rule: String,
-    /// Rule options as a bare string or JSON (e.g. lower or '["lower", {...}]').
-    options: String,
-    /// Local path or HTTP(S) URL; repeatable.
-    #[arg(long = "source")]
-    sources: Vec<String>,
-    /// Extra lint options as JSON (e.g. '{"fix": true}').
-    #[arg(long)]
-    config: Option<String>,
 }
 
 fn split_list(value: Option<&str>, default: &[&str]) -> Vec<String> {
@@ -278,22 +261,6 @@ fn run() -> Result<(), String> {
             show: None,
         }),
         Some(Command::System(args)) => run_system(args),
-        Some(Command::Rule(args)) => {
-            let sources = if args.sources.is_empty() {
-                config::DEFAULT_RULE_SOURCES
-                    .iter()
-                    .map(|source| (*source).to_owned())
-                    .collect()
-            } else {
-                args.sources
-            };
-            rule::run_rule(&rule::RuleArgs {
-                rule: args.rule,
-                options: args.options,
-                sources,
-                config: args.config,
-            })
-        }
         Some(Command::ApiWorker { workspace, config }) => {
             let output = run_api_worker(&workspace, &config)?;
             let text = serde_json::to_string(&output)

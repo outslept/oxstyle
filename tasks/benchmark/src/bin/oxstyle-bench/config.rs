@@ -395,12 +395,6 @@ pub const AVAILABLE_RULES: [&str; 83] = [
     "value-no-vendor-prefix",
 ];
 
-pub const DEFAULT_RULE_SOURCES: [&str; 3] = [
-    "https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.css",
-    "https://cdn.jsdelivr.net/npm/@awesome.me/webawesome@3.2.1/dist-cdn/styles/native.css",
-    "https://cdn.jsdelivr.net/npm/kelpui@1.17.2/css/kelp.css",
-];
-
 #[cfg(test)]
 mod tests {
     use super::*;

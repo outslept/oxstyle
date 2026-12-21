@@ -3,7 +3,7 @@
 Benchmark tooling for `oxstyle`, modeled after oxc's `tasks/benchmark`:
 
 - Criterion benchmarks for linting and fixing (`benches/`, documented below)
-- the `oxstyle-bench` CLI for synthetic system workspaces and single-rule runs
+- the `oxstyle-bench` CLI for synthetic system workspaces
 - [`stylelint-comparison/`](stylelint-comparison/README.md), a standalone Node project
   comparing `oxstyle` with Stylelint on real repositories (excluded from the Cargo package)
 
@@ -81,17 +81,3 @@ configs use only built-in rules and presets. The CLI mode resolves the
 builds the release binary first. Peak memory is queried from the OS on Windows
 and sampled from `/proc` on Linux; other platforms report zero.
 
-## Rule benchmarking
-
-`oxstyle-bench rule <rule> <options>` benchmarks a single rule, like Stylelint's
-`run-rule.mjs`: it duplicates the source five times, prints the warning count,
-runs five warmup iterations and fifty measured iterations, and reports mean and
-standard deviation. Options accept a bare string or JSON; `--source` is
-repeatable and accepts local files or HTTP(S) URLs (cached under
-`target/benchmark-inputs`).
-
-```sh
-just benchmark-rule value-keyword-case lower
-just benchmark-rule 'selector-max-specificity' '["0,1,0"]' \
-  --source=example/a.css --config='{"fix":true}'
-```
