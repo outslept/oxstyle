@@ -7,7 +7,7 @@ use std::fs;
 use std::path::Path;
 
 use crate::corpus::SUITES;
-use crate::model::{BySyntax, FailureKind, RuleReport, Tally};
+use crate::model::{BySyntax, ExtractionMetadata, ExtractionStats, FailureKind, RuleReport, Tally};
 
 fn syntax_table_header(first_col: &str) -> String {
     format!(
@@ -30,11 +30,26 @@ fn syntax_table_row(label: &str, t: &Tally) -> String {
     )
 }
 
+fn extraction_suite_row(suite: &str, stats: &ExtractionStats) -> String {
+    format!(
+        "{suite:<16} {:>8} {:>8} {:>7} {:>8} {:>8} {:>8} {:>8} {:>8}",
+        stats.files_discovered,
+        stats.files_processed,
+        stats.empty_files,
+        stats.rules_discovered,
+        stats.rules_with_tests,
+        stats.groups_extracted,
+        stats.accept_cases,
+        stats.reject_cases
+    )
+}
+
 pub(crate) fn render_summary_snapshot(
     rule_reports: &[RuleReport],
     total: &Tally,
     by_syntax: &BySyntax,
     global_failures: &BTreeMap<FailureKind, usize>,
+    metadata: &ExtractionMetadata,
 ) -> String {
     let mut out = String::with_capacity(32 * 1024);
     let total_rules = rule_reports.len();
@@ -91,6 +106,64 @@ pub(crate) fn render_summary_snapshot(
         total.skip_syntax,
         total.skip_flag
     );
+
+    let _ = writeln!(out, "\n# extraction");
+    let _ = writeln!(
+        out,
+        "files_discovered:     {}\nfiles_processed:      {}\nfiles_failed:         {}\nempty_files:          {}\nrules_discovered:     {}\nrules_with_tests:     {}\ngroups_extracted:     {}\naccept_cases:         {}\nreject_cases:         {}",
+        metadata.totals.files_discovered,
+        metadata.totals.files_processed,
+        metadata.totals.files_failed,
+        metadata.totals.empty_files,
+        metadata.totals.rules_discovered,
+        metadata.totals.rules_with_tests,
+        metadata.totals.groups_extracted,
+        metadata.totals.accept_cases,
+        metadata.totals.reject_cases
+    );
+
+    let _ = writeln!(out, "\n# extraction by suite");
+    let _ = writeln!(
+        out,
+        "{:<16} {:>8} {:>8} {:>7} {:>8} {:>8} {:>8} {:>8} {:>8}",
+        "suite", "files", "processed", "empty", "rules", "tested", "groups", "accept", "reject"
+    );
+    let _ = writeln!(out, "{}", "-".repeat(92));
+    for (suite, stats) in &metadata.suites {
+        let _ = writeln!(out, "{}", extraction_suite_row(suite, stats));
+    }
+
+    let _ = writeln!(out, "\n# extraction limitations");
+    let _ = writeln!(
+        out,
+        "test_rule_configs:        {}\nunsupported_generators:   {}\ndescribe_skip_blocks:     {}\nstub_operations_total:    {}\nempty_test_files:         {}\nrules_without_tests:      {}",
+        metadata.limitations.test_rule_configs,
+        metadata.limitations.unsupported_test_generators,
+        metadata.limitations.describe_skip_blocks,
+        metadata.limitations.stub_operation_total(),
+        metadata.empty_test_files.len(),
+        metadata.rules_without_tests.len()
+    );
+    for label in &metadata.empty_test_files {
+        let _ = writeln!(out, "  empty test file: {label}");
+    }
+    for label in &metadata.rules_without_tests {
+        let _ = writeln!(out, "  rule without tests: {label}");
+    }
+    let mut wrote_stub_ops = false;
+    for (spec, operations) in &metadata.limitations.stub_operations {
+        for (operation, count) in operations {
+            if operation == "get" {
+                continue;
+            }
+            if !wrote_stub_ops {
+                let _ = writeln!(out, "\nstub dependency           operation       count");
+                let _ = writeln!(out, "{}", "-".repeat(48));
+                wrote_stub_ops = true;
+            }
+            let _ = writeln!(out, "{spec:<24} {operation:<14} {count:>8}");
+        }
+    }
 
     let _ = writeln!(out, "\n# by syntax");
     let _ = writeln!(out, "{}", syntax_table_header("syntax"));

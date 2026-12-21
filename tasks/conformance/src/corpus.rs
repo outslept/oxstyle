@@ -1,10 +1,9 @@
-use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::model::TestGroup;
+use crate::model::ExtractedCorpus;
 
 /// An upstream test corpus, pinned to a fixed commit.
 pub(crate) struct Suite {
@@ -132,7 +131,7 @@ pub(crate) fn ensure_repo(suite: &Suite) -> io::Result<bool> {
     Ok(true)
 }
 
-pub(crate) fn extract_all() -> io::Result<BTreeMap<String, Vec<TestGroup>>> {
+pub(crate) fn extract_all() -> io::Result<ExtractedCorpus> {
     let script = manifest_dir().join("scripts").join("extract-tests.mjs");
     if !script.exists() {
         return Err(io::Error::new(
@@ -150,6 +149,11 @@ pub(crate) fn extract_all() -> io::Result<BTreeMap<String, Vec<TestGroup>>> {
             output.status
         )));
     }
-    serde_json::from_slice(&output.stdout)
-        .map_err(|err| io::Error::other(format!("failed to parse extracted tests: {err}")))
+    let corpus: ExtractedCorpus = serde_json::from_slice(&output.stdout)
+        .map_err(|err| io::Error::other(format!("failed to parse extracted tests: {err}")))?;
+    corpus
+        .metadata
+        .validate(&corpus.rules)
+        .map_err(io::Error::other)?;
+    Ok(corpus)
 }

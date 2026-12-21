@@ -45,7 +45,7 @@ use clap::Parser;
 
 use crate::corpus::{SUITES, Suite, ensure_repo, extract_all, repos_dir, snapshots_dir};
 use crate::evaluate::run_group;
-use crate::model::{BySyntax, FailureKind, RuleReport, Tally, TestGroup};
+use crate::model::{BySyntax, ExtractionMetadata, FailureKind, RuleReport, Tally, TestGroup};
 use crate::snapshot::{render_failures_snapshot, render_summary_snapshot, verify_snapshot_file};
 
 /// Stack size (64 MiB) for the conformance worker thread so deeply nested CSS
@@ -89,6 +89,7 @@ struct Cli {
 fn execute_suite(
     cli: &Cli,
     extracted: &BTreeMap<String, Vec<TestGroup>>,
+    metadata: &ExtractionMetadata,
     full_run: bool,
 ) -> ExitCode {
     let verbose = cli.verbose || !full_run || std::env::var_os("VERBOSE").is_some();
@@ -146,8 +147,13 @@ fn execute_suite(
         "global failure kind sum mismatch"
     );
 
-    let summary_text =
-        render_summary_snapshot(&rule_reports, &total, &total_by_syntax, &global_failures);
+    let summary_text = render_summary_snapshot(
+        &rule_reports,
+        &total,
+        &total_by_syntax,
+        &global_failures,
+        metadata,
+    );
     let failures_text =
         (full_run || cli.check).then(|| render_failures_snapshot(&rule_reports, &total));
 
@@ -312,13 +318,15 @@ fn main() -> ExitCode {
     }
 
     println!("extracting tests");
-    let mut extracted = match extract_all() {
-        Ok(groups) => groups,
+    let corpus = match extract_all() {
+        Ok(corpus) => corpus,
         Err(err) => {
             eprintln!("failed to extract tests: {err}");
             return ExitCode::FAILURE;
         }
     };
+    let metadata = corpus.metadata;
+    let mut extracted = corpus.rules;
 
     if selected.len() != SUITES.len() {
         extracted.retain(|rule_name, _| {
@@ -343,7 +351,7 @@ fn main() -> ExitCode {
     let worker = std::thread::Builder::new()
         .name("oxstyle-conformance".to_string())
         .stack_size(WORKER_STACK_SIZE)
-        .spawn(move || execute_suite(&cli, &extracted, full_run));
+        .spawn(move || execute_suite(&cli, &extracted, &metadata, full_run));
 
     let exit_code = match worker {
         Ok(handle) => handle.join().unwrap_or_else(|_| {

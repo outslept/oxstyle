@@ -11,6 +11,191 @@ pub(crate) const JS_FN_MARKER: &str = "__oxstyle_JS_FUNCTION__";
 /// Maximum character length for single-line CSS previews in `failures.snap`.
 const MAX_CODE_PREVIEW_CHARS: usize = 100;
 
+#[derive(Debug, Default, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ExtractionStats {
+    #[serde(default)]
+    pub(crate) files_discovered: usize,
+    #[serde(default)]
+    pub(crate) files_processed: usize,
+    #[serde(default)]
+    pub(crate) files_failed: usize,
+    #[serde(default)]
+    pub(crate) empty_files: usize,
+    #[serde(default)]
+    pub(crate) rules_discovered: usize,
+    #[serde(default)]
+    pub(crate) rules_with_tests: usize,
+    #[serde(default)]
+    pub(crate) groups_extracted: usize,
+    #[serde(default)]
+    pub(crate) accept_cases: usize,
+    #[serde(default)]
+    pub(crate) reject_cases: usize,
+}
+
+impl ExtractionStats {
+    fn add(&mut self, other: &Self) {
+        self.files_discovered += other.files_discovered;
+        self.files_processed += other.files_processed;
+        self.files_failed += other.files_failed;
+        self.empty_files += other.empty_files;
+        self.rules_discovered += other.rules_discovered;
+        self.rules_with_tests += other.rules_with_tests;
+        self.groups_extracted += other.groups_extracted;
+        self.accept_cases += other.accept_cases;
+        self.reject_cases += other.reject_cases;
+    }
+
+    fn validate(&self, context: &str) -> Result<(), String> {
+        if self.files_discovered != self.files_processed + self.files_failed {
+            return Err(format!(
+                "extraction file accounting mismatch in {context}: \
+                 discovered={} processed={} failed={}",
+                self.files_discovered, self.files_processed, self.files_failed
+            ));
+        }
+        if self.files_failed != 0 {
+            return Err(format!(
+                "extraction failed for {} file(s) in {context}",
+                self.files_failed
+            ));
+        }
+        if self.empty_files > self.files_processed {
+            return Err(format!(
+                "extraction empty-file count exceeds processed files in {context}: \
+                 empty={} processed={}",
+                self.empty_files, self.files_processed
+            ));
+        }
+        if self.rules_with_tests > self.rules_discovered {
+            return Err(format!(
+                "extraction rule accounting mismatch in {context}: \
+                 with_tests={} discovered={}",
+                self.rules_with_tests, self.rules_discovered
+            ));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Default, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ExtractionLimitations {
+    #[serde(default)]
+    pub(crate) test_rule_configs: usize,
+    #[serde(default)]
+    pub(crate) unsupported_test_generators: usize,
+    #[serde(default)]
+    pub(crate) describe_skip_blocks: usize,
+    #[serde(default)]
+    pub(crate) stub_operations: BTreeMap<String, BTreeMap<String, usize>>,
+}
+
+impl ExtractionLimitations {
+    #[must_use]
+    pub(crate) fn stub_operation_total(&self) -> usize {
+        self.stub_operations
+            .values()
+            .flat_map(BTreeMap::values)
+            .sum()
+    }
+}
+
+#[derive(Debug, Default, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ExtractionMetadata {
+    #[serde(default)]
+    pub(crate) schema_version: u32,
+    #[serde(flatten)]
+    pub(crate) totals: ExtractionStats,
+    #[serde(default)]
+    pub(crate) limitations: ExtractionLimitations,
+    #[serde(default)]
+    pub(crate) empty_test_files: Vec<String>,
+    #[serde(default)]
+    pub(crate) rules_without_tests: Vec<String>,
+    #[serde(default)]
+    pub(crate) suites: BTreeMap<String, ExtractionStats>,
+}
+
+impl ExtractionMetadata {
+    pub(crate) fn validate(&self, rules: &BTreeMap<String, Vec<TestGroup>>) -> Result<(), String> {
+        if self.schema_version != 1 {
+            return Err(format!(
+                "unsupported extraction metadata schema version {}",
+                self.schema_version
+            ));
+        }
+        self.totals.validate("total")?;
+
+        let mut suites_total = ExtractionStats::default();
+        for (suite, stats) in &self.suites {
+            stats.validate(suite)?;
+            suites_total.add(stats);
+        }
+        if suites_total != self.totals {
+            return Err(format!(
+                "extraction suite totals do not match global totals: \
+                 suites={suites_total:?} totals={:?}",
+                self.totals
+            ));
+        }
+
+        let mut groups = 0usize;
+        let mut accept = 0usize;
+        let mut reject = 0usize;
+        for rule_groups in rules.values() {
+            groups += rule_groups.len();
+            for group in rule_groups {
+                accept += group.accept.len();
+                reject += group.reject.len();
+            }
+        }
+        if self.totals.groups_extracted != groups {
+            return Err(format!(
+                "extraction group count mismatch: metadata={} corpus={groups}",
+                self.totals.groups_extracted
+            ));
+        }
+        if self.totals.accept_cases != accept || self.totals.reject_cases != reject {
+            return Err(format!(
+                "extraction case count mismatch: metadata accept={} reject={}, \
+                 corpus accept={accept} reject={reject}",
+                self.totals.accept_cases, self.totals.reject_cases
+            ));
+        }
+        if self.totals.rules_with_tests != rules.len() {
+            return Err(format!(
+                "extraction rule count mismatch: metadata={} corpus={}",
+                self.totals.rules_with_tests,
+                rules.len()
+            ));
+        }
+        if self.empty_test_files.len() != self.totals.empty_files {
+            return Err(format!(
+                "extraction empty-file label count mismatch: labels={} count={}",
+                self.empty_test_files.len(),
+                self.totals.empty_files
+            ));
+        }
+        let missing_rules = self.totals.rules_discovered - self.totals.rules_with_tests;
+        if self.rules_without_tests.len() != missing_rules {
+            return Err(format!(
+                "extraction missing-rule label count mismatch: labels={} count={missing_rules}",
+                self.rules_without_tests.len()
+            ));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct ExtractedCorpus {
+    pub(crate) metadata: ExtractionMetadata,
+    pub(crate) rules: BTreeMap<String, Vec<TestGroup>>,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TestGroup {

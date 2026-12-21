@@ -58,6 +58,31 @@ if (extractionCache && fs.existsSync(extractionCache)) {
 }
 const stubDir = fs.mkdtempSync(path.join(os.tmpdir(), 'oxstyle-extract-'));
 
+const limitations = {
+  testRuleConfigs: 0,
+  unsupportedTestGenerators: 0,
+  describeSkipBlocks: 0,
+};
+const stubOperations = new Map();
+
+function noteLimitation(name, amount = 1) {
+  limitations[name] = (limitations[name] ?? 0) + amount;
+}
+
+function noteStubOperation(specifier, operation) {
+  let operations = stubOperations.get(specifier);
+
+  if (!operations) {
+    operations = {};
+    stubOperations.set(specifier, operations);
+  }
+
+  operations[operation] = (operations[operation] ?? 0) + 1;
+}
+
+globalThis.__oxstyleNoteLimitation = noteLimitation;
+globalThis.__oxstyleStubUsage = noteStubOperation;
+
 const fileUrl = (file) => pathToFileURL(file).href;
 const suiteRepo = (suite) => path.join(reposDir, suite.repo);
 const suiteRulesDir = (suite) => path.join(suiteRepo(suite), suite.rules);
@@ -158,23 +183,28 @@ for (const suite of Object.values(SUITES)) {
   }
 }
 
-function proxySource() {
+function proxySource(specifier) {
   return `
+const __stubSpec = ${JSON.stringify(specifier)};
+const __noteStub = (operation) => {
+  if (globalThis.__oxstyleStubUsage) globalThis.__oxstyleStubUsage(__stubSpec, operation);
+};
 const makeProxy = () => {
   const fn = function () { return makeProxy(); };
   return new Proxy(fn, {
     get(_target, prop) {
       if (prop === 'then') return undefined;
-      if (prop === Symbol.toPrimitive) return () => '';
-      if (prop === 'toString') return () => '';
-      if (prop === 'valueOf') return () => 0;
-      if (prop === 'length') return 0;
-      if (prop === 'name') return '';
-      if (prop === Symbol.iterator) return function* () {};
+      if (prop === Symbol.toPrimitive) { __noteStub('toPrimitive'); return () => ''; }
+      if (prop === 'toString') { __noteStub('toString'); return () => ''; }
+      if (prop === 'valueOf') { __noteStub('valueOf'); return () => 0; }
+      if (prop === 'length') { __noteStub('length'); return 0; }
+      if (prop === 'name') { __noteStub('name'); return ''; }
+      if (prop === Symbol.iterator) { __noteStub('iterate'); return function* () {}; }
+      __noteStub('get');
       return makeProxy();
     },
-    apply() { return makeProxy(); },
-    construct() { return makeProxy(); },
+    apply() { __noteStub('apply'); return makeProxy(); },
+    construct() { __noteStub('construct'); return makeProxy(); },
   });
 };
 `;
@@ -197,11 +227,31 @@ function stripIndent(strings, ...vals) {
 const special = {
   vitest: `
 const noop = () => {};
+const noteLimitation = (name) => {
+  if (globalThis.__oxstyleNoteLimitation) globalThis.__oxstyleNoteLimitation(name);
+};
+const eachBlock = (rows, fn) => {
+  if (!Array.isArray(rows)) {
+    noteLimitation('unsupportedTestGenerators');
+    return;
+  }
+  for (const row of rows) {
+    if (Array.isArray(row)) fn(...row);
+    else fn(row);
+  }
+};
 export const describe = (_name, fn) => { if (typeof fn === 'function') fn(); };
-describe.only = describe; describe.skip = noop; describe.each = () => () => {};
-export const it = noop; it.only = noop; it.skip = noop; it.each = () => noop;
+describe.only = describe;
+describe.skip = () => noteLimitation('describeSkipBlocks');
+describe.each = (rows) => (_name, fn) => eachBlock(rows, fn);
+const eachTest = () => {
+  noteLimitation('unsupportedTestGenerators');
+  return noop;
+};
+export const it = noop;
+it.only = noop; it.skip = noop; it.each = eachTest;
 export const test = it;
-test.only = noop; test.skip = noop; test.each = () => noop;
+test.only = noop; test.skip = noop; test.each = eachTest;
 export const beforeAll = noop;
 export const afterAll = noop;
 export const beforeEach = noop;
@@ -222,10 +272,13 @@ export const createTestUtils = (options = {}) => ({
     }
     return () => {};
   },
-  createTestRuleConfig: (...args) =>
-    typeof globalThis.createTestRuleConfig === 'function'
-      ? globalThis.createTestRuleConfig(...args)
-      : () => {},
+  createTestRuleConfig: (...args) => {
+    if (typeof globalThis.createTestRuleConfig === 'function') {
+      return globalThis.createTestRuleConfig(...args);
+    }
+    if (globalThis.__oxstyleNoteLimitation) globalThis.__oxstyleNoteLimitation('testRuleConfigs');
+    return () => {};
+  },
 });
 export default { createTestUtils };
 `,
@@ -280,13 +333,20 @@ const fn = (arg) => {
   return fn;
 };
 fn.only = fn;
-fn.skip = () => {};
+fn.skip = (arg) => {
+  if (arg && typeof arg === 'object' && globalThis.__oxstyleRecord) {
+    globalThis.__oxstyleRecord({ ...arg, skip: true });
+  }
+  return fn;
+};
 export const testRule = fn;
 export const createTestRule = (defaults = {}) =>
   typeof globalThis.createTestRule === 'function'
     ? globalThis.createTestRule(defaults)
     : fn;
-export const testRuleConfigs = () => {};
+export const testRuleConfigs = () => {
+  if (globalThis.__oxstyleNoteLimitation) globalThis.__oxstyleNoteLimitation('testRuleConfigs');
+};
 export default fn;
 `,
   'jest-preset-stylelint': `
@@ -341,7 +401,7 @@ for (const [spec, names] of specs) {
     source = '\nexport default makeProxy();\n' + renderExports(names);
   }
 
-  fs.writeFileSync(stubPath, proxySource() + source);
+  fs.writeFileSync(stubPath, proxySource(spec) + source);
   refs.set(spec, fileUrl(stubPath));
 }
 
@@ -362,9 +422,12 @@ Module.registerHooks({
           'data:text/javascript,' +
           encodeURIComponent(
             'const noop = () => {};' +
+              'const noteLimitation = (name) => { if (globalThis.__oxstyleNoteLimitation) globalThis.__oxstyleNoteLimitation(name); };' +
+              'const eachBlock = (rows, fn) => { if (!Array.isArray(rows)) { noteLimitation("unsupportedTestGenerators"); return; } for (const row of rows) { if (Array.isArray(row)) fn(...row); else fn(row); } };' +
               'const describe = (_name, fn) => { if (typeof fn === "function") fn(); };' +
-              'describe.only = describe; describe.skip = noop;' +
-              'const it = noop; it.only = noop; it.skip = noop;' +
+              'describe.only = describe; describe.skip = () => noteLimitation("describeSkipBlocks");' +
+              'describe.each = (rows) => (_name, fn) => eachBlock(rows, fn);' +
+              'const it = noop; it.only = noop; it.skip = noop; it.each = () => { noteLimitation("unsupportedTestGenerators"); return noop; };' +
               'export { describe, it, it as test, noop as before, noop as after, noop as beforeEach, noop as afterEach };' +
               'export default { describe, it, test: it, before: noop, after: noop, beforeEach: noop, afterEach: noop };',
           ),
@@ -433,7 +496,12 @@ const recordRule = (arg) => {
 
 recordRule.only = recordRule;
 
-recordRule.skip = () => {};
+recordRule.skip = (arg) => {
+  if (arg && typeof arg === 'object') {
+    recordRule({ ...arg, skip: true });
+  }
+  return recordRule;
+};
 
 globalThis.__oxstyleRecord = recordRule;
 
@@ -452,18 +520,47 @@ globalThis.createTestRule = (defaults = {}) => {
   };
 
   fn.only = fn;
-  fn.skip = () => {};
+  fn.skip = (schema = {}) => {
+    fn({ ...(schema && typeof schema === 'object' ? schema : {}), skip: true });
+    return fn;
+  };
 
   return fn;
 };
 
-globalThis.createTestRuleConfig = () => () => {};
+globalThis.createTestRuleConfig = () => () => {
+  if (globalThis.__oxstyleNoteLimitation) globalThis.__oxstyleNoteLimitation('testRuleConfigs');
+};
 
-globalThis.describe = (_name, fn) => fn();
+const eachBlock = (rows, fn) => {
+  if (!Array.isArray(rows)) {
+    if (globalThis.__oxstyleNoteLimitation) globalThis.__oxstyleNoteLimitation('unsupportedTestGenerators');
+    return;
+  }
+  for (const row of rows) {
+    if (Array.isArray(row)) fn(...row);
+    else fn(row);
+  }
+};
 
-globalThis.it = () => {};
+const describe = (_name, fn) => fn();
+describe.only = describe;
+describe.skip = () => {
+  if (globalThis.__oxstyleNoteLimitation) globalThis.__oxstyleNoteLimitation('describeSkipBlocks');
+};
+describe.each = (rows) => (_name, fn) => eachBlock(rows, fn);
+globalThis.describe = describe;
 
-globalThis.test = () => {};
+const it = () => {};
+it.only = it;
+it.skip = it;
+it.each = () => {
+  if (globalThis.__oxstyleNoteLimitation) globalThis.__oxstyleNoteLimitation('unsupportedTestGenerators');
+  return () => {};
+};
+globalThis.it = it;
+
+globalThis.test = it;
 
 globalThis.beforeEach = () => {};
 
@@ -471,7 +568,9 @@ globalThis.afterEach = () => {};
 
 globalThis.testRule = recordRule;
 
-globalThis.testConfig = () => {};
+globalThis.testConfig = () => {
+  if (globalThis.__oxstyleNoteLimitation) globalThis.__oxstyleNoteLimitation('testRuleConfigs');
+};
 
 globalThis.dedent = stripIndent;
 
@@ -642,6 +741,32 @@ async function importTestFile(file, label, requireSchemas) {
 }
 
 const out = {};
+const suiteStats = {};
+const emptyTestFiles = [];
+const rulesWithoutTests = [];
+
+for (const suiteName of Object.keys(SUITES)) {
+  suiteStats[suiteName] = {
+    filesDiscovered: 0,
+    filesProcessed: 0,
+    filesFailed: 0,
+    emptyFiles: 0,
+    rulesDiscovered: 0,
+    rulesWithTests: 0,
+    groupsExtracted: 0,
+    acceptCases: 0,
+    rejectCases: 0,
+  };
+}
+
+function recordGroups(stats, groups) {
+  stats.groupsExtracted += groups.length;
+
+  for (const group of groups) {
+    stats.acceptCases += (group.accept ?? []).length;
+    stats.rejectCases += (group.reject ?? []).length;
+  }
+}
 
 function stylisticTestFiles(dir) {
   return fs
@@ -658,6 +783,7 @@ function stylisticTestFiles(dir) {
 
 try {
   for (const [suiteName, suite] of Object.entries(SUITES)) {
+    const stats = suiteStats[suiteName];
     const rulesDir = suiteRulesDir(suite);
     const prefix = suitePrefix(suiteName, '/');
     const filePrefix = suitePrefix(suiteName, '__');
@@ -684,24 +810,38 @@ try {
           .filter((entry) => entry.isDirectory());
 
         for (const entry of ruleEntries) {
+          stats.rulesDiscovered += 1;
           const name = entry.name;
           const ruleDir = path.join(baseDir, name);
           const testFiles = stylisticTestFiles(ruleDir);
-          if (testFiles.length === 0) {continue;}
+          if (testFiles.length === 0) {
+            rulesWithoutTests.push(`${suiteName}:${syntax}:${name}`);
+            continue;
+          }
 
           const groups = [];
           for (const testFile of testFiles) {
+            stats.filesDiscovered += 1;
             const label = `${keyPrefix}${name}/${path.basename(testFile)}`;
             const schemas = await importTestFile(testFile, label, false);
-            if (schemas.length > 0) {
-              groups.push(
-                ...schemas.map((schema) =>
-                  normGroup(schema, ruleNamePrefix + name, suiteName),
-                ),
-              );
+            stats.filesProcessed += 1;
+            if (schemas.length === 0) {
+              stats.emptyFiles += 1;
+              emptyTestFiles.push(`${suiteName}:${label}`);
+              continue;
             }
+            const normalized = schemas.map((schema) =>
+              normGroup(schema, ruleNamePrefix + name, suiteName),
+            );
+            recordGroups(stats, normalized);
+            groups.push(...normalized);
           }
-          if (groups.length > 0) {out[keyPrefix + name] = groups;}
+          if (groups.length > 0) {
+            out[keyPrefix + name] = groups;
+            stats.rulesWithTests += 1;
+          } else {
+            rulesWithoutTests.push(`${suiteName}:${syntax}:${name}`);
+          }
         }
       }
       continue;
@@ -712,11 +852,15 @@ try {
       .filter((entry) => entry.isDirectory() && entry.name !== '__tests__');
 
     for (const entry of ruleEntries) {
+      stats.rulesDiscovered += 1;
       const name = entry.name;
       const ruleDir = path.join(rulesDir, name);
       const testPath = path.join(ruleDir, suite.testPath);
 
-      if (!fs.existsSync(testPath)) {continue;}
+      if (!fs.existsSync(testPath)) {
+        rulesWithoutTests.push(`${suiteName}:${name}`);
+        continue;
+      }
 
       const isDirectory = fs.statSync(testPath).isDirectory();
 
@@ -731,18 +875,29 @@ try {
       const groups = [];
 
       for (const testFile of testFiles) {
+        stats.filesDiscovered += 1;
         const label = isDirectory
           ? `${prefix}${name}/${path.basename(testFile)}`
           : prefix + name;
 
         const schemas = await importTestFile(testFile, label, !isDirectory);
-
-        if (schemas.length > 0) {
-          groups.push(...schemas.map((schema) => normGroup(schema, prefix + name, suiteName)));
+        stats.filesProcessed += 1;
+        if (schemas.length === 0) {
+          stats.emptyFiles += 1;
+          emptyTestFiles.push(`${suiteName}:${label}`);
+          continue;
         }
+        const normalized = schemas.map((schema) => normGroup(schema, prefix + name, suiteName));
+        recordGroups(stats, normalized);
+        groups.push(...normalized);
       }
 
-      if (groups.length > 0) {out[filePrefix + name] = groups;}
+      if (groups.length > 0) {
+        out[filePrefix + name] = groups;
+        stats.rulesWithTests += 1;
+      } else {
+        rulesWithoutTests.push(`${suiteName}:${name}`);
+      }
     }
   }
 } catch (error) {
@@ -751,6 +906,41 @@ try {
 
 fs.rmSync(stubDir, { recursive: true, force: true });
 
-const serialized = JSON.stringify(out);
+const totals = {
+  filesDiscovered: 0,
+  filesProcessed: 0,
+  filesFailed: 0,
+  emptyFiles: 0,
+  rulesDiscovered: 0,
+  rulesWithTests: 0,
+  groupsExtracted: 0,
+  acceptCases: 0,
+  rejectCases: 0,
+};
+
+for (const stats of Object.values(suiteStats)) {
+  for (const key of Object.keys(totals)) totals[key] += stats[key];
+}
+
+const serializedStubOperations = {};
+for (const [spec, ops] of [...stubOperations.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+  serializedStubOperations[spec] = Object.fromEntries(
+    Object.entries(ops).sort(([a], [b]) => a.localeCompare(b)),
+  );
+}
+
+const metadata = {
+  schemaVersion: 1,
+  ...totals,
+  limitations: {
+    ...limitations,
+    stubOperations: serializedStubOperations,
+  },
+  emptyTestFiles,
+  rulesWithoutTests,
+  suites: suiteStats,
+};
+
+const serialized = JSON.stringify({ metadata, rules: out });
 if (extractionCache) fs.writeFileSync(extractionCache, serialized);
 fs.writeSync(1, serialized);

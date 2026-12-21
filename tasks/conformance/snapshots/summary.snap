@@ -11,6 +11,54 @@ strict_pass_rate:     21930/21932 (99.99%)
 lenient_pass_rate:    21930/21932 (99.99%)
 accounting_balance:   extracted=22306 = strict(21930) + perr(0) + failed(2) + panic(0) + skip_syntax(355) + skip_flag(19)
 
+# extraction
+files_discovered:     488
+files_processed:      488
+files_failed:         0
+empty_files:          10
+rules_discovered:     460
+rules_with_tests:     457
+groups_extracted:     1831
+accept_cases:         11964
+reject_cases:         10342
+
+# extraction by suite
+suite               files processed   empty    rules   tested   groups   accept   reject
+--------------------------------------------------------------------------------------------
+less                    5        5       0        6        5       11       51       22
+order                  16       16       6        4        4       65      262      194
+scss                   71       71       0       71       71      278     1713     1221
+standard              153      153       0      153      153      695     5252     3538
+stylistic             243      243       4      226      224      782     4686     5367
+
+# extraction limitations
+test_rule_configs:        35
+unsupported_generators:   2
+describe_skip_blocks:     0
+stub_operations_total:    38
+empty_test_files:         10
+rules_without_tests:      3
+  empty test file: order:order/order/validate-options.js
+  empty test file: order:order/properties-order/addEmptyLineBefore.test.js
+  empty test file: order:order/properties-order/createFlatOrder.test.js
+  empty test file: order:order/properties-order/removeEmptyLineBefore.test.js
+  empty test file: order:order/properties-order/report-when-not-fixed.js
+  empty test file: order:order/properties-order/validate-options.js
+  empty test file: stylistic:stylistic__declaration-block-single-line-max-declarations/built-block.test.ts
+  empty test file: stylistic:stylistic__indentation/built-nodes.test.ts
+  empty test file: stylistic:stylistic__less__no-multiple-whitespaces/index.test.ts
+  empty test file: stylistic:stylistic__scss__no-multiple-whitespaces/index.test.ts
+  rule without tests: less:color-no-invalid-hex
+  rule without tests: stylistic:less:no-multiple-whitespaces
+  rule without tests: stylistic:scss:no-multiple-whitespaces
+
+stub dependency           operation       count
+------------------------------------------------
+colord                   apply                 1
+css-tree                 apply                 1
+postcss                  apply                 1
+postcss/lib/stringifier  construct             2
+
 # by syntax
 syntax          extract     eval   strict   perr  failed  panic    skip  strict%
 --------------------------------------------------------------------------------
