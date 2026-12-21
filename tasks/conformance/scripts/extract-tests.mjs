@@ -212,7 +212,21 @@ export const vi = makeProxy();
 export default { describe, it, test, expect, vi, assert, beforeAll, afterAll, beforeEach, afterEach };
 `,
   '@morev/stylelint-testing-library': `
-export const createTestUtils = () => ({ createTestRule: () => () => {}, createTestRuleConfig: () => () => {} });
+export const createTestUtils = (options = {}) => ({
+  createTestRule: (defaults = {}) => {
+    if (typeof globalThis.createTestRule === 'function') {
+      return globalThis.createTestRule({
+        ...(options && options.autoStripIndent ? { autoStripIndent: true } : {}),
+        ...(defaults && typeof defaults === 'object' ? defaults : {}),
+      });
+    }
+    return () => {};
+  },
+  createTestRuleConfig: (...args) =>
+    typeof globalThis.createTestRuleConfig === 'function'
+      ? globalThis.createTestRuleConfig(...args)
+      : () => {},
+});
 export default { createTestUtils };
 `,
   stylelint: `
@@ -268,7 +282,10 @@ const fn = (arg) => {
 fn.only = fn;
 fn.skip = () => {};
 export const testRule = fn;
-export const createTestRule = () => fn;
+export const createTestRule = (defaults = {}) =>
+  typeof globalThis.createTestRule === 'function'
+    ? globalThis.createTestRule(defaults)
+    : fn;
 export const testRuleConfigs = () => {};
 export default fn;
 `,
