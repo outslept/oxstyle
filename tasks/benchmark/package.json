@@ -1,0 +1,21 @@
+{
+  "name": "oxstyle-stylelint-comparison",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Benchmarks comparing oxstyle and Stylelint",
+  "scripts": {
+    "init": "node scripts/init.mjs",
+    "bench": "node scripts/bench.mjs",
+    "bench:warm": "node scripts/warm.mjs",
+    "bench:verify": "node scripts/verify.mjs"
+  },
+  "devDependencies": {
+    "postcss": "8.5.35",
+    "postcss-html": "2.0.1",
+    "stylelint": "https://pkg.pr.new/stylelint@0f99a98",
+    "stylelint-config-standard": "41.1.0",
+    "stylelint-config-standard-less": "5.0.1",
+    "stylelint-config-standard-scss": "18.0.0"
+  }
+}

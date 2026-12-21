@@ -1,4 +1,9 @@
 packages:
   - napi
   - editors/vscode
-  - tasks/benchmark/stylelint-comparison
+  - tasks/benchmark
+
+blockExoticSubdeps: false
+
+overrides:
+  stylelint-scss: https://github.com/stylelint-scss/stylelint-scss/archive/f45bafce3aac0b15dc66cb0db40076395c503015.tar.gz

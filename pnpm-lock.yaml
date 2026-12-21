@@ -162,6 +162,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+overrides:
+  stylelint-scss: https://github.com/stylelint-scss/stylelint-scss/archive/f45bafce3aac0b15dc66cb0db40076395c503015.tar.gz
+
 importers:
 
   .:
@@ -210,7 +213,7 @@ importers:
         specifier: 6.0.3
         version: 6.0.3
 
-  tasks/benchmark/stylelint-comparison:
+  tasks/benchmark:
     devDependencies:
       postcss:
         specifier: 8.5.35
@@ -2188,8 +2191,8 @@ packages:
       postcss: ^8
       stylelint: ^18
 
-  stylelint-scss@7.5.0:
-    resolution: {integrity: sha512-oRbhTDu8ocyWbgRfp7nWCvIX1DP50qnD9zPrtOxkIasJSiGZaMWKP0gcdl0HzNU1PRe5ZTfpHtvBIurtDjvilw==}
+  stylelint-scss@https://github.com/stylelint-scss/stylelint-scss/archive/f45bafce3aac0b15dc66cb0db40076395c503015.tar.gz:
+    resolution: {integrity: sha512-NaElvDGKx5x+ZQXQJfSQMHZmAr/N8DQBbvyx44TXEN2gbhcVWZnZnP4nbuZyRZnsO4YrkBkXcTWaJa8pbuvxEA==, tarball: https://github.com/stylelint-scss/stylelint-scss/archive/f45bafce3aac0b15dc66cb0db40076395c503015.tar.gz}
     version: 7.5.0
     engines: {node: '>=20.19.0'}
     peerDependencies:
@@ -4034,7 +4037,7 @@ snapshots:
       postcss-scss: 4.0.9(postcss@8.5.35)
       stylelint: https://pkg.pr.new/stylelint@0f99a98
       stylelint-config-recommended: 19.1.0(stylelint@https://pkg.pr.new/stylelint@0f99a98)
-      stylelint-scss: 7.5.0(stylelint@https://pkg.pr.new/stylelint@0f99a98)
+      stylelint-scss: https://github.com/stylelint-scss/stylelint-scss/archive/f45bafce3aac0b15dc66cb0db40076395c503015.tar.gz(stylelint@https://pkg.pr.new/stylelint@0f99a98)
     optionalDependencies:
       postcss: 8.5.35
 
@@ -4071,7 +4074,7 @@ snapshots:
       postcss-value-parser: 4.2.0
       stylelint: https://pkg.pr.new/stylelint@0f99a98
 
-  stylelint-scss@7.5.0(stylelint@https://pkg.pr.new/stylelint@0f99a98):
+  stylelint-scss@https://github.com/stylelint-scss/stylelint-scss/archive/f45bafce3aac0b15dc66cb0db40076395c503015.tar.gz(stylelint@https://pkg.pr.new/stylelint@0f99a98):
     dependencies:
       '@csstools/css-calc': 3.4.4(@csstools/css-parser-algorithms@4.0.3(@csstools/css-tokenizer@4.0.3))(@csstools/css-tokenizer@4.0.3)
       '@csstools/css-parser-algorithms': 4.0.3(@csstools/css-tokenizer@4.0.3)
