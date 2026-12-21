@@ -5,6 +5,7 @@ export const CLIENT_NAME = 'oxstyle'
 export const COMMAND_APPLY_AUTOFIX = 'oxstyle.applyAutoFix'
 export const COMMAND_OPEN_RULE_DOC = 'oxstyle.openRuleDoc'
 export const COMMAND_LINT_FILES = 'oxstyle.lintFiles'
+// Server-advertised command; vscode-languageclient registers it from executeCommandProvider.
 export const COMMAND_CLEAR_ALL_PROBLEMS = 'oxstyle.clearAllProblems'
 
 export const COMMAND_EXECUTE_AUTOFIX = 'oxstyle.executeAutofix'

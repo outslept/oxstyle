@@ -11,7 +11,6 @@ import type { LanguageClientOptions } from 'vscode-languageclient/node'
 import {
   CLIENT_NAME,
   COMMAND_APPLY_AUTOFIX,
-  COMMAND_CLEAR_ALL_PROBLEMS,
   COMMAND_EXECUTE_AUTOFIX,
   COMMAND_LINT_ALL_FILES,
   COMMAND_LINT_FILES,
@@ -256,9 +255,6 @@ function registerCommands(): void {
         )
       },
     ),
-    vscode.commands.registerCommand(COMMAND_CLEAR_ALL_PROBLEMS, async () => {
-      await executeServerCommand(COMMAND_CLEAR_ALL_PROBLEMS, [])
-    }),
     vscode.commands.registerCommand(COMMAND_SHOW_OUTPUT, () => {
       outputChannel?.show()
     }),
