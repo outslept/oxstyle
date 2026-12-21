@@ -1,0 +1,11 @@
+{
+  "id": "uikit",
+  "name": "UIkit",
+  "url": "https://github.com/uikit/uikit.git",
+  "ref": "5d8b55bea6cffc304279e0c2cd0a9ef1721b48fa",
+  "sparse": ["src/less"],
+  "config": "standard-less",
+  "targets": ["src/less/**/*.less"],
+  "warmRoots": ["src/less"],
+  "extension": "less"
+}

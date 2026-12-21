@@ -924,6 +924,7 @@ dependencies = [
  "cow-utils",
  "criterion2",
  "oxstyle",
+ "rayon",
  "serde",
  "serde_json",
  "ureq",

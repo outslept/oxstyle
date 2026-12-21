@@ -1,0 +1,11 @@
+{
+  "id": "gitlab",
+  "name": "GitLab",
+  "url": "https://github.com/gitlabhq/gitlabhq.git",
+  "ref": "d7b9a6176ab4e279465ba3ee09922cde2b74de47",
+  "sparse": ["app/assets/stylesheets"],
+  "config": "standard-scss",
+  "targets": ["app/assets/stylesheets/**/*.scss"],
+  "warmRoots": ["app/assets/stylesheets"],
+  "extension": "scss"
+}

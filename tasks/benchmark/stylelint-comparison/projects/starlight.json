@@ -1,0 +1,12 @@
+{
+  "id": "starlight",
+  "name": "Starlight",
+  "url": "https://github.com/withastro/starlight.git",
+  "ref": "38ba094af1d8ce0568a3c4ebe75d30bb953e251b",
+  "sparse": ["packages/starlight/src"],
+  "config": "standard",
+  "targets": ["packages/starlight/src/**/*.astro"],
+  "warmRoots": ["packages/starlight/src"],
+  "extension": "astro",
+  "stylelintCustomSyntax": "postcss-html"
+}

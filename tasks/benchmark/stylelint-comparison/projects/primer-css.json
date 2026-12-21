@@ -1,0 +1,11 @@
+{
+  "id": "primer-css",
+  "name": "Primer CSS",
+  "url": "https://github.com/primer/css.git",
+  "ref": "116bef30a432d1f223e7b2951b87461ff91d49a2",
+  "sparse": ["src"],
+  "config": "standard-scss",
+  "targets": ["src/**/*.scss"],
+  "warmRoots": ["src"],
+  "extension": "scss"
+}

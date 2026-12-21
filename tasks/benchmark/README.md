@@ -39,20 +39,25 @@ benchmarks its own linting and fixing pipeline.
 
 ## Stylelint comparison
 
-[`stylelint-comparison/`](stylelint-comparison/README.md) contains the real-world
-CLI comparison against Stylelint on pinned Bootstrap, Vant and Animate.css
-checkouts. It uses `hyperfine`, has its own setup script, and records the
-committed comparison results. It is a standalone Node project, not part of the
-Cargo package or workspace build.
+[`stylelint-comparison/`](stylelint-comparison/README.md) contains the
+manifest-driven real-world comparison against Stylelint on 6 pinned projects
+across SCSS, Less and Astro, with both CLI and warm in-process API benchmark
+modes plus a diagnostic-parity verification mode. It uses `hyperfine`, has its
+own setup script, and is a standalone Node project, not part of the Cargo
+package or workspace build.
 
 ## System benchmarking
 
 `oxstyle-bench system` mirrors Stylelint's `scripts/benchmarking` runner. It
 generates deterministic synthetic workspaces (`small`, `medium`, `large`,
-`xlarge`) with realistic CSS/SCSS/Less files, rules, overrides, built-in
+`xlarge`) with realistic CSS/SCSS/Less/PCSS files, rules, overrides, built-in
 presets and reference files, then measures the library API and the `oxstyle`
-CLI in fresh child processes. Timing statistics (trimmed mean, median, CV,
-p95), peak working set and per-file cost are reported as text or JSON.
+CLI in fresh child processes. `API` means a fresh `api-worker` process that
+includes config loading, file discovery, file I/O and linting, but excludes
+process startup and CLI parsing; it is distinct from the warm long-lived API
+benchmark in `stylelint-comparison`. Timing statistics (trimmed mean, median,
+CV, p95), peak RSS and per-file cost are reported as text or JSON. Progress
+messages go to stderr, so `--output json` writes only JSON to stdout.
 
 ```sh
 # Generate and benchmark all sizes, API and CLI modes.
@@ -78,6 +83,7 @@ cargo run --locked --release -p oxstyle-benchmark --bin oxstyle-bench -- \
 JS plugins and custom syntax modules are unsupported (D2), so the generated
 configs use only built-in rules and presets. The CLI mode resolves the
 `oxstyle` binary next to `oxstyle-bench` (or `OXSTYLE_BIN`); `just benchmark-system`
-builds the release binary first. Peak memory is queried from the OS on Windows
-and sampled from `/proc` on Linux; other platforms report zero.
-
+builds the release binary first. Peak RSS is queried from the OS on Windows and
+sampled from `/proc` on Linux; other platforms report `N/A`. Workspace metrics
+distinguish configured rule entries, explicitly enabled/disabled entries,
+resolved active rules per file, and generated/declared overrides.

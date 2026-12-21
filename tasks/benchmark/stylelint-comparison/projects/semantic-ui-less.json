@@ -1,0 +1,11 @@
+{
+  "id": "semantic-ui-less",
+  "name": "Semantic UI LESS",
+  "url": "https://github.com/Semantic-Org/Semantic-UI-LESS.git",
+  "ref": "806bd67fcc445ce254a55a7dd153dae408f4485d",
+  "sparse": ["definitions"],
+  "config": "standard-less",
+  "targets": ["definitions/**/*.less"],
+  "warmRoots": ["definitions"],
+  "extension": "less"
+}
