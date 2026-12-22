@@ -67,9 +67,10 @@ conformance-check:
 benchmark *args:
     cargo bench --locked -p oxstyle-benchmark {{args}}
 
-# Check that the publishable crate can be packaged.
+# Check that the publishable crates can be packaged.
 package:
     cargo package --locked -p oxstyle
+    cargo package --locked --no-verify -p oxstyle_report -p oxstyle_language_server -p oxstyle_cli
 
 # Build docs and deny rustdoc warnings.
 [env('RUSTDOCFLAGS', '-D warnings')]

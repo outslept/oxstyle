@@ -7,7 +7,6 @@ authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
 license.workspace = true
-publish = false
 description = "Stylelint-compatible result model and formatters for oxstyle"
 readme = "README.md"
 keywords = ["css", "scss", "lint", "stylelint", "formatter"]

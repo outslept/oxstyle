@@ -352,11 +352,12 @@ hand-maintained.
 
 Merging the release pull request runs `.github/workflows/release.yml`. It checks the
 repository, builds and tests all targets, packs and smoke-tests the npm packages, attests the
-standalone CLI archives, publishes the npm packages and the `oxstyle` crate through trusted
-publishing, verifies the published npm package, and creates the `v<version>` GitHub release
-with CLI archives, the Neovim plugin archive (`oxstyle-nvim-v<version>.tar.gz`) and
-`SHA256SUMS`. The other workspace crates have `publish = false`; only `oxstyle` is published to
-crates.io.
+standalone CLI archives, publishes the npm packages and the `oxstyle`, `oxstyle_report`,
+`oxstyle_language_server` and `oxstyle_cli` crates through trusted publishing, verifies the
+published npm package, and creates the `v<version>` GitHub release with CLI archives, the
+Neovim plugin archive (`oxstyle-nvim-v<version>.tar.gz`) and `SHA256SUMS`. The crates are
+published in dependency order: `oxstyle`, then `oxstyle_report`, then
+`oxstyle_language_server`, then `oxstyle_cli`.
 
 After the GitHub release is created, `release.yml` calls the reusable
 `.github/workflows/publish-vscode.yml` workflow. It packages platform-specific VSIX files from

@@ -287,11 +287,11 @@ jobs:
           bash .github/scripts/wait-for-npm-packages.sh packages/*.tgz
 
   crates:
-    name: Publish crate
+    name: Publish crates
     needs: [check, build, security]
     if: needs.check.outputs.publish == 'true' && github.repository == 'outslept/oxstyle'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     environment: crates
     permissions:
       contents: read # checks out the crate sources
@@ -300,27 +300,62 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Package crates
+        shell: bash
+        run: cargo package --locked --no-verify -p oxstyle -p oxstyle_report -p oxstyle_language_server -p oxstyle_cli
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: crates
+          path: target/package/*.crate
+          if-no-files-found: error
+          retention-days: 7
       - uses: rust-lang/crates-io-auth-action@c6f97d42243bad5fab37ca0427f495c86d5b1a18 # v1.0.5
         id: auth
-      - name: Publish oxstyle
+      - name: Publish crates
         shell: bash
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
           VERSION: ${{ needs.check.outputs.version }}
         run: |
           set -euo pipefail
-          status=$(curl --silent --output /dev/null --write-out '%{http_code}' \
-            -H 'User-Agent: oxstyle-release' \
-            "https://crates.io/api/v1/crates/oxstyle/$VERSION")
-          if [[ $status == 200 ]]; then
-            echo "oxstyle $VERSION is already published on crates.io; skipping."
-            exit 0
-          fi
-          if [[ $status != 404 ]]; then
-            echo "crates.io API returned HTTP $status for oxstyle $VERSION" >&2
-            exit 1
-          fi
-          cargo publish --locked -p oxstyle
+
+          publish_crate() {
+            local crate=$1
+            local url="https://crates.io/api/v1/crates/${crate}/${VERSION}"
+            local status
+
+            status=$(curl --silent --output /dev/null --write-out '%{http_code}' \
+              -H 'User-Agent: oxstyle-release' \
+              "$url")
+            if [[ $status == 200 ]]; then
+              echo "$crate $VERSION is already published on crates.io; skipping."
+              return 0
+            fi
+            if [[ $status != 404 ]]; then
+              echo "crates.io API returned HTTP $status for $crate $VERSION" >&2
+              return 1
+            fi
+
+            cargo publish --locked -p "$crate"
+            for _ in {1..60}; do
+              status=$(curl --silent --output /dev/null --write-out '%{http_code}' \
+                -H 'User-Agent: oxstyle-release' \
+                "$url")
+              if [[ $status == 200 ]]; then
+                echo "$crate $VERSION is available on crates.io."
+                return 0
+              fi
+              sleep 5
+            done
+
+            echo "$crate $VERSION did not become available on crates.io" >&2
+            return 1
+          }
+
+          # Publish in dependency order so dependents can resolve the new versions.
+          for crate in oxstyle oxstyle_report oxstyle_language_server oxstyle_cli; do
+            publish_crate "$crate"
+          done
 
   verify:
     name: Verify published npm package
