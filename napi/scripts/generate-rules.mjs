@@ -53,7 +53,7 @@ function stylelintVersion(typesPath) {
 function extractCoreRules(typesPath) {
   const source = ts.createSourceFile(
     typesPath,
-    readFileSync(typesPath, "utf8"),
+    readFileSync(typesPath, "utf8").replace(/\r\n/g, "\n"),
     ts.ScriptTarget.Latest,
     true,
   );

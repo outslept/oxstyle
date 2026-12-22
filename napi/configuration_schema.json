@@ -6,13 +6,13 @@
   "type": "object",
   "properties": {
     "$schema": {
-      "description": "JSON Schema URI for editor tooling.\r\n\r\nAccepted and ignored at runtime. The npm package ships `configuration_schema.json`\r\nfor JSON editors.",
-      "markdownDescription": "JSON Schema URI for editor tooling.\r\n\r\nAccepted and ignored at runtime. The npm package ships `configuration_schema.json`\r\nfor JSON editors.",
+      "description": "JSON Schema URI for editor tooling.\n\nAccepted and ignored at runtime. The npm package ships `configuration_schema.json`\nfor JSON editors.",
+      "markdownDescription": "JSON Schema URI for editor tooling.\n\nAccepted and ignored at runtime. The npm package ships `configuration_schema.json`\nfor JSON editors.",
       "type": "string"
     },
     "$import": {
-      "description": "Path or list of paths to configuration files to import.\r\n\r\nPaths resolve relative to the containing configuration file. Imported objects merge\r\ndeeply and arrays concatenate, with the containing file applied last. Cycles are\r\nrejected.",
-      "markdownDescription": "Path or list of paths to configuration files to import.\r\n\r\nPaths resolve relative to the containing configuration file. Imported objects merge\r\ndeeply and arrays concatenate, with the containing file applied last. Cycles are\r\nrejected.",
+      "description": "Path or list of paths to configuration files to import.\n\nPaths resolve relative to the containing configuration file. Imported objects merge\ndeeply and arrays concatenate, with the containing file applied last. Cycles are\nrejected.",
+      "markdownDescription": "Path or list of paths to configuration files to import.\n\nPaths resolve relative to the containing configuration file. Imported objects merge\ndeeply and arrays concatenate, with the containing file applied last. Cycles are\nrejected.",
       "anyOf": [
         {
           "type": "string"
@@ -26,8 +26,8 @@
       ]
     },
     "extends": {
-      "description": "Configurations to extend.\r\n\r\nEach entry is a package name, a relative JSON/JSONC or JavaScript/TypeScript path, or\r\nan inline configuration object. Configurations are merged in order, with later entries\r\nwinning.\n\nSee [extends](https://stylelint.io/user-guide/configure/#extends)",
-      "markdownDescription": "Configurations to extend.\r\n\r\nEach entry is a package name, a relative JSON/JSONC or JavaScript/TypeScript path, or\r\nan inline configuration object. Configurations are merged in order, with later entries\r\nwinning.\n\nSee [extends](https://stylelint.io/user-guide/configure/#extends)",
+      "description": "Configurations to extend.\n\nEach entry is a package name, a relative JSON/JSONC or JavaScript/TypeScript path, or\nan inline configuration object. Configurations are merged in order, with later entries\nwinning.\n\nSee [extends](https://stylelint.io/user-guide/configure/#extends)",
+      "markdownDescription": "Configurations to extend.\n\nEach entry is a package name, a relative JSON/JSONC or JavaScript/TypeScript path, or\nan inline configuration object. Configurations are merged in order, with later entries\nwinning.\n\nSee [extends](https://stylelint.io/user-guide/configure/#extends)",
       "anyOf": [
         {
           "type": "string"
@@ -51,8 +51,8 @@
       ]
     },
     "plugins": {
-      "description": "Plugin entries to enable.\r\n\r\nThe built-in plugins `stylelint-order`, `stylelint-scss`, `stylelint-less` and\r\n`@stylistic/stylelint-plugin` (and their path and `index.js` forms) are accepted. Other\r\nplugin entries produce a warning and are\r\nignored because JS plugins are not executed (D2).\n\nSee [plugins](https://stylelint.io/user-guide/configure/#plugins)",
-      "markdownDescription": "Plugin entries to enable.\r\n\r\nThe built-in plugins `stylelint-order`, `stylelint-scss`, `stylelint-less` and\r\n`@stylistic/stylelint-plugin` (and their path and `index.js` forms) are accepted. Other\r\nplugin entries produce a warning and are\r\nignored because JS plugins are not executed (D2).\n\nSee [plugins](https://stylelint.io/user-guide/configure/#plugins)",
+      "description": "Plugin entries to enable.\n\nThe built-in plugins `stylelint-order`, `stylelint-scss`, `stylelint-less` and\n`@stylistic/stylelint-plugin` (and their path and `index.js` forms) are accepted. Other\nplugin entries produce a warning and are\nignored because JS plugins are not executed (D2).\n\nSee [plugins](https://stylelint.io/user-guide/configure/#plugins)",
+      "markdownDescription": "Plugin entries to enable.\n\nThe built-in plugins `stylelint-order`, `stylelint-scss`, `stylelint-less` and\n`@stylistic/stylelint-plugin` (and their path and `index.js` forms) are accepted. Other\nplugin entries produce a warning and are\nignored because JS plugins are not executed (D2).\n\nSee [plugins](https://stylelint.io/user-guide/configure/#plugins)",
       "anyOf": [
         {
           "type": "string"
@@ -66,8 +66,8 @@
       ]
     },
     "ignoreFiles": {
-      "description": "A glob or list of globs of files to ignore.\r\n\r\nRelative patterns resolve against the configuration directory.\n\nSee [ignoreFiles](https://stylelint.io/user-guide/configure/#ignorefiles)",
-      "markdownDescription": "A glob or list of globs of files to ignore.\r\n\r\nRelative patterns resolve against the configuration directory.\n\nSee [ignoreFiles](https://stylelint.io/user-guide/configure/#ignorefiles)",
+      "description": "A glob or list of globs of files to ignore.\n\nRelative patterns resolve against the configuration directory.\n\nSee [ignoreFiles](https://stylelint.io/user-guide/configure/#ignorefiles)",
+      "markdownDescription": "A glob or list of globs of files to ignore.\n\nRelative patterns resolve against the configuration directory.\n\nSee [ignoreFiles](https://stylelint.io/user-guide/configure/#ignorefiles)",
       "anyOf": [
         {
           "type": "string"
@@ -81,8 +81,8 @@
       ]
     },
     "rules": {
-      "description": "Configured rules, keyed by rule name.\r\n\r\nStandard rules have typed primary and secondary options; every built-in core,\r\n`stylelint-scss`, `stylelint-less`, `stylelint-order` and `@stylistic/stylelint-plugin`\r\nrule name is listed in `Rules`.\n\nSee [rules](https://stylelint.io/user-guide/configure/#rules)",
-      "markdownDescription": "Configured rules, keyed by rule name.\r\n\r\nStandard rules have typed primary and secondary options; every built-in core,\r\n`stylelint-scss`, `stylelint-less`, `stylelint-order` and `@stylistic/stylelint-plugin`\r\nrule name is listed in `Rules`.\n\nSee [rules](https://stylelint.io/user-guide/configure/#rules)",
+      "description": "Configured rules, keyed by rule name.\n\nStandard rules have typed primary and secondary options; every built-in core,\n`stylelint-scss`, `stylelint-less`, `stylelint-order` and `@stylistic/stylelint-plugin`\nrule name is listed in `Rules`.\n\nSee [rules](https://stylelint.io/user-guide/configure/#rules)",
+      "markdownDescription": "Configured rules, keyed by rule name.\n\nStandard rules have typed primary and secondary options; every built-in core,\n`stylelint-scss`, `stylelint-less`, `stylelint-order` and `@stylistic/stylelint-plugin`\nrule name is listed in `Rules`.\n\nSee [rules](https://stylelint.io/user-guide/configure/#rules)",
       "$ref": "#/definitions/Rules"
     },
     "defaultSeverity": {
@@ -120,8 +120,8 @@
       "$ref": "#/definitions/DisableSettings"
     },
     "configurationComment": {
-      "description": "A string that sets what configuration comments such as `oxstyle-disable` start with.\r\n\r\nUseful when using multiple linter instances with different configurations.\n\nSee [configurationComment](https://stylelint.io/user-guide/configure/#configurationcomment)",
-      "markdownDescription": "A string that sets what configuration comments such as `oxstyle-disable` start with.\r\n\r\nUseful when using multiple linter instances with different configurations.\n\nSee [configurationComment](https://stylelint.io/user-guide/configure/#configurationcomment)",
+      "description": "A string that sets what configuration comments such as `oxstyle-disable` start with.\n\nUseful when using multiple linter instances with different configurations.\n\nSee [configurationComment](https://stylelint.io/user-guide/configure/#configurationcomment)",
+      "markdownDescription": "A string that sets what configuration comments such as `oxstyle-disable` start with.\n\nUseful when using multiple linter instances with different configurations.\n\nSee [configurationComment](https://stylelint.io/user-guide/configure/#configurationcomment)",
       "type": "string"
     },
     "quiet": {
@@ -130,8 +130,8 @@
       "type": "boolean"
     },
     "formatter": {
-      "description": "The formatter used for `LinterResult.report`.\r\n\r\nAccepts a built-in formatter name, a custom formatter function, or a promise resolving to\r\none.\n\nDefault: \"json\"\n\nSee [formatter](https://stylelint.io/user-guide/configure/#formatter)\n\nJSON configuration files accept one of the built-in formatter names.",
-      "markdownDescription": "The formatter used for `LinterResult.report`.\r\n\r\nAccepts a built-in formatter name, a custom formatter function, or a promise resolving to\r\none.\n\nDefault: \"json\"\n\nSee [formatter](https://stylelint.io/user-guide/configure/#formatter)\n\nJSON configuration files accept one of the built-in formatter names.",
+      "description": "The formatter used for `LinterResult.report`.\n\nAccepts a built-in formatter name, a custom formatter function, or a promise resolving to\none.\n\nDefault: \"json\"\n\nSee [formatter](https://stylelint.io/user-guide/configure/#formatter)\n\nJSON configuration files accept one of the built-in formatter names.",
+      "markdownDescription": "The formatter used for `LinterResult.report`.\n\nAccepts a built-in formatter name, a custom formatter function, or a promise resolving to\none.\n\nDefault: \"json\"\n\nSee [formatter](https://stylelint.io/user-guide/configure/#formatter)\n\nJSON configuration files accept one of the built-in formatter names.",
       "type": "string",
       "enum": [
         "compact",
@@ -143,8 +143,8 @@
       ]
     },
     "maxWarnings": {
-      "description": "A warning limit for the run.\r\n\r\nExceeding it sets `LinterResult.maxWarningsExceeded` without setting `errored`.\n\nSee [maxWarnings](https://stylelint.io/user-guide/configure/#maxwarnings)",
-      "markdownDescription": "A warning limit for the run.\r\n\r\nExceeding it sets `LinterResult.maxWarningsExceeded` without setting `errored`.\n\nSee [maxWarnings](https://stylelint.io/user-guide/configure/#maxwarnings)",
+      "description": "A warning limit for the run.\n\nExceeding it sets `LinterResult.maxWarningsExceeded` without setting `errored`.\n\nSee [maxWarnings](https://stylelint.io/user-guide/configure/#maxwarnings)",
+      "markdownDescription": "A warning limit for the run.\n\nExceeding it sets `LinterResult.maxWarningsExceeded` without setting `errored`.\n\nSee [maxWarnings](https://stylelint.io/user-guide/configure/#maxwarnings)",
       "type": "integer",
       "minimum": 0
     },
@@ -157,8 +157,8 @@
       }
     },
     "customSyntax": {
-      "description": "A built-in syntax name used instead of syntax detection from the file extension.\r\n\r\nJavaScript custom syntax modules are not supported (D2).\n\nSee [customSyntax](https://stylelint.io/user-guide/configure/#customsyntax)\n\nStylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.",
-      "markdownDescription": "A built-in syntax name used instead of syntax detection from the file extension.\r\n\r\nJavaScript custom syntax modules are not supported (D2).\n\nSee [customSyntax](https://stylelint.io/user-guide/configure/#customsyntax)\n\nStylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.",
+      "description": "A built-in syntax name used instead of syntax detection from the file extension.\n\nJavaScript custom syntax modules are not supported (D2).\n\nSee [customSyntax](https://stylelint.io/user-guide/configure/#customsyntax)\n\nStylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.",
+      "markdownDescription": "A built-in syntax name used instead of syntax detection from the file extension.\n\nJavaScript custom syntax modules are not supported (D2).\n\nSee [customSyntax](https://stylelint.io/user-guide/configure/#customsyntax)\n\nStylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.",
       "type": "string",
       "enum": [
         "css",
@@ -174,8 +174,8 @@
       ]
     },
     "processors": {
-      "description": "Stylelint processors.\r\n\r\nProcessors are not supported; this key produces a warning and is ignored (D2).\n\nSee [processors](https://stylelint.io/user-guide/configure/#processors)\n\nStylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.",
-      "markdownDescription": "Stylelint processors.\r\n\r\nProcessors are not supported; this key produces a warning and is ignored (D2).\n\nSee [processors](https://stylelint.io/user-guide/configure/#processors)\n\nStylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.",
+      "description": "Stylelint processors.\n\nProcessors are not supported; this key produces a warning and is ignored (D2).\n\nSee [processors](https://stylelint.io/user-guide/configure/#processors)\n\nStylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.",
+      "markdownDescription": "Stylelint processors.\n\nProcessors are not supported; this key produces a warning and is ignored (D2).\n\nSee [processors](https://stylelint.io/user-guide/configure/#processors)\n\nStylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.",
       "type": "array",
       "items": {
         "type": "string"
@@ -376,8 +376,8 @@
       "additionalProperties": false
     },
     "ReferenceFiles": {
-      "description": "Files that rules read reference information from.\r\n\r\nRelative paths resolve against the configuration directory.",
-      "markdownDescription": "Files that rules read reference information from.\r\n\r\nRelative paths resolve against the configuration directory.",
+      "description": "Files that rules read reference information from.\n\nRelative paths resolve against the configuration directory.",
+      "markdownDescription": "Files that rules read reference information from.\n\nRelative paths resolve against the configuration directory.",
       "anyOf": [
         {
           "type": "string"
@@ -427,8 +427,8 @@
       "additionalProperties": false
     },
     "LanguageSyntaxOptions": {
-      "description": "Custom syntax definitions under `languageOptions.syntax`.\r\n\r\nKeys of `atRules`, `cssWideKeywords`, `properties` and `units` are lower-cased on load.",
-      "markdownDescription": "Custom syntax definitions under `languageOptions.syntax`.\r\n\r\nKeys of `atRules`, `cssWideKeywords`, `properties` and `units` are lower-cased on load.",
+      "description": "Custom syntax definitions under `languageOptions.syntax`.\n\nKeys of `atRules`, `cssWideKeywords`, `properties` and `units` are lower-cased on load.",
+      "markdownDescription": "Custom syntax definitions under `languageOptions.syntax`.\n\nKeys of `atRules`, `cssWideKeywords`, `properties` and `units` are lower-cased on load.",
       "type": "object",
       "properties": {
         "atRules": {
@@ -515,8 +515,8 @@
       "additionalProperties": false
     },
     "LanguageOptions": {
-      "description": "Language options that extend the syntax and directionality.\r\n\r\nIn a file override, `languageOptions` replaces the base value instead of merging (D7).",
-      "markdownDescription": "Language options that extend the syntax and directionality.\r\n\r\nIn a file override, `languageOptions` replaces the base value instead of merging (D7).",
+      "description": "Language options that extend the syntax and directionality.\n\nIn a file override, `languageOptions` replaces the base value instead of merging (D7).",
+      "markdownDescription": "Language options that extend the syntax and directionality.\n\nIn a file override, `languageOptions` replaces the base value instead of merging (D7).",
       "type": "object",
       "properties": {
         "syntax": {
@@ -538,8 +538,8 @@
       "type": "object",
       "properties": {
         "extends": {
-          "description": "Configurations to extend.\r\n\r\nEach entry is a package name, a relative JSON/JSONC or JavaScript/TypeScript path, or\r\nan inline configuration object. Configurations are merged in order, with later entries\r\nwinning.\n\nSee [extends](https://stylelint.io/user-guide/configure/#extends)",
-          "markdownDescription": "Configurations to extend.\r\n\r\nEach entry is a package name, a relative JSON/JSONC or JavaScript/TypeScript path, or\r\nan inline configuration object. Configurations are merged in order, with later entries\r\nwinning.\n\nSee [extends](https://stylelint.io/user-guide/configure/#extends)",
+          "description": "Configurations to extend.\n\nEach entry is a package name, a relative JSON/JSONC or JavaScript/TypeScript path, or\nan inline configuration object. Configurations are merged in order, with later entries\nwinning.\n\nSee [extends](https://stylelint.io/user-guide/configure/#extends)",
+          "markdownDescription": "Configurations to extend.\n\nEach entry is a package name, a relative JSON/JSONC or JavaScript/TypeScript path, or\nan inline configuration object. Configurations are merged in order, with later entries\nwinning.\n\nSee [extends](https://stylelint.io/user-guide/configure/#extends)",
           "anyOf": [
             {
               "type": "string"
@@ -563,8 +563,8 @@
           ]
         },
         "plugins": {
-          "description": "Plugin entries to enable.\r\n\r\nThe built-in plugins `stylelint-order`, `stylelint-scss`, `stylelint-less` and\r\n`@stylistic/stylelint-plugin` (and their path and `index.js` forms) are accepted. Other\r\nplugin entries produce a warning and are\r\nignored because JS plugins are not executed (D2).\n\nSee [plugins](https://stylelint.io/user-guide/configure/#plugins)",
-          "markdownDescription": "Plugin entries to enable.\r\n\r\nThe built-in plugins `stylelint-order`, `stylelint-scss`, `stylelint-less` and\r\n`@stylistic/stylelint-plugin` (and their path and `index.js` forms) are accepted. Other\r\nplugin entries produce a warning and are\r\nignored because JS plugins are not executed (D2).\n\nSee [plugins](https://stylelint.io/user-guide/configure/#plugins)",
+          "description": "Plugin entries to enable.\n\nThe built-in plugins `stylelint-order`, `stylelint-scss`, `stylelint-less` and\n`@stylistic/stylelint-plugin` (and their path and `index.js` forms) are accepted. Other\nplugin entries produce a warning and are\nignored because JS plugins are not executed (D2).\n\nSee [plugins](https://stylelint.io/user-guide/configure/#plugins)",
+          "markdownDescription": "Plugin entries to enable.\n\nThe built-in plugins `stylelint-order`, `stylelint-scss`, `stylelint-less` and\n`@stylistic/stylelint-plugin` (and their path and `index.js` forms) are accepted. Other\nplugin entries produce a warning and are\nignored because JS plugins are not executed (D2).\n\nSee [plugins](https://stylelint.io/user-guide/configure/#plugins)",
           "anyOf": [
             {
               "type": "string"
@@ -578,8 +578,8 @@
           ]
         },
         "ignoreFiles": {
-          "description": "A glob or list of globs of files to ignore.\r\n\r\nRelative patterns resolve against the configuration directory.\n\nSee [ignoreFiles](https://stylelint.io/user-guide/configure/#ignorefiles)",
-          "markdownDescription": "A glob or list of globs of files to ignore.\r\n\r\nRelative patterns resolve against the configuration directory.\n\nSee [ignoreFiles](https://stylelint.io/user-guide/configure/#ignorefiles)",
+          "description": "A glob or list of globs of files to ignore.\n\nRelative patterns resolve against the configuration directory.\n\nSee [ignoreFiles](https://stylelint.io/user-guide/configure/#ignorefiles)",
+          "markdownDescription": "A glob or list of globs of files to ignore.\n\nRelative patterns resolve against the configuration directory.\n\nSee [ignoreFiles](https://stylelint.io/user-guide/configure/#ignorefiles)",
           "anyOf": [
             {
               "type": "string"
@@ -593,8 +593,8 @@
           ]
         },
         "rules": {
-          "description": "Configured rules, keyed by rule name.\r\n\r\nStandard rules have typed primary and secondary options; every built-in core,\r\n`stylelint-scss`, `stylelint-less`, `stylelint-order` and `@stylistic/stylelint-plugin`\r\nrule name is listed in `Rules`.\n\nSee [rules](https://stylelint.io/user-guide/configure/#rules)",
-          "markdownDescription": "Configured rules, keyed by rule name.\r\n\r\nStandard rules have typed primary and secondary options; every built-in core,\r\n`stylelint-scss`, `stylelint-less`, `stylelint-order` and `@stylistic/stylelint-plugin`\r\nrule name is listed in `Rules`.\n\nSee [rules](https://stylelint.io/user-guide/configure/#rules)",
+          "description": "Configured rules, keyed by rule name.\n\nStandard rules have typed primary and secondary options; every built-in core,\n`stylelint-scss`, `stylelint-less`, `stylelint-order` and `@stylistic/stylelint-plugin`\nrule name is listed in `Rules`.\n\nSee [rules](https://stylelint.io/user-guide/configure/#rules)",
+          "markdownDescription": "Configured rules, keyed by rule name.\n\nStandard rules have typed primary and secondary options; every built-in core,\n`stylelint-scss`, `stylelint-less`, `stylelint-order` and `@stylistic/stylelint-plugin`\nrule name is listed in `Rules`.\n\nSee [rules](https://stylelint.io/user-guide/configure/#rules)",
           "$ref": "#/definitions/Rules"
         },
         "defaultSeverity": {
@@ -632,8 +632,8 @@
           "$ref": "#/definitions/DisableSettings"
         },
         "configurationComment": {
-          "description": "A string that sets what configuration comments such as `oxstyle-disable` start with.\r\n\r\nUseful when using multiple linter instances with different configurations.\n\nSee [configurationComment](https://stylelint.io/user-guide/configure/#configurationcomment)",
-          "markdownDescription": "A string that sets what configuration comments such as `oxstyle-disable` start with.\r\n\r\nUseful when using multiple linter instances with different configurations.\n\nSee [configurationComment](https://stylelint.io/user-guide/configure/#configurationcomment)",
+          "description": "A string that sets what configuration comments such as `oxstyle-disable` start with.\n\nUseful when using multiple linter instances with different configurations.\n\nSee [configurationComment](https://stylelint.io/user-guide/configure/#configurationcomment)",
+          "markdownDescription": "A string that sets what configuration comments such as `oxstyle-disable` start with.\n\nUseful when using multiple linter instances with different configurations.\n\nSee [configurationComment](https://stylelint.io/user-guide/configure/#configurationcomment)",
           "type": "string"
         },
         "quiet": {
@@ -642,8 +642,8 @@
           "type": "boolean"
         },
         "formatter": {
-          "description": "The formatter used for `LinterResult.report`.\r\n\r\nAccepts a built-in formatter name, a custom formatter function, or a promise resolving to\r\none.\n\nDefault: \"json\"\n\nSee [formatter](https://stylelint.io/user-guide/configure/#formatter)\n\nJSON configuration files accept one of the built-in formatter names.",
-          "markdownDescription": "The formatter used for `LinterResult.report`.\r\n\r\nAccepts a built-in formatter name, a custom formatter function, or a promise resolving to\r\none.\n\nDefault: \"json\"\n\nSee [formatter](https://stylelint.io/user-guide/configure/#formatter)\n\nJSON configuration files accept one of the built-in formatter names.",
+          "description": "The formatter used for `LinterResult.report`.\n\nAccepts a built-in formatter name, a custom formatter function, or a promise resolving to\none.\n\nDefault: \"json\"\n\nSee [formatter](https://stylelint.io/user-guide/configure/#formatter)\n\nJSON configuration files accept one of the built-in formatter names.",
+          "markdownDescription": "The formatter used for `LinterResult.report`.\n\nAccepts a built-in formatter name, a custom formatter function, or a promise resolving to\none.\n\nDefault: \"json\"\n\nSee [formatter](https://stylelint.io/user-guide/configure/#formatter)\n\nJSON configuration files accept one of the built-in formatter names.",
           "type": "string",
           "enum": [
             "compact",
@@ -655,14 +655,14 @@
           ]
         },
         "maxWarnings": {
-          "description": "A warning limit for the run.\r\n\r\nExceeding it sets `LinterResult.maxWarningsExceeded` without setting `errored`.\n\nSee [maxWarnings](https://stylelint.io/user-guide/configure/#maxwarnings)",
-          "markdownDescription": "A warning limit for the run.\r\n\r\nExceeding it sets `LinterResult.maxWarningsExceeded` without setting `errored`.\n\nSee [maxWarnings](https://stylelint.io/user-guide/configure/#maxwarnings)",
+          "description": "A warning limit for the run.\n\nExceeding it sets `LinterResult.maxWarningsExceeded` without setting `errored`.\n\nSee [maxWarnings](https://stylelint.io/user-guide/configure/#maxwarnings)",
+          "markdownDescription": "A warning limit for the run.\n\nExceeding it sets `LinterResult.maxWarningsExceeded` without setting `errored`.\n\nSee [maxWarnings](https://stylelint.io/user-guide/configure/#maxwarnings)",
           "type": "integer",
           "minimum": 0
         },
         "customSyntax": {
-          "description": "A built-in syntax name used instead of syntax detection from the file extension.\r\n\r\nJavaScript custom syntax modules are not supported (D2).\n\nSee [customSyntax](https://stylelint.io/user-guide/configure/#customsyntax)\n\nStylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.",
-          "markdownDescription": "A built-in syntax name used instead of syntax detection from the file extension.\r\n\r\nJavaScript custom syntax modules are not supported (D2).\n\nSee [customSyntax](https://stylelint.io/user-guide/configure/#customsyntax)\n\nStylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.",
+          "description": "A built-in syntax name used instead of syntax detection from the file extension.\n\nJavaScript custom syntax modules are not supported (D2).\n\nSee [customSyntax](https://stylelint.io/user-guide/configure/#customsyntax)\n\nStylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.",
+          "markdownDescription": "A built-in syntax name used instead of syntax detection from the file extension.\n\nJavaScript custom syntax modules are not supported (D2).\n\nSee [customSyntax](https://stylelint.io/user-guide/configure/#customsyntax)\n\nStylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.",
           "type": "string",
           "enum": [
             "css",
@@ -678,8 +678,8 @@
           ]
         },
         "processors": {
-          "description": "Stylelint processors.\r\n\r\nProcessors are not supported; this key produces a warning and is ignored (D2).\n\nSee [processors](https://stylelint.io/user-guide/configure/#processors)\n\nStylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.",
-          "markdownDescription": "Stylelint processors.\r\n\r\nProcessors are not supported; this key produces a warning and is ignored (D2).\n\nSee [processors](https://stylelint.io/user-guide/configure/#processors)\n\nStylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.",
+          "description": "Stylelint processors.\n\nProcessors are not supported; this key produces a warning and is ignored (D2).\n\nSee [processors](https://stylelint.io/user-guide/configure/#processors)\n\nStylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.",
+          "markdownDescription": "Stylelint processors.\n\nProcessors are not supported; this key produces a warning and is ignored (D2).\n\nSee [processors](https://stylelint.io/user-guide/configure/#processors)\n\nStylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.",
           "type": "array",
           "items": {
             "type": "string"
