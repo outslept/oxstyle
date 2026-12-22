@@ -199,7 +199,6 @@ impl ValueNoVendorPrefix {
         if !value.as_bytes().contains(&b'-') {
             return;
         }
-        let mut fixed_in_decl = false;
         for tok in crate::utils::value_tokens(ctx.source, val_span) {
             if !tok.raw.starts_with('-') || tok.raw.starts_with("--") {
                 continue;
@@ -247,21 +246,16 @@ impl ValueNoVendorPrefix {
                 continue;
             }
             let message = format!("Vendor-prefixed value \"{candidate}\"");
-            if !fixed_in_decl {
-                fixed_in_decl = true;
-                let prefix_span = Span {
-                    start: report_span.start,
-                    end: report_span.start + prefix_len as u32,
-                };
-                ctx.report_with_fix(
-                    Self::NAME,
-                    report_span,
-                    message,
-                    Fix::single(prefix_span, String::new()),
-                );
-            } else {
-                ctx.report(Self::NAME, report_span, message);
-            }
+            let prefix_span = Span {
+                start: report_span.start,
+                end: report_span.start + prefix_len as u32,
+            };
+            ctx.report_with_fix(
+                Self::NAME,
+                report_span,
+                message,
+                Fix::single(prefix_span, String::new()).with_node(decl.span),
+            );
         }
     }
 }

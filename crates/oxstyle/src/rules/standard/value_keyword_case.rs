@@ -258,7 +258,7 @@ impl ValueKeywordCase {
         let Some(value_span) = ctx.decl_value_span(decl) else {
             return;
         };
-        self.check_value(ident.name, value_span, ctx);
+        self.check_value(ident.name, value_span, decl.span, ctx);
     }
 
     fn check_sass_variable_declaration<'a>(
@@ -273,13 +273,19 @@ impl ValueKeywordCase {
             } else {
                 Cow::Owned(format!("${raw_name}"))
             };
-            self.check_value(&prop, span, ctx);
+            self.check_value(&prop, span, decl.span, ctx);
         }
     }
 }
 
 impl ValueKeywordCase {
-    fn check_value(&self, prop: &str, value_span: Span, ctx: &mut LintContext<'_>) {
+    fn check_value(
+        &self,
+        prop: &str,
+        value_span: Span,
+        node_span: Span,
+        ctx: &mut LintContext<'_>,
+    ) {
         if !self.ignore_properties.is_empty() && options_matches(&self.ignore_properties, prop) {
             return;
         }
@@ -303,7 +309,6 @@ impl ValueKeywordCase {
         let property = prop.cow_to_ascii_lowercase();
         let mut depth = 0usize;
         let mut skipped_at = None;
-        let mut fixed_in_decl = false;
 
         for token in crate::utils::value_tokens(ctx.source, value_span) {
             match token.kind {
@@ -378,18 +383,13 @@ impl ValueKeywordCase {
                             continue;
                         }
                         let message = format!("Expected \"{word}\" to be \"{expected}\"");
-                        if !fixed_in_decl {
-                            fixed_in_decl = true;
-                            let (edit_span, replacement) = minimal_edit(span, word, &expected);
-                            ctx.report_with_fix(
-                                NAME,
-                                report_span,
-                                message,
-                                Fix::single(edit_span, replacement),
-                            );
-                        } else {
-                            ctx.report(NAME, report_span, message);
-                        }
+                        let (edit_span, replacement) = minimal_edit(span, word, &expected);
+                        ctx.report_with_fix(
+                            NAME,
+                            report_span,
+                            message,
+                            Fix::single(edit_span, replacement).with_node(node_span),
+                        );
                     }
                 }
                 _ => {}
@@ -401,11 +401,34 @@ impl ValueKeywordCase {
 #[cfg(test)]
 mod tests {
     use super::NAME;
-    use crate::tester::{Tester, reject_message, reject_start};
+    use crate::tester::{Tester, reject_message, reject_messages, reject_start};
     use serde_json::json;
 
     fn expected(actual: &str, expected: &str) -> String {
         format!("Expected \"{actual}\" to be \"{expected}\"")
+    }
+
+    #[test]
+    fn fixes_every_keyword_in_a_declaration() {
+        let code = "a { --stack: ONE TWO THREE FOUR FIVE SIX SEVEN EIGHT NINE TEN ELEVEN TWELVE; }";
+        let fixed =
+            "a { --stack: one two three four five six seven eight nine ten eleven twelve; }";
+        let words = [
+            "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE", "TEN",
+            "ELEVEN", "TWELVE",
+        ];
+        let warnings = words
+            .iter()
+            .map(|word| expected(word, &word.to_ascii_lowercase()))
+            .collect();
+        Tester::new(
+            NAME,
+            json!("lower"),
+            [],
+            [reject_messages(code, fixed, warnings)],
+        )
+        .with_fix(true)
+        .test();
     }
 
     #[test]

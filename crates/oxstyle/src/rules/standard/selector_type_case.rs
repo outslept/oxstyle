@@ -17,9 +17,8 @@ crate::define_oxstyle_rule! {
     /// ### What it does
     ///
     /// Set to `"lower"` or `"upper"`. `ignoreTypes` accepts names and `/regex/`
-    /// patterns. Canonical camel-case SVG tags are exempt. Auto-fix converts the
-    /// reported type name to the configured case; only the first unsuppressed
-    /// warning of a rule carries the fix, the rest are fixed on later passes.
+    /// patterns. Canonical camel-case SVG tags are exempt. Auto-fix converts every
+    /// reported type name to the configured case.
     ///
     /// ### Why is this bad?
     ///
@@ -175,14 +174,12 @@ impl CssRule for SelectorTypeCase {
             });
         }
 
-        let mut fix_available = true;
         for item in found {
             let (line, _) = ctx.line_index.line_col(ctx.source, item.span.start);
             if ctx.disables.is_suppressed(Self::NAME, line) {
                 continue;
             }
-            let fix = fix_available.then(|| Fix::single(item.span, item.expected.clone()));
-            fix_available = false;
+            let fix = Fix::single(item.span, item.expected.clone()).with_node(own.span);
             ctx.report_with_fix(
                 Self::NAME,
                 item.span,

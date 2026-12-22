@@ -168,28 +168,30 @@ impl CommentWhitespaceInside {
             .take_while(|b| b.is_ascii_whitespace())
             .count();
         let base = comment.span.start;
-        // Stylelint reports an edit for the first warning only; the second one has `fix: undefined`.
-        let mut has_emitted_fix = false;
+        let node_span = comment.span;
         match self.mode {
             Mode::Never => {
                 if left_word_len > 0 {
                     let start = base + opener_len as u32;
                     let end = start + left_word_len as u32;
                     let span = Span { start, end };
-                    has_emitted_fix = true;
                     ctx.report_with_fix(
                         Self::NAME,
                         span,
                         REJECTED_OPENING_MSG.to_string(),
-                        Some(Fix::single(span, "")),
+                        Fix::single(span, "").with_node(node_span),
                     );
                 }
                 if right_word_len > 0 {
                     let end = base + closer_start as u32;
                     let start = end - right_word_len as u32;
                     let span = Span { start, end };
-                    let fix = (!has_emitted_fix).then(|| Fix::single(span, ""));
-                    ctx.report_with_fix(Self::NAME, span, REJECTED_CLOSING_MSG.to_string(), fix);
+                    ctx.report_with_fix(
+                        Self::NAME,
+                        span,
+                        REJECTED_CLOSING_MSG.to_string(),
+                        Fix::single(span, "").with_node(node_span),
+                    );
                 }
             }
             Mode::Always => {
@@ -204,12 +206,11 @@ impl CommentWhitespaceInside {
                         start: pos,
                         end: pos,
                     };
-                    has_emitted_fix = true;
                     ctx.report_with_fix(
                         Self::NAME,
                         warn_span,
                         EXPECTED_OPENING_MSG.to_string(),
-                        Some(Fix::single(fix_span, " ")),
+                        Fix::single(fix_span, " ").with_node(node_span),
                     );
                 }
                 if right_word_len == 0 {
@@ -227,12 +228,11 @@ impl CommentWhitespaceInside {
                         start: fix_pos,
                         end: fix_pos,
                     };
-                    let fix = (!has_emitted_fix).then(|| Fix::single(fix_span, " "));
                     ctx.report_with_fix(
                         Self::NAME,
                         warn_span,
                         EXPECTED_CLOSING_MSG.to_string(),
-                        fix,
+                        Fix::single(fix_span, " ").with_node(node_span),
                     );
                 }
             }

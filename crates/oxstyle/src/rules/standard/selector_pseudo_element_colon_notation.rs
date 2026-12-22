@@ -115,9 +115,7 @@ impl CssRule for SelectorPseudoElementColonNotation {
             })
             .collect();
 
-        // One fix per rule: the edits would overlap in the rule selector otherwise.
-        // A suppressed pseudo-element must not take it, the report is dropped anyway.
-        let mut fix_available = true;
+        // A suppressed pseudo-element must not take a fix, because its report is dropped anyway.
         for colon in colons {
             let (line, _) = ctx.line_index.line_col(ctx.source, colon.start);
             if ctx.disables.is_suppressed(Self::NAME, line) {
@@ -136,8 +134,7 @@ impl CssRule for SelectorPseudoElementColonNotation {
                     ),
                 ),
             };
-            let fix = fix_available.then(|| Fix::single(edit.0, edit.1.to_string()));
-            fix_available = false;
+            let fix = Fix::single(edit.0, edit.1.to_string()).with_node(own.span);
             ctx.report_with_fix(Self::NAME, colon, expected_message(mode_name), fix);
         }
     }
@@ -148,7 +145,7 @@ crate::impl_rule_runner!(SelectorPseudoElementColonNotation, run = [SelectorList
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tester::{Tester, reject, reject_warnings};
+    use crate::tester::{Tester, reject, reject_messages, reject_warnings};
     use serde_json::json;
 
     const RULE_NAME: &str = SelectorPseudoElementColonNotation::NAME;
@@ -321,6 +318,21 @@ mod tests {
             .with_fix(true)
             .with_compute_edit_info(true)
             .test();
+    }
+
+    #[test]
+    fn fixes_every_pseudo_element_in_a_selector_list() {
+        let code = format!("{} {{ color: pink; }}", vec!["a:before"; 12].join(", "));
+        let fixed = format!("{} {{ color: pink; }}", vec!["a::before"; 12].join(", "));
+        let warnings = vec![expected_message("double"); 12];
+        Tester::new(
+            RULE_NAME,
+            json!("double"),
+            [],
+            [reject_messages(&code, fixed.as_str(), warnings)],
+        )
+        .with_fix(true)
+        .test();
     }
 
     #[test]

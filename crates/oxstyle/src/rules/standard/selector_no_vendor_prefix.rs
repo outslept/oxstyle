@@ -20,9 +20,8 @@ crate::define_oxstyle_rule! {
     /// Reports pseudo-classes and pseudo-elements with a vendor prefix that
     /// Autoprefixer can add on its own, such as `::-moz-placeholder`. The
     /// `ignoreSelectors` secondary option matches the selector text including its
-    /// colons, as a string or a `/regex/` pattern. Auto-fix removes the prefix of
-    /// the first reported selector in a rule; other vendor-specific pseudos are
-    /// left alone.
+    /// colons, as a string or a `/regex/` pattern. Auto-fix removes the prefixes of
+    /// every reported selector.
     ///
     /// ### Why is this bad?
     ///
@@ -127,16 +126,13 @@ impl CssRule for SelectorNoVendorPrefix {
             });
         }
 
-        // One fix per rule, as in stylelint. A suppressed selector must not take
-        // it, because its report is dropped anyway.
-        let mut fix_available = true;
+        // A suppressed selector must not take a fix, because its report is dropped anyway.
         for item in found {
             let (line, _) = ctx.line_index.line_col(ctx.source, item.span.start);
             if ctx.disables.is_suppressed(Self::NAME, line) {
                 continue;
             }
-            let fix = fix_available.then(|| Fix::single(item.prefix, String::new()));
-            fix_available = false;
+            let fix = Fix::single(item.prefix, String::new()).with_node(own.span);
             ctx.report_with_fix(Self::NAME, item.span, rejected_message(&item.text), fix);
         }
     }
