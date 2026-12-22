@@ -1245,7 +1245,7 @@ export interface Rules {
    */
   'property-no-deprecated'?: RuleSetting<true, { ignoreProperties: OneOrMany<StringOrRegex>; }>
   /**
-   * Report property names not found in oxstyle's known-property tables.
+   * Report property names not found in Oxstyle's known-property tables.
    *
    * @see https://stylelint.io/user-guide/rules/property-no-unknown
    */

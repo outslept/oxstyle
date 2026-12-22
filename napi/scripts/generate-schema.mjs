@@ -44,7 +44,7 @@ const DIRECTIONALITY_VALUES = [
 function parse(filePath) {
   return ts.createSourceFile(
     filePath,
-    readFileSync(filePath, "utf8"),
+    readFileSync(filePath, "utf8").replace(/\r\n/g, "\n"),
     ts.ScriptTarget.Latest,
     true,
   );
