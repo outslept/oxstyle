@@ -150,117 +150,170 @@ impl Container<'_> {
 /// Detects the newline sequence from the first line break of `source`.
 #[must_use]
 pub fn detect_newline(source: &str) -> &'static str {
-    match source.find('\n') {
-        Some(index) if source[..index].ends_with('\r') => "\r\n",
+    match memchr::memchr(b'\n', source.as_bytes()) {
+        Some(index) if index > 0 && source.as_bytes()[index - 1] == b'\r' => "\r\n",
         _ => "\n",
     }
 }
 
-/// Collects every rule and at-rule block in document order.
-#[must_use]
-pub fn collect_containers<'a>(ctx: &LintContext<'a>) -> Vec<Container<'a>> {
+/// Visits every rule and at-rule block in document order, reusing one child buffer.
+pub fn visit_containers<'a>(
+    ctx: &mut LintContext<'a>,
+    mut visit: impl FnMut(&Container<'a>, &mut LintContext<'a>),
+) {
     let source = ctx.source;
     let comments = ctx.comments;
     let newline = detect_newline(source);
-    let mut out = Vec::new();
+    let stylesheet = ctx.stylesheet;
+    let mut scratch = Vec::new();
     walk_statements(
         source,
         comments,
         newline,
-        ctx.stylesheet.statements,
-        &mut out,
+        &stylesheet.statements,
+        &mut scratch,
+        ctx,
+        &mut visit,
     );
-    out
 }
 
+#[allow(clippy::too_many_arguments)]
 fn walk_statements<'a>(
     source: &'a str,
     comments: &'a [oxc_css_parser::token::Comment<'a>],
     newline: &'static str,
     statements: &'a [Statement<'a>],
-    out: &mut Vec<Container<'a>>,
+    scratch: &mut Vec<Child<'a>>,
+    ctx: &mut LintContext<'a>,
+    visit: &mut impl FnMut(&Container<'a>, &mut LintContext<'a>),
 ) {
     for statement in statements {
         match statement {
             Statement::QualifiedRule(rule) => {
-                push_container(source, comments, newline, None, rule.span, &rule.block, out);
-                walk_statements(source, comments, newline, rule.block.statements, out);
-            }
-            Statement::UnknownQualifiedRule(rule) => {
-                push_container(source, comments, newline, None, rule.span, &rule.block, out);
-                walk_statements(source, comments, newline, rule.block.statements, out);
-            }
-            Statement::KeyframeBlock(block) => {
-                push_container(
+                visit_block(
                     source,
                     comments,
                     newline,
                     None,
-                    block.span,
-                    &block.block,
-                    out,
+                    &rule.block,
+                    scratch,
+                    ctx,
+                    visit,
                 );
-                walk_statements(source, comments, newline, block.block.statements, out);
+            }
+            Statement::UnknownQualifiedRule(rule) => {
+                visit_block(
+                    source,
+                    comments,
+                    newline,
+                    None,
+                    &rule.block,
+                    scratch,
+                    ctx,
+                    visit,
+                );
+            }
+            Statement::KeyframeBlock(block) => {
+                visit_block(
+                    source,
+                    comments,
+                    newline,
+                    None,
+                    &block.block,
+                    scratch,
+                    ctx,
+                    visit,
+                );
             }
             Statement::AtRule(at_rule) => {
                 if let Some(block) = &at_rule.block {
-                    push_container(
+                    visit_block(
                         source,
                         comments,
                         newline,
                         Some(at_rule.name.name),
-                        at_rule.span,
                         block,
-                        out,
+                        scratch,
+                        ctx,
+                        visit,
                     );
-                    walk_statements(source, comments, newline, block.statements, out);
                 }
             }
             Statement::LessConditionalQualifiedRule(rule) => {
-                push_container(source, comments, newline, None, rule.span, &rule.block, out);
-                walk_statements(source, comments, newline, rule.block.statements, out);
-            }
-            Statement::LessMixinDefinition(mixin) => {
-                push_container(
+                visit_block(
                     source,
                     comments,
                     newline,
                     None,
-                    mixin.span,
-                    &mixin.block,
-                    out,
+                    &rule.block,
+                    scratch,
+                    ctx,
+                    visit,
                 );
-                walk_statements(source, comments, newline, mixin.block.statements, out);
+            }
+            Statement::LessMixinDefinition(mixin) => {
+                visit_block(
+                    source,
+                    comments,
+                    newline,
+                    None,
+                    &mixin.block,
+                    scratch,
+                    ctx,
+                    visit,
+                );
             }
             Statement::UnknownSassAtRule(rule) => {
                 if let Some(block) = &rule.block {
                     let name = source
                         .get(rule.name.span().start as usize..rule.name.span().end as usize)
                         .unwrap_or("");
-                    push_container(source, comments, newline, Some(name), rule.span, block, out);
-                    walk_statements(source, comments, newline, block.statements, out);
+                    visit_block(
+                        source,
+                        comments,
+                        newline,
+                        Some(name),
+                        block,
+                        scratch,
+                        ctx,
+                        visit,
+                    );
                 }
             }
             Statement::SassIfAtRule(sass_if) => {
-                let mut visit_block =
-                    |name: &'a str, block: &'a oxc_css_parser::ast::SimpleBlock<'a>| {
-                        push_container(
-                            source,
-                            comments,
-                            newline,
-                            Some(name),
-                            block.span,
-                            block,
-                            out,
-                        );
-                        walk_statements(source, comments, newline, block.statements, out);
-                    };
-                visit_block("if", &sass_if.if_clause.block);
+                visit_block(
+                    source,
+                    comments,
+                    newline,
+                    Some("if"),
+                    &sass_if.if_clause.block,
+                    scratch,
+                    ctx,
+                    visit,
+                );
                 for clause in sass_if.else_if_clauses {
-                    visit_block("if", &clause.block);
+                    visit_block(
+                        source,
+                        comments,
+                        newline,
+                        Some("if"),
+                        &clause.block,
+                        scratch,
+                        ctx,
+                        visit,
+                    );
                 }
                 if let Some(block) = &sass_if.else_clause {
-                    visit_block("else", block);
+                    visit_block(
+                        source,
+                        comments,
+                        newline,
+                        Some("else"),
+                        block,
+                        scratch,
+                        ctx,
+                        visit,
+                    );
                 }
             }
             _ => {}
@@ -269,27 +322,55 @@ fn walk_statements<'a>(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn push_container<'a>(
+fn visit_block<'a>(
     source: &'a str,
     comments: &'a [oxc_css_parser::token::Comment<'a>],
     newline: &'static str,
     at_rule_name: Option<&'a str>,
-    _full_span: Span,
     block: &'a oxc_css_parser::ast::SimpleBlock<'a>,
-    out: &mut Vec<Container<'a>>,
+    scratch: &mut Vec<Child<'a>>,
+    ctx: &mut LintContext<'a>,
+    visit: &mut impl FnMut(&Container<'a>, &mut LintContext<'a>),
 ) {
+    let children = std::mem::take(scratch);
+    let container = build_container(source, comments, newline, at_rule_name, block, children);
+    if let Some(container) = container {
+        visit(&container, ctx);
+        *scratch = container.children;
+    }
+    walk_statements(
+        source,
+        comments,
+        newline,
+        &block.statements,
+        scratch,
+        ctx,
+        visit,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_container<'a>(
+    source: &'a str,
+    comments: &'a [oxc_css_parser::token::Comment<'a>],
+    newline: &'static str,
+    at_rule_name: Option<&'a str>,
+    block: &'a oxc_css_parser::ast::SimpleBlock<'a>,
+    mut children: Vec<Child<'a>>,
+) -> Option<Container<'a>> {
     let block_slice = source
         .get(block.span.start as usize..block.span.end as usize)
         .unwrap_or("");
     if !block_slice.starts_with('{') || !block_slice.ends_with('}') {
-        return;
+        return None;
     }
     let inner_start = block.span.start + 1;
     let inner_end = block.span.end - 1;
     let inner = source
         .get(inner_start as usize..inner_end as usize)
         .unwrap_or("");
-    let mut children = Vec::with_capacity(block.statements.len());
+    children.clear();
+    children.reserve(block.statements.len());
     let mut cursor = inner_start;
     let body_limit = inner_end;
     for (i, statement) in block.statements.iter().enumerate() {
@@ -366,7 +447,7 @@ fn push_container<'a>(
         .rev()
         .find(|child| !child.kind.is_comment())
         .is_some_and(|child| child.semicolon_node && child.has_semicolon);
-    out.push(Container {
+    Some(Container {
         at_rule_name,
         inner_start,
         inner_end,
@@ -375,7 +456,7 @@ fn push_container<'a>(
         after,
         newline,
         original_semicolon,
-    });
+    })
 }
 
 fn push_comments<'a>(
@@ -419,6 +500,9 @@ fn comments_in_range<'a>(
     start: u32,
     end: u32,
 ) -> &'a [oxc_css_parser::token::Comment<'a>] {
+    if comments.is_empty() || start >= end {
+        return &[];
+    }
     let start_idx = comments.partition_point(|comment| comment.span.start < start);
     let end_idx = comments.partition_point(|comment| comment.span.end <= end);
     if start_idx < end_idx {
@@ -451,7 +535,11 @@ fn statement_end(
 ) -> u32 {
     let mut cursor = end;
     let accepts_comments_before_semicolon = semicolon_node;
-    let mut inline_comments = comments_in_range(comments, end, limit).iter();
+    let mut inline_comments = if accepts_comments_before_semicolon {
+        comments_in_range(comments, end, limit).iter()
+    } else {
+        [].iter()
+    };
     loop {
         let gap = source.get(cursor as usize..limit as usize).unwrap_or("");
         let rest = gap.trim_start_matches(is_whitespace);
@@ -641,19 +729,36 @@ pub fn is_standard_syntax_property(property: &str) -> bool {
     !has_js_interpolation(property)
 }
 
+fn find_pair(bytes: &[u8], from: usize, first: u8, second: u8) -> Option<usize> {
+    let mut index = from;
+    while index + 1 < bytes.len() {
+        if bytes[index] == first && bytes[index + 1] == second {
+            return Some(index);
+        }
+        index += 1;
+    }
+    None
+}
+
 fn has_js_interpolation(s: &str) -> bool {
-    for (open, close) in [("#{", '}'), ("@{", '}'), ("$(", ')')] {
-        let mut rest = s;
-        while let Some(start) = rest.find(open) {
-            let after = &rest[start + open.len()..];
-            let Some(end) = after.find(close) else {
+    let bytes = s.as_bytes();
+    if !bytes.iter().any(|byte| matches!(byte, b'#' | b'@' | b'$')) {
+        return false;
+    }
+    for (open_first, open_second, close) in
+        [(b'#', b'{', b'}'), (b'@', b'{', b'}'), (b'$', b'(', b')')]
+    {
+        let mut from = 0;
+        while let Some(start) = find_pair(bytes, from, open_first, open_second) {
+            let after = start + 2;
+            let Some(end) = memchr::memchr(close, &bytes[after..]) else {
                 break;
             };
-            let body = &after[..end];
-            if !body.is_empty() && !body.contains('\n') {
+            let end = after + end;
+            if end > after && memchr::memchr(b'\n', &bytes[after..end]).is_none() {
                 return true;
             }
-            rest = &after[end + close.len_utf8()..];
+            from = end + 1;
         }
     }
     false
@@ -675,6 +780,14 @@ pub fn vendor_unprefixed(prop: &str) -> &str {
 
 static SHORTHANDS: LazyLock<FxHashMap<&'static str, &'static [&'static str]>> =
     LazyLock::new(|| SHORTHAND_DATA.iter().copied().collect());
+
+/// Whether `name` is a key of the shorthand table (so it may be a shorthand of
+/// another property).
+#[inline]
+#[must_use]
+pub fn is_shorthand_key(name: &str) -> bool {
+    SHORTHANDS.contains_key(name)
+}
 
 /// Whether `a` is a shorthand whose longhands include `b`.
 #[must_use]
@@ -713,34 +826,32 @@ pub fn normalized_property_name(prop: &str) -> Cow<'_, str> {
     }
 }
 
-/// `checkAlphabeticalOrder` from stylelint-order.
+/// `checkAlphabeticalOrder` from stylelint-order. The unprefixed names must
+/// already be lowercase; property names are raw (vendor prefixes are
+/// case-insensitive by shape).
 #[must_use]
-pub fn check_alphabetical_order(
+pub fn check_alphabetical_order_lower(
     first_prop_name: &str,
     first_unprefixed_name: &str,
+    first_is_shorthand: bool,
     second_prop_name: &str,
     second_unprefixed_name: &str,
+    second_is_shorthand: bool,
 ) -> bool {
-    let first_prop_name = ascii_lowercase_cow(first_prop_name);
-    let second_prop_name = ascii_lowercase_cow(second_prop_name);
-    let first_unprefixed = ascii_lowercase_cow(first_unprefixed_name);
-    let second_unprefixed = ascii_lowercase_cow(second_unprefixed_name);
-
-    if is_shorthand(first_unprefixed.as_ref(), second_unprefixed.as_ref()) {
+    if first_is_shorthand && is_shorthand(first_unprefixed_name, second_unprefixed_name) {
         return true;
     }
-    if is_shorthand(second_unprefixed.as_ref(), first_unprefixed.as_ref()) {
+    if second_is_shorthand && is_shorthand(second_unprefixed_name, first_unprefixed_name) {
         return false;
     }
-    if first_unprefixed == second_unprefixed {
-        if vendor_prefix(first_prop_name.as_ref()).is_empty()
-            && !vendor_prefix(second_prop_name.as_ref()).is_empty()
+    if first_unprefixed_name == second_unprefixed_name {
+        if vendor_prefix(first_prop_name).is_empty() && !vendor_prefix(second_prop_name).is_empty()
         {
             return false;
         }
         return true;
     }
-    first_unprefixed < second_unprefixed
+    first_unprefixed_name < second_unprefixed_name
 }
 
 /// Adds an empty line to `before` following `addEmptyLineBefore`.
@@ -840,10 +951,12 @@ pub fn is_allowed_to_process(container: &Container<'_>) -> bool {
 #[must_use]
 pub fn is_allowed_ignoring_interpolation(container: &Container<'_>) -> bool {
     if let Some(name) = container.at_rule_name
-        && matches!(
-            name.cow_to_ascii_lowercase().as_ref(),
-            "function" | "if" | "else" | "for" | "each" | "while"
-        )
+        && (name.eq_ignore_ascii_case("function")
+            || name.eq_ignore_ascii_case("if")
+            || name.eq_ignore_ascii_case("else")
+            || name.eq_ignore_ascii_case("for")
+            || name.eq_ignore_ascii_case("each")
+            || name.eq_ignore_ascii_case("while"))
     {
         return false;
     }
@@ -870,7 +983,7 @@ pub enum SortUnspecified {
 pub enum PropertySortMode<'a> {
     Alphabetical,
     Ordered {
-        flat_order: &'a [String],
+        expected_order: &'a FxHashMap<String, usize>,
         unspecified: SortUnspecified,
     },
 }
@@ -879,6 +992,7 @@ pub enum PropertySortMode<'a> {
 struct SortDeclaration<'a> {
     child_index: usize,
     unprefixed_name: Cow<'a, str>,
+    is_shorthand: bool,
     is_decl: bool,
     has_vendor_prefix: bool,
     order_data: Option<usize>,
@@ -891,10 +1005,10 @@ fn compare_declarations_alphabetically(
     b: &SortDeclaration<'_>,
 ) -> std::cmp::Ordering {
     use std::cmp::Ordering;
-    if is_shorthand(a.unprefixed_name.as_ref(), b.unprefixed_name.as_ref()) {
+    if a.is_shorthand && is_shorthand(a.unprefixed_name.as_ref(), b.unprefixed_name.as_ref()) {
         return Ordering::Less;
     }
-    if is_shorthand(b.unprefixed_name.as_ref(), a.unprefixed_name.as_ref()) {
+    if b.is_shorthand && is_shorthand(b.unprefixed_name.as_ref(), a.unprefixed_name.as_ref()) {
         return Ordering::Greater;
     }
     if a.unprefixed_name == b.unprefixed_name {
@@ -975,25 +1089,19 @@ pub fn sort_properties<'a>(
     container: &'a Container<'_>,
     mode: PropertySortMode<'_>,
 ) -> Option<String> {
-    if !is_allowed_ignoring_interpolation(container) || !is_allowed_to_process(container) {
+    if !is_allowed_to_process(container) {
         return None;
     }
-    let expected_order: Option<FxHashMap<&str, usize>> = match mode {
+    let expected_order: Option<&FxHashMap<String, usize>> = match mode {
         PropertySortMode::Alphabetical => None,
-        PropertySortMode::Ordered { flat_order, .. } => {
-            let mut map = FxHashMap::with_capacity_and_hasher(flat_order.len(), Default::default());
-            for (index, property) in flat_order.iter().enumerate() {
-                map.insert(property.as_str(), index);
-            }
-            Some(map)
-        }
+        PropertySortMode::Ordered { expected_order, .. } => Some(expected_order),
     };
     let unspecified = match mode {
         PropertySortMode::Alphabetical => SortUnspecified::Bottom,
         PropertySortMode::Ordered { unspecified, .. } => unspecified,
     };
 
-    let mut declarations: Vec<SortDeclaration<'a>> = Vec::new();
+    let mut declarations: Vec<SortDeclaration<'a>> = Vec::with_capacity(container.children.len());
     let mut processed = vec![false; container.children.len()];
     let mut found_any = false;
 
@@ -1009,12 +1117,14 @@ pub fn sort_properties<'a>(
         };
         found_any = true;
         let normalized: Cow<'a, str> = normalized_property_name(prop);
+        let is_shorthand = is_shorthand_key(normalized.as_ref());
         let order_data = expected_order
             .as_ref()
             .and_then(|map| map.get(normalized.as_ref()).copied());
         let base = SortDeclaration {
             child_index: index,
             unprefixed_name: normalized,
+            is_shorthand,
             is_decl: true,
             has_vendor_prefix: !vendor_prefix(prop).is_empty(),
             order_data,

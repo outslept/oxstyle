@@ -5,9 +5,7 @@ use rustc_hash::FxHashMap;
 use regex::Regex;
 use serde_json::{Map, Value};
 
-use super::common::{
-    Child, ChildKind, Container, collect_containers, compile_pattern, has_children,
-};
+use super::common::{Child, ChildKind, Container, compile_pattern, has_children, visit_containers};
 use crate::{context::LintContext, rules::CssRule};
 
 const NAME: &str = "order/order";
@@ -87,12 +85,6 @@ struct Config {
     unspecified: Unspecified,
 }
 
-#[derive(Debug, Clone)]
-struct OrderData {
-    position: Option<u32>,
-    description: String,
-}
-
 impl Order {
     fn from_config(primary: &Value, secondary: Option<&Map<String, Value>>) -> Option<Self> {
         let config = parse_config(primary, secondary)?;
@@ -106,10 +98,9 @@ impl CssRule for Order {
     }
 
     fn run_once<'a>(&self, ctx: &mut LintContext<'a>) {
-        let containers = collect_containers(ctx);
-        for container in &containers {
+        visit_containers(ctx, |container, ctx| {
             self.check_container(container, ctx);
-        }
+        });
     }
 }
 
@@ -296,15 +287,65 @@ fn at_rule_description(name: &str, params: &str, has_block: bool) -> String {
 }
 
 impl Order {
-    fn get_order_data(&self, child: &Child<'_>) -> OrderData {
+    fn keyword_position(&self, keyword: &str) -> Option<u32> {
+        self.config.keywords.get(keyword).copied()
+    }
+
+    fn rule_pattern(&self, selector: &str) -> Option<&RulePattern> {
+        if self.config.rule_patterns.is_empty() {
+            return None;
+        }
+        let mut prioritized: Option<&RulePattern> = None;
+        let mut max = 0u32;
+        for pattern in &self.config.rule_patterns {
+            let priority = match &pattern.selector {
+                None => 1,
+                Some((regex, _)) => {
+                    if regex.is_match(selector) {
+                        2
+                    } else {
+                        0
+                    }
+                }
+            };
+            if priority > max {
+                max = priority;
+                prioritized = Some(pattern);
+            }
+        }
+        prioritized
+    }
+
+    fn at_rule_pattern(
+        &self,
+        name: &str,
+        parameter: Option<&str>,
+        has_block: bool,
+    ) -> Option<&AtRulePattern> {
+        if self.config.at_rule_patterns.is_empty() {
+            return None;
+        }
+        let mut prioritized: Option<&AtRulePattern> = None;
+        let mut max = 0u32;
+        for pattern in &self.config.at_rule_patterns {
+            let priority = at_rule_pattern_priority(pattern, name, parameter, has_block);
+            if priority > max {
+                max = priority;
+                prioritized = Some(pattern);
+            }
+        }
+        prioritized
+    }
+
+    fn order_position(&self, child: &Child<'_>) -> Option<u32> {
         match child.kind {
-            ChildKind::AtVariable => self.keyword_data("at-variables"),
-            ChildKind::LessMixin => self.keyword_data("less-mixins"),
+            ChildKind::AtVariable => self.keyword_position("at-variables"),
+            ChildKind::LessMixin => self.keyword_position("less-mixins"),
             ChildKind::Declaration {
-                prop,
                 is_custom,
                 is_dollar,
                 is_standard,
+                ..
             } => {
                 let keyword = if is_custom {
                     "custom-properties"
@@ -313,98 +354,76 @@ impl Order {
                 } else if is_standard {
                     "declarations"
                 } else {
-                    let _ = prop;
-                    return OrderData {
-                        position: None,
-                        description: "undefined".to_owned(),
-                    };
+                    return None;
                 };
-                self.keyword_data(keyword)
+                self.keyword_position(keyword)
             }
-            ChildKind::Rule { selector } => self.rule_data(selector),
+            ChildKind::Rule { selector } => {
+                self.rule_pattern(selector).map(|pattern| pattern.position)
+            }
             ChildKind::AtRule {
                 name,
                 params,
                 has_block,
-            } => self.at_rule_data(name, params, has_block),
-            ChildKind::Comment | ChildKind::Other => OrderData {
-                position: None,
-                description: "undefined".to_owned(),
-            },
-        }
-    }
-
-    fn keyword_data(&self, keyword: &str) -> OrderData {
-        OrderData {
-            position: self.config.keywords.get(keyword).copied(),
-            description: keyword_description(keyword).to_owned(),
-        }
-    }
-
-    fn rule_data(&self, selector: &str) -> OrderData {
-        if !self.config.rule_patterns.is_empty() {
-            let mut prioritized: Option<&RulePattern> = None;
-            let mut max = 0u32;
-            for pattern in &self.config.rule_patterns {
-                let priority = match &pattern.selector {
-                    None => 1,
-                    Some((regex, _)) => {
-                        if regex.is_match(selector) {
-                            2
-                        } else {
-                            0
-                        }
-                    }
-                };
-                if priority > max {
-                    max = priority;
-                    prioritized = Some(pattern);
-                }
-            }
-            if let Some(pattern) = prioritized {
-                return OrderData {
-                    position: Some(pattern.position),
-                    description: rule_pattern_description(pattern),
-                };
-            }
-        }
-        let description = if selector.is_empty() {
-            "rule".to_owned()
-        } else {
-            format!("rule with selector matching \"{selector}\"")
-        };
-        OrderData {
-            position: None,
-            description,
-        }
-    }
-
-    fn at_rule_data(&self, name: &str, params: &str, has_block: bool) -> OrderData {
-        if !self.config.at_rule_patterns.is_empty() {
-            let mut prioritized: Option<&AtRulePattern> = None;
-            let mut max = 0u32;
-            for pattern in &self.config.at_rule_patterns {
+            } => {
                 let parameter = if params.is_empty() {
                     "undefined"
                 } else {
                     params
                 };
-                let priority = at_rule_pattern_priority(pattern, name, Some(parameter), has_block);
-                if priority > max {
-                    max = priority;
-                    prioritized = Some(pattern);
+                self.at_rule_pattern(name, Some(parameter), has_block)
+                    .map(|pattern| pattern.position)
+            }
+            ChildKind::Comment | ChildKind::Other => None,
+        }
+    }
+
+    fn describe(&self, child: &Child<'_>) -> String {
+        match child.kind {
+            ChildKind::AtVariable => keyword_description("at-variables").to_owned(),
+            ChildKind::LessMixin => keyword_description("less-mixins").to_owned(),
+            ChildKind::Declaration {
+                is_custom,
+                is_dollar,
+                is_standard,
+                ..
+            } => {
+                if is_custom {
+                    keyword_description("custom-properties").to_owned()
+                } else if is_dollar {
+                    keyword_description("dollar-variables").to_owned()
+                } else if is_standard {
+                    keyword_description("declarations").to_owned()
+                } else {
+                    "undefined".to_owned()
                 }
             }
-            if let Some(pattern) = prioritized {
-                return OrderData {
-                    position: Some(pattern.position),
-                    description: at_rule_pattern_description(pattern),
-                };
+            ChildKind::Rule { selector } => {
+                if let Some(pattern) = self.rule_pattern(selector) {
+                    rule_pattern_description(pattern)
+                } else if selector.is_empty() {
+                    "rule".to_owned()
+                } else {
+                    format!("rule with selector matching \"{selector}\"")
+                }
             }
-        }
-        OrderData {
-            position: None,
-            description: at_rule_description(name, params, has_block),
+            ChildKind::AtRule {
+                name,
+                params,
+                has_block,
+            } => {
+                let parameter = if params.is_empty() {
+                    "undefined"
+                } else {
+                    params
+                };
+                if let Some(pattern) = self.at_rule_pattern(name, Some(parameter), has_block) {
+                    at_rule_pattern_description(pattern)
+                } else {
+                    at_rule_description(name, params, has_block)
+                }
+            }
+            ChildKind::Comment | ChildKind::Other => "undefined".to_owned(),
         }
     }
 
@@ -412,43 +431,57 @@ impl Order {
         if !has_children(container) {
             return;
         }
-        let mut all_nodes_data: Vec<(&Child<'_>, OrderData)> = Vec::new();
+        let mut previous: Option<(&Child<'_>, Option<u32>)> = None;
+        let mut last_specified: Option<(&Child<'_>, u32)> = None;
+        let mut cached_inner: Option<Option<String>> = None;
+        let mut fix_available = true;
         for child in &container.children {
             if child.kind.is_comment() {
                 continue;
             }
-            let data = self.get_order_data(child);
-            all_nodes_data.push((child, data));
-            let Some(previous_index) = all_nodes_data.len().checked_sub(2) else {
-                continue;
-            };
-            let previous = &all_nodes_data[previous_index];
-            let mut prior = previous;
-            if prior.1.position.is_none()
-                && let Some(found) = all_nodes_data[..previous_index + 1]
-                    .iter()
-                    .rev()
-                    .find(|(_, data)| data.position.is_some())
-            {
-                prior = found;
+            let position = self.order_position(child);
+            if let Some((previous_child, previous_position)) = previous {
+                let (prior_child, prior_position) = if previous_position.is_none() {
+                    last_specified.map_or((previous_child, None), |(prior, position)| {
+                        (prior, Some(position))
+                    })
+                } else {
+                    (previous_child, previous_position)
+                };
+                if !check_order(prior_position, position, self.config.unspecified) {
+                    let fix = if fix_available {
+                        let line = ctx
+                            .line_index
+                            .line_col(ctx.source, child.report_span.start)
+                            .0;
+                        if ctx.disables.is_suppressed(NAME, line) {
+                            None
+                        } else {
+                            fix_available = false;
+                            cached_inner
+                                .get_or_insert_with(|| sort_node(container, self))
+                                .take()
+                                .map(|inner| container.fix_inner(inner))
+                        }
+                    } else {
+                        None
+                    };
+                    ctx.report_with_fix(
+                        NAME,
+                        child.report_span,
+                        format!(
+                            "Expected {} to come before {}",
+                            self.describe(child),
+                            self.describe(prior_child)
+                        ),
+                        fix,
+                    );
+                }
             }
-            let current = &all_nodes_data[previous_index + 1];
-            if !check_order(
-                prior.1.position,
-                current.1.position,
-                self.config.unspecified,
-            ) {
-                let fix = sort_node(container, self).map(|inner| container.fix_inner(inner));
-                ctx.report_with_fix(
-                    NAME,
-                    current.0.report_span,
-                    format!(
-                        "Expected {} to come before {}",
-                        current.1.description, prior.1.description
-                    ),
-                    fix,
-                );
+            if let Some(position) = position {
+                last_specified = Some((child, position));
             }
+            previous = Some((child, position));
         }
     }
 }
@@ -542,20 +575,12 @@ impl Order {
                 } else {
                     Some(params)
                 };
-                let mut prioritized: Option<&AtRulePattern> = None;
-                let mut max = 0u32;
-                for pattern in &self.config.at_rule_patterns {
-                    let priority = at_rule_pattern_priority(pattern, name, parameter, has_block);
-                    if priority > max {
-                        max = priority;
-                        prioritized = Some(pattern);
-                    }
-                }
-                prioritized.map(|pattern| pattern.position)
+                self.at_rule_pattern(name, parameter, has_block)
+                    .map(|pattern| pattern.position)
             }
             // postcss-sorting only understands postcss-less mixin calls as at-rules.
             ChildKind::LessMixin => None,
-            _ => self.get_order_data(child).position,
+            _ => self.order_position(child),
         }
     }
 }

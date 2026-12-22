@@ -6,8 +6,8 @@ use std::borrow::Cow;
 use serde_json::Value;
 
 use super::common::{
-    ChildKind, Container, ascii_lowercase_cow, collect_containers, has_children,
-    is_allowed_to_process,
+    ChildKind, Container, ascii_lowercase_cow, has_children, is_allowed_to_process,
+    visit_containers,
 };
 use crate::{context::LintContext, rules::CssRule};
 
@@ -55,10 +55,9 @@ impl CssRule for CustomPropertiesAlphabeticalOrder {
     }
 
     fn run_once<'a>(&self, ctx: &mut LintContext<'a>) {
-        let containers = collect_containers(ctx);
-        for container in &containers {
+        visit_containers(ctx, |container, ctx| {
             check_container(container, ctx);
-        }
+        });
     }
 }
 
@@ -70,9 +69,10 @@ fn check_container(container: &Container<'_>, ctx: &mut LintContext<'_>) {
     if !has_children(container) {
         return;
     }
-    let mut previous: Option<(&str, usize)> = None;
+    let mut previous: Option<(&str, Cow<'_, str>)> = None;
     let mut cached_inner: Option<Option<String>> = None;
-    for (index, child) in container.children.iter().enumerate() {
+    let mut fix_available = true;
+    for child in &container.children {
         let ChildKind::Declaration {
             prop,
             is_custom: true,
@@ -82,13 +82,27 @@ fn check_container(container: &Container<'_>, ctx: &mut LintContext<'_>) {
         else {
             continue;
         };
-        if let Some((previous_name, _)) = previous
-            && ascii_lowercase_cow(previous_name).as_ref() > ascii_lowercase_cow(prop).as_ref()
+        let lower = ascii_lowercase_cow(prop);
+        if let Some((previous_name, previous_lower)) = &previous
+            && previous_lower.as_ref() > lower.as_ref()
         {
-            let fix = cached_inner
-                .get_or_insert_with(|| sort_custom_properties(container))
-                .clone()
-                .map(|inner| container.fix_inner(inner));
+            let fix = if fix_available {
+                let line = ctx
+                    .line_index
+                    .line_col(ctx.source, child.report_span.start)
+                    .0;
+                if ctx.disables.is_suppressed(NAME, line) {
+                    None
+                } else {
+                    fix_available = false;
+                    cached_inner
+                        .get_or_insert_with(|| sort_custom_properties(container))
+                        .take()
+                        .map(|inner| container.fix_inner(inner))
+                }
+            } else {
+                None
+            };
             ctx.report_with_fix(
                 NAME,
                 child.report_span,
@@ -96,7 +110,7 @@ fn check_container(container: &Container<'_>, ctx: &mut LintContext<'_>) {
                 fix,
             );
         }
-        previous = Some((prop, index));
+        previous = Some((prop, lower));
     }
 }
 
@@ -116,7 +130,7 @@ fn sort_custom_properties<'a>(container: &'a Container<'_>) -> Option<String> {
     if !is_allowed_to_process(container) {
         return None;
     }
-    let mut items: Vec<SortItem<'a>> = Vec::new();
+    let mut items: Vec<SortItem<'a>> = Vec::with_capacity(container.children.len());
     let mut sort_property = vec![false; container.children.len()];
     let mut found = false;
 

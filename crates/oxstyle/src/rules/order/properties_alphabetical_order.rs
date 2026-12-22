@@ -6,8 +6,8 @@ use std::borrow::Cow;
 use serde_json::Value;
 
 use super::common::{
-    ChildKind, Container, PropertySortMode, check_alphabetical_order, collect_containers,
-    has_children, normalized_property_name, sort_properties,
+    ChildKind, Container, PropertySortMode, check_alphabetical_order_lower, has_children,
+    is_shorthand_key, normalized_property_name, sort_properties, visit_containers,
 };
 use crate::{context::LintContext, rules::CssRule};
 
@@ -56,10 +56,9 @@ impl CssRule for PropertiesAlphabeticalOrder {
     }
 
     fn run_once<'a>(&self, ctx: &mut LintContext<'a>) {
-        let containers = collect_containers(ctx);
-        for container in &containers {
+        visit_containers(ctx, |container, ctx| {
             check_container(container, ctx);
-        }
+        });
     }
 }
 
@@ -69,8 +68,9 @@ fn check_container<'a>(container: &Container<'a>, ctx: &mut LintContext<'_>) {
     if !has_children(container) {
         return;
     }
-    let mut previous: Option<(&'a str, Cow<'a, str>)> = None;
+    let mut previous: Option<(&'a str, Cow<'a, str>, bool)> = None;
     let mut cached_inner: Option<Option<String>> = None;
+    let mut fix_available = true;
     for child in &container.children {
         let ChildKind::Declaration {
             prop,
@@ -82,18 +82,36 @@ fn check_container<'a>(container: &Container<'a>, ctx: &mut LintContext<'_>) {
             continue;
         };
         let unprefixed: Cow<'a, str> = normalized_property_name(prop);
-        if let Some((previous_name, previous_unprefixed)) = &previous
-            && !check_alphabetical_order(
+        let is_shorthand = is_shorthand_key(unprefixed.as_ref());
+        if let Some((previous_name, previous_unprefixed, previous_is_shorthand)) = &previous
+            && !check_alphabetical_order_lower(
                 previous_name,
                 previous_unprefixed.as_ref(),
+                *previous_is_shorthand,
                 prop,
                 unprefixed.as_ref(),
+                is_shorthand,
             )
         {
-            let fix = cached_inner
-                .get_or_insert_with(|| sort_properties(container, PropertySortMode::Alphabetical))
-                .clone()
-                .map(|inner| container.fix_inner(inner));
+            let fix = if fix_available {
+                let line = ctx
+                    .line_index
+                    .line_col(ctx.source, child.report_span.start)
+                    .0;
+                if ctx.disables.is_suppressed(NAME, line) {
+                    None
+                } else {
+                    fix_available = false;
+                    cached_inner
+                        .get_or_insert_with(|| {
+                            sort_properties(container, PropertySortMode::Alphabetical)
+                        })
+                        .take()
+                        .map(|inner| container.fix_inner(inner))
+                }
+            } else {
+                None
+            };
             ctx.report_with_fix(
                 NAME,
                 child.report_span,
@@ -101,7 +119,7 @@ fn check_container<'a>(container: &Container<'a>, ctx: &mut LintContext<'_>) {
                 fix,
             );
         }
-        previous = Some((prop, unprefixed));
+        previous = Some((prop, unprefixed, is_shorthand));
     }
 }
 

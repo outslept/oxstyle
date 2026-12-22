@@ -7,9 +7,9 @@ use std::borrow::Cow;
 use serde_json::{Map, Value};
 
 use super::common::{
-    ChildKind, Container, PropertySortMode, SortUnspecified, ascii_lowercase_cow,
-    check_alphabetical_order, collect_containers, empty_line_fix, has_children,
-    normalized_property_name, sort_properties, vendor_prefix,
+    ChildKind, Container, PropertySortMode, SortUnspecified, check_alphabetical_order_lower,
+    empty_line_fix, has_children, is_shorthand_key, normalized_property_name, sort_properties,
+    vendor_prefix, visit_containers,
 };
 use crate::{context::LintContext, rules::CssRule};
 
@@ -89,10 +89,11 @@ struct OrderData {
 struct Config {
     order_map: FxHashMap<String, OrderData>,
     groups: Vec<Group>,
-    flat_order: Vec<String>,
+    sort_order_map: FxHashMap<String, usize>,
     unspecified: Unspecified,
     empty_line_before_unspecified: Option<EmptyLineBefore>,
     empty_line_minimum_property_threshold: f64,
+    checks_empty_lines: bool,
 }
 
 impl PropertiesOrder {
@@ -108,10 +109,9 @@ impl CssRule for PropertiesOrder {
     }
 
     fn run_once<'a>(&self, ctx: &mut LintContext<'a>) {
-        let containers = collect_containers(ctx);
-        for container in &containers {
+        visit_containers(ctx, |container, ctx| {
             self.check_container(container, ctx);
-        }
+        });
     }
 }
 
@@ -138,6 +138,7 @@ fn parse_config(primary: &Value, secondary: Option<&Map<String, Value>>) -> Opti
     let mut expected_position = 0u32;
     let mut separated_group = 1usize;
     let mut group_position = -1i32;
+    let mut checks_empty_lines = false;
 
     // Top-level input is wrapped in a synthetic group (`appendGroup({ properties: input })`).
     group_position += 1;
@@ -169,6 +170,7 @@ fn parse_config(primary: &Value, secondary: Option<&Map<String, Value>>) -> Opti
             Some(Value::Bool(flag)) => *flag,
             Some(_) => return None,
         };
+        checks_empty_lines |= empty_line_before.is_some() || no_empty_line_between;
         let group_name = match object.get("groupName") {
             None => None,
             Some(Value::String(name)) => Some(name.clone()),
@@ -235,19 +237,26 @@ fn parse_config(primary: &Value, secondary: Option<&Map<String, Value>>) -> Opti
                 _ => return None,
             }),
         };
+    checks_empty_lines |= empty_line_before_unspecified.is_some();
     let empty_line_minimum_property_threshold =
         match secondary.and_then(|options| options.get("emptyLineMinimumPropertyThreshold")) {
             None => 0.0,
             Some(value) => value.as_f64()?,
         };
+    let sort_order_map = flat_order
+        .iter()
+        .enumerate()
+        .map(|(index, property)| (property.clone(), index))
+        .collect();
 
     Some(Config {
         order_map,
         groups,
-        flat_order,
+        sort_order_map,
         unspecified,
         empty_line_before_unspecified,
         empty_line_minimum_property_threshold,
+        checks_empty_lines,
     })
 }
 
@@ -257,7 +266,9 @@ impl PropertiesOrder {
             return;
         }
         self.check_order(container, ctx);
-        self.check_empty_lines(container, ctx);
+        if self.config.checks_empty_lines {
+            self.check_empty_lines(container, ctx);
+        }
     }
 }
 
@@ -286,174 +297,142 @@ impl PropertiesOrder {
 
 impl PropertiesOrder {
     fn check_order(&self, container: &Container<'_>, ctx: &mut LintContext<'_>) {
-        let properties: Vec<PropData<'_>> = container
-            .children
-            .iter()
-            .enumerate()
-            .filter(|(_, child)| child.kind.is_property())
-            .map(|(index, _)| self.get_prop_data(container, index))
-            .collect();
-        if properties.len() < 2 {
-            return;
-        }
+        let mut previous: Option<PropData<'_>> = None;
+        let mut last_specified: Option<(&str, &OrderData)> = None;
         let mut cached_inner: Option<Option<String>> = None;
-        for index in 1..properties.len() {
-            let checked = self.check_order_pair(&properties, index);
-            if checked.is_correct {
+        let mut fix_available = true;
+        for (child_index, child) in container.children.iter().enumerate() {
+            if !child.kind.is_property() {
                 continue;
             }
-            let first = &properties[checked.first_index];
-            let second = &properties[checked.second_index];
-            let group_name = second
-                .order_data
-                .and_then(|data| data.group_name.as_deref());
-            let message = match group_name {
-                Some(group) => format!(
-                    "Expected \"{}\" to come before \"{}\" in group \"{group}\"",
-                    second.name, first.name
-                ),
-                None => format!(
-                    "Expected \"{}\" to come before \"{}\"",
-                    second.name, first.name
-                ),
-            };
-            let fix = cached_inner
-                .get_or_insert_with(|| {
-                    sort_properties(
-                        container,
-                        PropertySortMode::Ordered {
-                            flat_order: &self.config.flat_order,
-                            unspecified: match self.config.unspecified {
-                                Unspecified::Top => SortUnspecified::Top,
-                                Unspecified::BottomAlphabetical => {
-                                    SortUnspecified::BottomAlphabetical
+            let current = self.get_prop_data(container, child_index);
+            if let Some(previous) = &previous {
+                let first_prop_name = previous.name;
+                let second_prop_name = current.name;
+                let first_unprefixed = previous.unprefixed.as_ref();
+                let second_unprefixed = current.unprefixed.as_ref();
+                let first_specified = previous.order_data.is_some();
+                let second_specified = current.order_data.is_some();
+                let mut first_name = None;
+                if first_unprefixed == second_unprefixed {
+                    if vendor_prefix(first_prop_name).is_empty()
+                        && !vendor_prefix(second_prop_name).is_empty()
+                    {
+                        first_name = Some(previous.name);
+                    }
+                } else if first_specified && second_specified {
+                    let first_position = previous.order_data.expect("specified").expected_position;
+                    let second_position = current.order_data.expect("specified").expected_position;
+                    if first_position > second_position {
+                        first_name = Some(previous.name);
+                    }
+                } else {
+                    if !first_specified && second_specified {
+                        if let Some((prior_name, prior_order)) = last_specified {
+                            let prior_position = prior_order.expected_position;
+                            let current_position =
+                                current.order_data.expect("specified").expected_position;
+                            if prior_position > current_position {
+                                first_name = Some(prior_name);
+                            }
+                        }
+                    }
+                    if first_name.is_none() {
+                        let correct = match self.config.unspecified {
+                            Unspecified::BottomAlphabetical
+                                if first_specified && !second_specified =>
+                            {
+                                true
+                            }
+                            Unspecified::BottomAlphabetical
+                                if !first_specified && !second_specified =>
+                            {
+                                check_alphabetical_order_lower(
+                                    first_prop_name,
+                                    first_unprefixed,
+                                    is_shorthand_key(first_unprefixed),
+                                    second_prop_name,
+                                    second_unprefixed,
+                                    is_shorthand_key(second_unprefixed),
+                                )
+                            }
+                            Unspecified::BottomAlphabetical if !first_specified => false,
+                            _ => {
+                                if !first_specified && !second_specified {
+                                    true
+                                } else {
+                                    match self.config.unspecified {
+                                        Unspecified::Ignore
+                                            if !first_specified || !second_specified =>
+                                        {
+                                            true
+                                        }
+                                        Unspecified::Top if !first_specified => true,
+                                        Unspecified::Top if !second_specified => false,
+                                        Unspecified::Bottom if !second_specified => true,
+                                        Unspecified::Bottom if !first_specified => false,
+                                        _ => true,
+                                    }
                                 }
-                                Unspecified::Bottom | Unspecified::Ignore => {
-                                    SortUnspecified::Bottom
-                                }
-                            },
-                        },
-                    )
-                })
-                .clone()
-                .map(|inner| container.fix_inner(inner));
-            ctx.report_with_fix(
-                NAME,
-                container.children[second.child_index].report_span,
-                message,
-                fix,
-            );
-        }
-    }
-
-    fn check_order_pair<'a>(&self, properties: &[PropData<'a>], index: usize) -> OrderCheck {
-        let first = &properties[index - 1];
-        let second = &properties[index];
-        let first_prop_name = ascii_lowercase_cow(first.name);
-        let second_prop_name = ascii_lowercase_cow(second.name);
-        let first_unprefixed = ascii_lowercase_cow(first.unprefixed.as_ref());
-        let second_unprefixed = ascii_lowercase_cow(second.unprefixed.as_ref());
-
-        if first_unprefixed == second_unprefixed {
-            if vendor_prefix(first_prop_name.as_ref()).is_empty()
-                && !vendor_prefix(second_prop_name.as_ref()).is_empty()
-            {
-                return OrderCheck::incorrect(index - 1, index);
-            }
-            return OrderCheck::correct();
-        }
-
-        let first_specified = first.order_data.is_some();
-        let second_specified = second.order_data.is_some();
-        if first_specified && second_specified {
-            let correct = first.order_data.expect("specified").expected_position
-                <= second.order_data.expect("specified").expected_position;
-            return OrderCheck::from_bool(correct, index - 1, index);
-        }
-
-        if !first_specified && second_specified {
-            let earlier_specified = (0..index.saturating_sub(1))
-                .rev()
-                .find(|&i| properties[i].order_data.is_some());
-            if let Some(prior_index) = earlier_specified {
-                let prior_position = properties[prior_index]
-                    .order_data
-                    .expect("specified")
-                    .expected_position;
-                let current_position = second.order_data.expect("specified").expected_position;
-                if prior_position > current_position {
-                    return OrderCheck::incorrect(prior_index, index);
+                            }
+                        };
+                        if !correct {
+                            first_name = Some(previous.name);
+                        }
+                    }
+                }
+                if let Some(first_name) = first_name {
+                    let group_name = current
+                        .order_data
+                        .and_then(|data| data.group_name.as_deref());
+                    let message = match group_name {
+                        Some(group) => format!(
+                            "Expected \"{}\" to come before \"{}\" in group \"{group}\"",
+                            current.name, first_name
+                        ),
+                        None => format!(
+                            "Expected \"{}\" to come before \"{}\"",
+                            current.name, first_name
+                        ),
+                    };
+                    let report_span = child.report_span;
+                    let fix = if fix_available {
+                        let line = ctx.line_index.line_col(ctx.source, report_span.start).0;
+                        if ctx.disables.is_suppressed(NAME, line) {
+                            None
+                        } else {
+                            fix_available = false;
+                            cached_inner
+                                .get_or_insert_with(|| {
+                                    sort_properties(
+                                        container,
+                                        PropertySortMode::Ordered {
+                                            expected_order: &self.config.sort_order_map,
+                                            unspecified: match self.config.unspecified {
+                                                Unspecified::Top => SortUnspecified::Top,
+                                                Unspecified::BottomAlphabetical => {
+                                                    SortUnspecified::BottomAlphabetical
+                                                }
+                                                Unspecified::Bottom | Unspecified::Ignore => {
+                                                    SortUnspecified::Bottom
+                                                }
+                                            },
+                                        },
+                                    )
+                                })
+                                .take()
+                                .map(|inner| container.fix_inner(inner))
+                        }
+                    } else {
+                        None
+                    };
+                    ctx.report_with_fix(NAME, report_span, message, fix);
                 }
             }
-        }
-
-        match self.config.unspecified {
-            Unspecified::BottomAlphabetical if first_specified && !second_specified => {
-                OrderCheck::correct()
+            if let Some(order_data) = current.order_data {
+                last_specified = Some((current.name, order_data));
             }
-            Unspecified::BottomAlphabetical if !first_specified && !second_specified => {
-                let correct = check_alphabetical_order(
-                    first.name,
-                    first.unprefixed.as_ref(),
-                    second.name,
-                    second.unprefixed.as_ref(),
-                );
-                OrderCheck::from_bool(correct, index - 1, index)
-            }
-            Unspecified::BottomAlphabetical if !first_specified => {
-                OrderCheck::incorrect(index - 1, index)
-            }
-            _ => {
-                if !first_specified && !second_specified {
-                    return OrderCheck::correct();
-                }
-                match self.config.unspecified {
-                    Unspecified::Ignore if !first_specified || !second_specified => {
-                        OrderCheck::correct()
-                    }
-                    Unspecified::Top if !first_specified => OrderCheck::correct(),
-                    Unspecified::Top if !second_specified => {
-                        OrderCheck::incorrect(index - 1, index)
-                    }
-                    Unspecified::Bottom if !second_specified => OrderCheck::correct(),
-                    Unspecified::Bottom if !first_specified => {
-                        OrderCheck::incorrect(index - 1, index)
-                    }
-                    _ => OrderCheck::correct(),
-                }
-            }
-        }
-    }
-}
-
-struct OrderCheck {
-    is_correct: bool,
-    first_index: usize,
-    second_index: usize,
-}
-
-impl OrderCheck {
-    fn correct() -> Self {
-        Self {
-            is_correct: true,
-            first_index: 0,
-            second_index: 0,
-        }
-    }
-
-    fn incorrect(first_index: usize, second_index: usize) -> Self {
-        Self {
-            is_correct: false,
-            first_index,
-            second_index,
-        }
-    }
-
-    fn from_bool(correct: bool, first_index: usize, second_index: usize) -> Self {
-        if correct {
-            Self::correct()
-        } else {
-            Self::incorrect(first_index, second_index)
+            previous = Some(current);
         }
     }
 }
