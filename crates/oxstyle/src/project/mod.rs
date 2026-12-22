@@ -572,11 +572,7 @@ impl FileCache {
         let config_hash = self
             .hash_of_config
             .get_or_insert_with(|| {
-                short_hash(&format!(
-                    "{}_{}",
-                    crate::STYLELINT_PARITY_VERSION,
-                    config_key
-                ))
+                short_hash(&format!("{}_{}", env!("CARGO_PKG_VERSION"), config_key))
             })
             .clone();
         let content = match self.strategy {

@@ -29,13 +29,6 @@ pub(crate) use lint::context;
 #[cfg(test)]
 pub(crate) use rules::tester;
 
-/// The Stylelint release whose behavior oxstyle mirrors.
-///
-/// Rule messages, option shapes, defaults and the order of results are ported from this
-/// version. Changing it is a deliberate act: re-run the conformance suite against the new
-/// release and update the "Known deviations" table in `AGENTS.md` in the same change.
-pub const STYLELINT_PARITY_VERSION: &str = "18.2.0";
-
 #[cfg(test)]
 mod tests {
     use crate::{
