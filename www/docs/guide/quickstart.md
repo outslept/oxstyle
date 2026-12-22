@@ -119,7 +119,7 @@ Apply safe fixes to a tree:
 npx oxstyle "src/**/*.{css,scss,less}" --fix
 ```
 
-`--fix` defaults to `strict`, which skips files with syntax errors. Use `--fix=lax` to fix files with recoverable parse errors; fatal errors still remain untouched. See [Automatic fixes](/guide/automatic-fixes).
+`--fix` defaults to `strict`, which skips files with syntax errors. Use `--fix=lax` to recover and fix files with syntax errors. See [Automatic fixes](/guide/automatic-fixes).
 
 ### Read problems as JSON
 

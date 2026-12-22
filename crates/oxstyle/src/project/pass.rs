@@ -35,6 +35,10 @@ pub(crate) struct LintPass {
     pub parse_error: Option<StylelintWarning>,
     /// Number of recoverable syntax errors.
     pub syntax_errors: usize,
+    /// Number of fatal parse errors masked in lax fix mode.
+    pub masked_parse_errors: usize,
+    /// A recoverable parser error that PostCSS treats as fatal in strict mode.
+    pub strict_syntax_error: Option<StylelintWarning>,
 }
 
 impl LintPass {
@@ -102,6 +106,37 @@ fn syntax_error_warning(input: &str, err: &ParseError) -> StylelintWarning {
         "error",
         format!("{} (CssSyntaxError)", err.kind),
     )
+}
+
+/// Recoverable parser errors that PostCSS reports as fatal.
+fn recoverable_syntax_error(
+    source: &str,
+    index: &LineIndex,
+    errors: &[ParseError],
+) -> Option<StylelintWarning> {
+    let error = errors.iter().find(|error| {
+        matches!(
+            error.kind,
+            ErrorKind::EofInBlock
+                | ErrorKind::UnterminatedString
+                | ErrorKind::BadString
+                | ErrorKind::UnclosedParen
+        )
+    })?;
+    let message = match error.kind {
+        ErrorKind::EofInBlock => "Unclosed block",
+        ErrorKind::UnterminatedString | ErrorKind::BadString => "Unclosed string",
+        ErrorKind::UnclosedParen => "Unclosed bracket",
+        _ => return None,
+    };
+    Some(warning_at(
+        source,
+        index,
+        (error.span.start, error.span.end),
+        "CssSyntaxError",
+        "error",
+        format!("{message} (CssSyntaxError)"),
+    ))
 }
 
 /// `input` with every non-ASCII whitespace character replaced by ASCII spaces of the same
@@ -1547,6 +1582,80 @@ fn patch_parse_error(source: &str, error: &ParseError) -> Option<String> {
     neutralize_selector(source, start)
 }
 
+/// Same-length masking for constructs the parser still rejects in lax fix mode.
+/// The output text stays unchanged; only the parse copy loses the offending token.
+fn lax_mask_parse_error(source: &str, error: &ParseError) -> Option<String> {
+    let bytes = source.as_bytes();
+    if bytes.is_empty() {
+        return None;
+    }
+    let mut start = (error.span.start as usize).min(bytes.len());
+    while start > 0 && !source.is_char_boundary(start) {
+        start -= 1;
+    }
+    let mut out = bytes.to_vec();
+    let blank = |out: &mut [u8], from: usize, to: usize| {
+        for byte in &mut out[from..to] {
+            if !matches!(*byte, b'\n' | b'\r') {
+                *byte = b' ';
+            }
+        }
+    };
+
+    if start == bytes.len() {
+        let (at, _) = source
+            .char_indices()
+            .rev()
+            .find(|(_, character)| !character.is_whitespace())?;
+        let end = at + source[at..].chars().next()?.len_utf8();
+        blank(&mut out, at, end);
+    } else if bytes[start] == b'/'
+        && (bytes.get(start + 1) == Some(&b'/')
+            || (start > 0 && bytes.get(start - 1) == Some(&b'/')))
+    {
+        let from = if start > 0 && bytes[start - 1] == b'/' {
+            start - 1
+        } else {
+            start
+        };
+        let mut to = start;
+        while to < bytes.len() && !matches!(bytes[to], b'\n' | b'\r') {
+            to += 1;
+        }
+        blank(&mut out, from, to);
+    } else if bytes[start] == b'@' {
+        let mut to = start + 1;
+        while let Some(character) = source[to..].chars().next() {
+            if character.is_alphanumeric() || matches!(character, '-' | '_' | '\\' | '$' | '#') {
+                to += character.len_utf8();
+            } else {
+                break;
+            }
+        }
+        if to == start + 1 {
+            to = start + source[start..].chars().next()?.len_utf8();
+        }
+        blank(&mut out, start, to);
+    } else {
+        let character = source[start..].chars().next()?;
+        if character.is_alphanumeric() || matches!(character, '-' | '_' | '\\' | '$' | '#') {
+            let mut to = start;
+            while let Some(next) = source[to..].chars().next() {
+                if next.is_alphanumeric() || matches!(next, '-' | '_' | '\\' | '$' | '#') {
+                    to += next.len_utf8();
+                } else {
+                    break;
+                }
+            }
+            blank(&mut out, start, to);
+        } else {
+            blank(&mut out, start, start + character.len_utf8());
+        }
+    }
+    let masked = String::from_utf8(out).ok()?;
+    (masked != source).then_some(masked)
+}
+
 /// Everything one lint run needs besides the text.
 struct Run<'r> {
     syntax: Syntax,
@@ -1607,6 +1716,7 @@ impl Run<'_> {
 
         let semantic = CssSemantic::build(source, stylesheet);
         let line_index = semantic.line_index();
+        let strict_syntax_error = recoverable_syntax_error(source, line_index, recoverable_errors);
         let disables = DisableDirectives::parse(comments, source, line_index, self.options);
         let mut ctx = LintContext::new(
             source,
@@ -1650,6 +1760,8 @@ impl Run<'_> {
             applied_fixers: Vec::new(),
             parse_error: None,
             syntax_errors: recoverable_errors.len(),
+            masked_parse_errors: 0,
+            strict_syntax_error,
         };
 
         // Rules saw offsets into the BOM-less text; fix consumers apply them to `input`.
@@ -1720,6 +1832,55 @@ pub(crate) fn lint_once_with_path<'a>(
     scope: &DisableScope,
     path: Option<&'a Path>,
     collect_fixes: bool,
+) -> LintPass {
+    lint_once_with_path_mode(
+        input,
+        syntax,
+        rules,
+        quiet,
+        options,
+        scope,
+        path,
+        collect_fixes,
+        false,
+    )
+}
+
+/// Lax fix passes also mask remaining fatal parse errors so Stylelint's
+/// `postcss-safe-parser` behavior can continue instead of reporting a parse error.
+pub(crate) fn lint_once_with_path_lax<'a>(
+    input: &'a str,
+    syntax: Syntax,
+    rules: &RuleSet,
+    quiet: bool,
+    options: &LintOptions,
+    scope: &DisableScope,
+    path: Option<&'a Path>,
+    collect_fixes: bool,
+) -> LintPass {
+    lint_once_with_path_mode(
+        input,
+        syntax,
+        rules,
+        quiet,
+        options,
+        scope,
+        path,
+        collect_fixes,
+        true,
+    )
+}
+
+fn lint_once_with_path_mode<'a>(
+    input: &'a str,
+    syntax: Syntax,
+    rules: &RuleSet,
+    quiet: bool,
+    options: &LintOptions,
+    scope: &DisableScope,
+    path: Option<&'a Path>,
+    collect_fixes: bool,
+    allow_lax_fallback: bool,
 ) -> LintPass {
     let run = Run {
         syntax,
@@ -1805,6 +1966,26 @@ pub(crate) fn lint_once_with_path<'a>(
             Err(error) => {
                 candidate = patched;
                 current_error = error;
+            }
+        }
+    }
+    if allow_lax_fallback {
+        let mut masked = candidate;
+        let mut fallback_error = current_error;
+        let max_attempts = input.len().saturating_add(1).min(4096);
+        for attempt in 1..=max_attempts {
+            let Some(next) = lax_mask_parse_error(&masked, &fallback_error) else {
+                break;
+            };
+            match run.parse_and_lint(input, &next, path) {
+                Ok(mut pass) => {
+                    pass.masked_parse_errors = attempt;
+                    return pass;
+                }
+                Err(error) => {
+                    masked = next;
+                    fallback_error = error;
+                }
             }
         }
     }

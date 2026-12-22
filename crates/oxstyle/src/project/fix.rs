@@ -6,23 +6,23 @@ use oxc_css_parser::{Span, Syntax};
 
 #[cfg(test)]
 use super::pass::lint_once_with;
-use super::pass::{LintPass, lint_once_with_path};
+use super::pass::{LintPass, lint_once_with_path, lint_once_with_path_lax};
 use crate::{
     diagnostic::{Edit, Fix, FixKind},
     lint::{DisableScope, LintOptions},
     rules::RuleSet,
 };
 
-/// How `--fix` treats syntax errors (stylelint 17: `strict` by default, or `lax`).
+/// How `--fix` treats syntax errors (stylelint: `strict` by default, or `lax`).
 ///
-/// In stylelint, `lax` parses the file with `postcss-safe-parser`. We have no
-/// equivalent: a file with a fatal parser error is not fixed in either mode.
+/// In stylelint, `lax` parses the file with `postcss-safe-parser`.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum FixMode {
     /// Fixes only files without syntax errors; the result must also parse without errors.
     #[default]
     Strict,
-    /// Also fixes files with recoverable errors; rolls back only if the error count grows.
+    /// Recovers syntax errors like `postcss-safe-parser`; rolls back only if the
+    /// error count grows.
     Lax,
 }
 
@@ -320,8 +320,9 @@ pub(crate) fn fix_with(source: &str, run: &FixRun<'_>, pass: LintPass) -> (Strin
     }
     if run.rules.active.len() > 1 && run.rules.all_run_once() {
         let syntax_errors = pass.syntax_errors;
+        let masked_parse_errors = pass.masked_parse_errors;
         drop(pass);
-        return fix_with_sequential(source, run, syntax_errors);
+        return fix_with_sequential(source, run, syntax_errors, masked_parse_errors);
     }
 
     let mut pass = pass;
@@ -330,7 +331,7 @@ pub(crate) fn fix_with(source: &str, run: &FixRun<'_>, pass: LintPass) -> (Strin
         let Some(next) = apply_fixes(&current, &pass.fixes, true) else {
             break;
         };
-        let candidate = lint_once_with_path(
+        let candidate = lint_fix_pass(
             &next,
             run.syntax,
             run.rules,
@@ -338,9 +339,13 @@ pub(crate) fn fix_with(source: &str, run: &FixRun<'_>, pass: LintPass) -> (Strin
             run.options,
             run.scope,
             run.path,
-            true,
+            run.mode,
         );
-        if candidate.parse_error.is_some() || candidate.syntax_errors > pass.syntax_errors {
+        if candidate.parse_error.is_some()
+            || candidate.syntax_errors > pass.syntax_errors
+            || (run.mode == FixMode::Lax
+                && candidate.masked_parse_errors > pass.masked_parse_errors)
+        {
             break;
         }
         for &(rule, count) in &pass.fixers {
@@ -362,10 +367,28 @@ pub(crate) fn fix_with(source: &str, run: &FixRun<'_>, pass: LintPass) -> (Strin
 /// fixes earlier rules wrote. Running each rule alone on the current text and applying
 /// its safe fixes before moving to the next rule reproduces that ordering, including
 /// deferred lineness rules that decide whether a block is still single-line.
+fn lint_fix_pass(
+    input: &str,
+    syntax: Syntax,
+    rules: &RuleSet,
+    quiet: bool,
+    options: &LintOptions,
+    scope: &DisableScope,
+    path: Option<&Path>,
+    mode: FixMode,
+) -> LintPass {
+    if mode == FixMode::Lax {
+        lint_once_with_path_lax(input, syntax, rules, quiet, options, scope, path, true)
+    } else {
+        lint_once_with_path(input, syntax, rules, quiet, options, scope, path, true)
+    }
+}
+
 fn fix_with_sequential(
     source: &str,
     run: &FixRun<'_>,
     allowed_syntax_errors: usize,
+    allowed_masked_parse_errors: usize,
 ) -> (String, LintPass) {
     let mut current = source.to_owned();
     let empty_rules = RuleSet::default();
@@ -375,7 +398,7 @@ fn fix_with_sequential(
         let mut changed = false;
         for rule in &run.rules.active {
             let single = run.rules.with_only(rule);
-            let step = lint_once_with_path(
+            let step = lint_fix_pass(
                 &current,
                 run.syntax,
                 &single,
@@ -383,7 +406,7 @@ fn fix_with_sequential(
                 run.options,
                 run.scope,
                 run.path,
-                true,
+                run.mode,
             );
             if step.parse_error.is_some() {
                 break;
@@ -391,18 +414,35 @@ fn fix_with_sequential(
             let Some(next) = apply_fixes(&current, &step.fixes, true) else {
                 continue;
             };
-            let probe = lint_once_with_path(
-                &next,
-                run.syntax,
-                &empty_rules,
-                run.quiet,
-                run.options,
-                run.scope,
-                run.path,
-                false,
-            );
-            if probe.parse_error.is_some() || probe.syntax_errors > allowed_syntax_errors {
-                let mut lines_final = lint_once_with_path(
+            let probe = if run.mode == FixMode::Lax {
+                lint_once_with_path_lax(
+                    &next,
+                    run.syntax,
+                    &empty_rules,
+                    run.quiet,
+                    run.options,
+                    run.scope,
+                    run.path,
+                    false,
+                )
+            } else {
+                lint_once_with_path(
+                    &next,
+                    run.syntax,
+                    &empty_rules,
+                    run.quiet,
+                    run.options,
+                    run.scope,
+                    run.path,
+                    false,
+                )
+            };
+            if probe.parse_error.is_some()
+                || probe.syntax_errors > allowed_syntax_errors
+                || (run.mode == FixMode::Lax
+                    && probe.masked_parse_errors > allowed_masked_parse_errors)
+            {
+                let mut lines_final = lint_fix_pass(
                     &current,
                     run.syntax,
                     run.rules,
@@ -410,7 +450,7 @@ fn fix_with_sequential(
                     run.options,
                     run.scope,
                     run.path,
-                    true,
+                    run.mode,
                 );
                 lines_final.applied_fixers = applied_fixers;
                 return (current, lines_final);
@@ -432,7 +472,7 @@ fn fix_with_sequential(
         }
     }
 
-    let mut final_pass = lint_once_with_path(
+    let mut final_pass = lint_fix_pass(
         &current,
         run.syntax,
         run.rules,
@@ -440,7 +480,7 @@ fn fix_with_sequential(
         run.options,
         run.scope,
         run.path,
-        true,
+        run.mode,
     );
     final_pass.applied_fixers = applied_fixers;
     (current, final_pass)

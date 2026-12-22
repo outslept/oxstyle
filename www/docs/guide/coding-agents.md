@@ -50,7 +50,7 @@ npx oxstyle "src/**/*.css" --fix
 npx oxstyle "src/**/*.css" --formatter json
 ```
 
-`--fix` applies safe fixes in place. `--fix=strict` is the default and leaves files with syntax errors untouched. `--fix=lax` repairs files with recoverable parse errors but still skips fatal parse errors. See [Automatic fixes](/guide/automatic-fixes).
+`--fix` applies safe fixes in place. `--fix=strict` is the default and leaves files with syntax errors untouched. `--fix=lax` recovers files with syntax errors and applies safe fixes. See [Automatic fixes](/guide/automatic-fixes).
 
 ## In-memory input
 

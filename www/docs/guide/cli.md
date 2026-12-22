@@ -58,7 +58,7 @@ npx oxstyle --stdin --stdin-filename styles.css --fix < styles.css > styles.fixe
 
 Reports are written to stderr. `--fix` does not suppress the report for remaining problems; if error-severity problems remain, the run still exits with code `2`. Warning-severity problems alone exit `0` unless `--max-warnings` is set. See [Automatic fixes](/guide/automatic-fixes) and [Output formats](/guide/output-formats).
 
-`--fix=lax` can fix files with recoverable parse errors. Neither mode fixes files with a fatal parser error, and strict mode does not fix files with any syntax error.
+`--fix=lax` recovers files with syntax errors and applies fixes, while strict mode does not fix files with any syntax error.
 
 ### Ignore and disable options
 

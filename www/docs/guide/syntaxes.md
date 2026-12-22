@@ -87,7 +87,7 @@ A block without `lang` uses the file default (CSS, unless overridden by `--custo
 npx oxstyle "src/**/*.vue" --fix
 ```
 
-As with standalone stylesheets, strict mode skips files with syntax errors; lax mode can fix files with recoverable parse errors but never fixes fatal parser errors. See [Automatic fixes](/guide/automatic-fixes).
+As with standalone stylesheets, strict mode skips files with syntax errors; lax mode recovers and fixes files with syntax errors. See [Automatic fixes](/guide/automatic-fixes).
 
 ## Parse errors and fallbacks
 

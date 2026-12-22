@@ -121,7 +121,6 @@ Compare rule findings, positions and fixes. For supported rules, behavior follow
 | Third-party JavaScript plugins | Not executed. Built-in plugin namespaces work; other `plugins` entries warn and are ignored. |
 | JavaScript custom syntax modules | Not loaded. Built-in syntaxes are available through `--custom-syntax`, `customSyntax` and `lang`. |
 | Processors | Ignored with a config warning. |
-| Stylelint's `postcss-safe-parser` lax fix behavior | Oxstyle's `--fix=lax` can fix recoverable parse errors but never fixes a file with a fatal parser error. |
 | Out-of-order disable directives | All disable directives in the file are currently dropped instead of reporting a syntax error. |
 
 ## Node API differences

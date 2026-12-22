@@ -8,7 +8,8 @@ use cow_utils::CowUtils;
 use super::file_kind::FileKind;
 pub use super::fix::FixMode;
 use super::fix::{FixRun, Utf16Index, fix_with, non_overlapping_edit_info_with_index};
-use super::pass::lint_once_with_path;
+use super::pass::{lint_once_with_path, lint_once_with_path_lax};
+use super::safe_parse;
 use crate::{
     config::ResolvedConfig,
     diagnostic::{EditInfo, StylelintWarning},
@@ -175,16 +176,29 @@ fn lint_unguarded(
             &resolved.options
         };
     let scope = &resolved.disable_scope;
-    let pass = lint_once_with_path(
-        source,
-        syntax,
-        rules,
-        run.quiet,
-        options,
-        scope,
-        path,
-        run.fix.is_some(),
-    );
+    let pass = if matches!(run.fix, Some(FixMode::Lax)) {
+        lint_once_with_path_lax(source, syntax, rules, run.quiet, options, scope, path, true)
+    } else {
+        lint_once_with_path(
+            source,
+            syntax,
+            rules,
+            run.quiet,
+            options,
+            scope,
+            path,
+            run.fix.is_some(),
+        )
+    };
+    if run.fix == Some(FixMode::Strict)
+        && let Some(error) = pass.strict_syntax_error.clone()
+    {
+        return Outcome {
+            warnings: vec![error],
+            fixed: Some(source.to_owned()),
+            fixed_rules: Vec::new(),
+        };
+    }
     let (pass, fixed, fixed_rules) = match run.fix {
         Some(mode) if pass.parse_error.is_none() => {
             let fix_run = FixRun {
@@ -198,6 +212,11 @@ fn lint_unguarded(
             };
             // The returned pass already corresponds to the final text.
             let (fixed, pass) = fix_with(source, &fix_run, pass);
+            let fixed = if mode == FixMode::Lax {
+                safe_parse::repair(&fixed, syntax).into_owned()
+            } else {
+                fixed
+            };
             let fixed_rules = pass.applied_fixers.clone();
             (pass, Some(fixed), fixed_rules)
         }
@@ -767,7 +786,7 @@ mod tests {
     }
 
     #[test]
-    fn fatal_syntax_error_returns_the_text_unchanged() {
+    fn fatal_syntax_error_returns_the_text_unchanged_in_strict_mode() {
         let source = "a { color: red;";
         let out = lint_file_text(
             source,
@@ -777,6 +796,53 @@ mod tests {
             fixing(),
         );
         assert_eq!(out.fixed.as_deref(), Some(source));
+        assert_eq!(out.warnings.len(), 1);
+        assert_eq!(out.warnings[0].rule, "CssSyntaxError");
+    }
+
+    #[test]
+    fn lax_fix_recovers_postcss_safe_parser_syntax_errors() {
+        let lax = RunOptions {
+            fix: Some(FixMode::Lax),
+            ..RunOptions::default()
+        };
+        let zero = resolved(r#"{"rules":{"length-zero-no-unit":true}}"#);
+        let out = lint_file_text("a { top: 0px } a {", FileKind::Css, None, &zero, lax);
+        assert_eq!(out.fixed.as_deref(), Some("a { top: 0 } a {}"));
+        assert!(out.warnings.is_empty());
+
+        let out = lint_file_text(
+            "a { color: red } } b { top: 0px; }",
+            FileKind::Css,
+            None,
+            &zero,
+            lax,
+        );
+        assert_eq!(
+            out.fixed.as_deref(),
+            Some("a { color: red } b { top: 0; } }")
+        );
+        assert!(out.warnings.is_empty());
+
+        let out = lint_file_text(
+            "a { color: red; /* unclosed",
+            FileKind::Css,
+            None,
+            &zero,
+            lax,
+        );
+        assert_eq!(out.fixed.as_deref(), Some("a { color: red; /* unclosed*/}"));
+        assert!(out.warnings.is_empty());
+
+        let out = lint_file_text("// comment", FileKind::Css, None, &zero, lax);
+        assert_eq!(out.fixed.as_deref(), Some("// comment"));
+        assert!(out.warnings.is_empty());
+
+        let out = lint_file_text("a {", FileKind::Css, None, &resolved(BLOCK_NO_EMPTY), lax);
+        assert_eq!(out.fixed.as_deref(), Some("a {}"));
+        assert_eq!(out.warnings.len(), 1);
+        assert_eq!(out.warnings[0].rule, "block-no-empty");
+        assert_eq!((out.warnings[0].line, out.warnings[0].column), (1, 3));
     }
 
     #[test]

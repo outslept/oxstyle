@@ -14,6 +14,7 @@ pub(crate) mod fix;
 pub(crate) mod pass;
 mod run;
 pub mod runner;
+mod safe_parse;
 pub mod walk;
 
 pub use self::{
@@ -840,6 +841,20 @@ mod tests {
         }));
         let linted = super::lint_source("a {}", None, &config, LintSettings::default());
         assert!(linted.warnings.is_empty(), "{:?}", linted.warnings);
+    }
+
+    #[test]
+    fn lax_fix_marks_safe_parse_repairs_as_autofixed() {
+        let config = loaded(json!({ "rules": { "length-zero-no-unit": true } }));
+        let linted = super::lint_source("a { top: 0px } a {", None, &config, fixing());
+        assert!(linted.autofixed);
+        assert_eq!(linted.fixed.as_deref(), Some("a { top: 0 } a {}"));
+        assert!(linted.warnings.is_empty());
+
+        let linted = super::lint_source("// comment", None, &config, fixing());
+        assert!(!linted.autofixed);
+        assert_eq!(linted.fixed.as_deref(), Some("// comment"));
+        assert!(linted.warnings.is_empty());
     }
 
     #[test]

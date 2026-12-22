@@ -24,7 +24,7 @@ npx oxstyle "src/**/*.css" --fix=lax
 ```
 
 - **Strict** (default): only files without syntax errors are fixed, and the result must parse without errors.
-- **Lax**: files with recoverable parser errors can still be fixed. The result is rolled back if fixing introduces a fatal parse error or increases the error count. Fatal parser errors are never fixed.
+- **Lax**: files with syntax errors can be fixed using `postcss-safe-parser` recovery: unclosed blocks and comments are closed, stray closing braces are moved to the end, and safe fixes still apply. The result is rolled back if fixing increases the error count.
 
 When fixing files, Oxstyle writes changed files back to disk and reports any remaining problems. A clean run exits with code `0`; remaining problems of error severity exit with code `2`. Warning-severity problems alone still exit `0` unless `--max-warnings` is set.
 

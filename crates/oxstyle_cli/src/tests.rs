@@ -453,6 +453,40 @@ fn fix_applies_safe_fixes_to_the_text() {
 }
 
 #[test]
+fn lax_fix_recovers_syntax_errors_like_safe_parse() {
+    let cli = Cli::try_parse_from(["oxstyle", "--fix=lax"]).unwrap();
+    let config = loaded(json!({"rules": {"length-zero-no-unit": true}}));
+    let (report, fixed) = lint_source("a { top: 0px } a {", None, &config, &cli);
+    assert_eq!(fixed.as_deref(), Some("a { top: 0 } a {}"));
+    assert!(report.results[0].autofixed);
+    assert!(report.results[0].warnings.is_empty());
+
+    let (report, fixed) = lint_source("// comment", None, &config, &cli);
+    assert_eq!(fixed.as_deref(), Some("// comment"));
+    assert!(!report.results[0].autofixed);
+    assert!(report.results[0].warnings.is_empty());
+
+    let config_empty = loaded(json!({"rules": {"block-no-empty": true}}));
+    let (report, fixed) = lint_source("a {", None, &config_empty, &cli);
+    assert_eq!(fixed.as_deref(), Some("a {}"));
+    assert_eq!(report.results[0].warnings.len(), 1);
+    assert_eq!(
+        report.results[0].warnings[0].rule.as_deref(),
+        Some("block-no-empty")
+    );
+    assert_eq!(report.results[0].warnings[0].line, Some(1));
+    assert_eq!(report.results[0].warnings[0].column, Some(3));
+
+    let (report, fixed) = lint_source("a { color: red; /* unclosed", None, &config, &cli);
+    assert_eq!(fixed.as_deref(), Some("a { color: red; /* unclosed*/}"));
+    assert!(report.results[0].warnings.is_empty());
+
+    let (report, fixed) = lint_source("a { color: red } } b { top: 0px; }", None, &config, &cli);
+    assert_eq!(fixed.as_deref(), Some("a { color: red } b { top: 0; } }"));
+    assert!(report.results[0].warnings.is_empty());
+}
+
+#[test]
 fn configured_ignore_files_match_paths_under_the_config_directory() {
     let cwd = std::env::current_dir().unwrap();
     let root = cwd.join("project");
