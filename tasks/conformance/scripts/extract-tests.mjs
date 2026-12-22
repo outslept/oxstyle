@@ -53,7 +53,11 @@ const conformanceDir = path.resolve(import.meta.dirname, '..');
 const reposDir = path.join(conformanceDir, 'repos');
 const extractionCache = process.env.OXSTYLE_EXTRACT_CACHE;
 if (extractionCache && fs.existsSync(extractionCache)) {
-  fs.writeSync(1, fs.readFileSync(extractionCache));
+  await new Promise((resolve, reject) => {
+    process.stdout.write(fs.readFileSync(extractionCache), (error) =>
+      error ? reject(error) : resolve(),
+    );
+  });
   process.exit(0);
 }
 const stubDir = fs.mkdtempSync(path.join(os.tmpdir(), 'oxstyle-extract-'));
@@ -943,4 +947,6 @@ const metadata = {
 
 const serialized = JSON.stringify({ metadata, rules: out });
 if (extractionCache) fs.writeFileSync(extractionCache, serialized);
-fs.writeSync(1, serialized);
+await new Promise((resolve, reject) => {
+  process.stdout.write(serialized, (error) => (error ? reject(error) : resolve()));
+});
