@@ -17,12 +17,19 @@ pub(crate) fn repair(input: &str, syntax: Syntax) -> Cow<'_, str> {
     let bytes = input.as_bytes();
     let mut out = String::with_capacity(input.len() + 8);
     let mut depth = 0usize;
+    let mut paren_depth = 0usize;
     let mut stray_closes: Vec<String> = Vec::new();
     let mut i = 0usize;
 
     while i < bytes.len() {
+        if let Some(end) = skip_interpolation(input, bytes, i, syntax) {
+            out.push_str(&input[i..end]);
+            i = end;
+            continue;
+        }
         if matches!(bytes[i], b'u' | b'U')
-            && let Some(end) = skip_url(input, bytes, i)
+            && starts_token(bytes, i)
+            && let Some(end) = skip_url(input, bytes, i, syntax)
         {
             out.push_str(&input[i..end]);
             i = end;
@@ -47,9 +54,13 @@ pub(crate) fn repair(input: &str, syntax: Syntax) -> Cow<'_, str> {
             }
             return finish(input, out);
         }
-        if syntax != Syntax::Css && bytes[i] == b'/' && bytes.get(i + 1) == Some(&b'/') {
+        if syntax != Syntax::Css
+            && bytes[i] == b'/'
+            && bytes.get(i + 1) == Some(&b'/')
+            && starts_token(bytes, i)
+        {
             let mut end = i + 2;
-            while end < bytes.len() && !matches!(bytes[end], b'\n' | b'\r') {
+            while end < bytes.len() && !matches!(bytes[end], b'\n' | b'\r' | b'\x0c') {
                 end += 1;
             }
             out.push_str(&input[i..end]);
@@ -106,15 +117,45 @@ pub(crate) fn repair(input: &str, syntax: Syntax) -> Cow<'_, str> {
             out.push_str(&input[start..i]);
             continue;
         }
+        if bytes[i] == b'(' {
+            if let Some(close) = simple_paren_close(bytes, i) {
+                out.push_str(&input[i..=close]);
+                i = close + 1;
+                continue;
+            }
+            paren_depth += 1;
+            out.push('(');
+            i += 1;
+            continue;
+        }
+        if bytes[i] == b')' {
+            paren_depth = paren_depth.saturating_sub(1);
+            out.push(')');
+            i += 1;
+            continue;
+        }
+        if bytes[i] == b'\\' {
+            let start = i;
+            i = advance_char(input, i);
+            if i < bytes.len() {
+                i = advance_char(input, i);
+            }
+            out.push_str(&input[start..i]);
+            continue;
+        }
         match bytes[i] {
             b'{' => {
-                depth += 1;
+                if paren_depth == 0 {
+                    depth += 1;
+                }
                 out.push('{');
                 i += 1;
             }
             b'}' => {
                 i += 1;
-                if depth > 0 {
+                if paren_depth > 0 {
+                    out.push('}');
+                } else if depth > 0 {
                     depth -= 1;
                     out.push('}');
                 } else {
@@ -127,12 +168,9 @@ pub(crate) fn repair(input: &str, syntax: Syntax) -> Cow<'_, str> {
                 }
             }
             _ => {
-                if let Some(character) = input[i..].chars().next() {
-                    out.push(character);
-                    i += character.len_utf8();
-                } else {
-                    break;
-                }
+                let start = i;
+                i = advance_char(input, i);
+                out.push_str(&input[start..i]);
             }
         }
     }
@@ -156,56 +194,206 @@ fn finish(input: &str, out: String) -> Cow<'_, str> {
     }
 }
 
-/// End of a `url(...)` token starting at `at`, so braces inside URLs are copied
-/// verbatim instead of being counted as blocks.
-fn skip_url(input: &str, bytes: &[u8], at: usize) -> Option<usize> {
-    let rest = bytes.get(at..at + 3)?;
-    if !rest.eq_ignore_ascii_case(b"url") {
+fn advance_char(input: &str, at: usize) -> usize {
+    input
+        .get(at..)
+        .and_then(|text| text.chars().next())
+        .map_or(at + 1, |character| at + character.len_utf8())
+}
+
+/// Whether `url(` at `at` is not glued to a preceding word character.
+fn starts_token(bytes: &[u8], at: usize) -> bool {
+    at == 0 || is_word_end(bytes[at - 1])
+}
+
+fn is_word_end(byte: u8) -> bool {
+    matches!(
+        byte,
+        b',' | b'!'
+            | b'"'
+            | b'\''
+            | b'#'
+            | b'('
+            | b')'
+            | b':'
+            | b';'
+            | b'@'
+            | b'['
+            | b']'
+            | b'{'
+            | b'}'
+            | b' '
+            | b'\t'
+            | b'\n'
+            | b'\r'
+            | b'\x0c'
+    )
+}
+
+/// End of a simple `(...)` token PostCSS groups without descending into it.
+fn simple_paren_close(bytes: &[u8], open: usize) -> Option<usize> {
+    let offset = bytes[open + 1..].iter().position(|&byte| byte == b')')?;
+    let close = open + 1 + offset;
+    let bad = bytes[open + 1..close]
+        .iter()
+        .any(|&byte| matches!(byte, b'\r' | b'\n' | b'"' | b'\'' | b'(' | b'/' | b'\\'));
+    (!bad).then_some(close)
+}
+
+/// End of a `url(...)` token starting at `at`, following the tokenizer for
+/// `syntax`. Braces and quotes inside URLs are not structural.
+fn skip_url(input: &str, bytes: &[u8], at: usize, syntax: Syntax) -> Option<usize> {
+    if bytes
+        .get(at..at + 3)
+        .is_none_or(|part| !part.eq_ignore_ascii_case(b"url"))
+        || bytes.get(at + 3) != Some(&b'(')
+    {
         return None;
     }
-    if at > 0 {
-        let previous = bytes[at - 1];
-        if previous.is_ascii_alphanumeric() || matches!(previous, b'-' | b'_') || previous >= 0x80 {
-            return None;
+    let after = at + 4;
+    match syntax {
+        Syntax::Css => {
+            let mut first = after;
+            while matches!(
+                bytes.get(first),
+                Some(b' ' | b'\t' | b'\n' | b'\r' | b'\x0c')
+            ) {
+                first += 1;
+            }
+            if matches!(bytes.get(first), Some(b'"' | b'\'')) {
+                return None;
+            }
+            scan_closing_paren(input, bytes, after, false)
+        }
+        Syntax::Scss | Syntax::Sass => {
+            if matches!(bytes.get(after), Some(b'"' | b'\'')) {
+                return None;
+            }
+            scan_closing_paren(input, bytes, after, true)
+        }
+        Syntax::Less => {
+            if matches!(
+                bytes.get(after),
+                Some(b'"' | b'\'' | b' ' | b'\t' | b'\n' | b'\r' | b'\x0c')
+            ) {
+                return None;
+            }
+            scan_closing_paren(input, bytes, after, false)
         }
     }
-    if bytes.get(at + 3) != Some(&b'(') {
-        return None;
-    }
-    let mut i = at + 4;
-    let mut quote: Option<u8> = None;
+}
+
+fn scan_closing_paren(
+    input: &str,
+    bytes: &[u8],
+    start: usize,
+    balance_parens: bool,
+) -> Option<usize> {
+    let mut i = start;
+    let mut depth = 0usize;
     while i < bytes.len() {
         let byte = bytes[i];
-        if byte == b'\\' {
-            i += 1;
-            if let Some(character) = input.get(i..).and_then(|text| text.chars().next()) {
-                i += character.len_utf8();
+        if byte == b'\\' && !balance_parens {
+            i = advance_char(input, i);
+            if i < bytes.len() {
+                i = advance_char(input, i);
             }
             continue;
         }
-        if let Some(open) = quote {
-            if byte == open {
+        if balance_parens {
+            if byte == b'(' {
+                depth += 1;
+                i += 1;
+                continue;
+            }
+            if byte == b')' {
+                if depth == 0 {
+                    return Some(i + 1);
+                }
+                depth -= 1;
+                i += 1;
+                continue;
+            }
+        } else if byte == b')' {
+            return Some(i + 1);
+        }
+        i = advance_char(input, i);
+    }
+    None
+}
+
+/// End of an SCSS `#{...}` or Less `@{...}` / `${...}` interpolation starting
+/// at `at`. Interpolation contents are copied verbatim.
+fn skip_interpolation(input: &str, bytes: &[u8], at: usize, syntax: Syntax) -> Option<usize> {
+    let (scss, less) = match syntax {
+        Syntax::Css => return None,
+        Syntax::Scss | Syntax::Sass => (true, false),
+        Syntax::Less => (false, true),
+    };
+    let Some(&first) = bytes.get(at) else {
+        return None;
+    };
+    let starts = if scss {
+        first == b'#' && bytes.get(at + 1) == Some(&b'{')
+    } else if first == b'@' || first == b'$' {
+        bytes.get(at + 1) == Some(&b'{') && starts_token(bytes, at)
+    } else {
+        false
+    };
+    if !starts {
+        return None;
+    }
+
+    let mut depth = 1usize;
+    let mut i = at + 2;
+    let mut quote: Option<u8> = None;
+    let mut escaped = false;
+    while i < bytes.len() {
+        let byte = bytes[i];
+        if let Some(active_quote) = quote {
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' {
+                escaped = true;
+            } else if byte == active_quote {
                 quote = None;
             }
+            i = advance_char(input, i);
+            continue;
+        }
+        if byte == b'"' || byte == b'\'' {
+            quote = Some(byte);
             i += 1;
             continue;
         }
-        match byte {
-            b'"' | b'\'' => {
-                quote = Some(byte);
-                i += 1;
+        if byte == b'\\' {
+            i = advance_char(input, i);
+            if i < bytes.len() {
+                i = advance_char(input, i);
             }
-            b')' => return Some(i + 1),
-            _ => {
-                if let Some(character) = input[i..].chars().next() {
-                    i += character.len_utf8();
-                } else {
-                    break;
-                }
-            }
+            continue;
         }
+        if byte == b'}' {
+            depth -= 1;
+            i += 1;
+            if depth == 0 {
+                return Some(i);
+            }
+            continue;
+        }
+        if scss && byte == b'#' && bytes.get(i + 1) == Some(&b'{') {
+            depth += 1;
+            i += 2;
+            continue;
+        }
+        if less && (byte == b'@' || byte == b'$') && bytes.get(i + 1) == Some(&b'{') {
+            depth += 1;
+            i += 2;
+            continue;
+        }
+        i = advance_char(input, i);
     }
-    Some(bytes.len())
+    None
 }
 
 #[cfg(test)]
@@ -251,6 +439,28 @@ mod tests {
         ] {
             assert!(
                 matches!(repair(source, Syntax::Css), Cow::Borrowed(_)),
+                "{source}"
+            );
+        }
+    }
+
+    #[test]
+    fn leaves_balanced_parentheses_urls_and_interpolations_unchanged() {
+        for (source, syntax) in [
+            ("a { b: 1! url(a\"b) 2px; }", Syntax::Css),
+            ("a { --b: f(a,{b); }", Syntax::Css),
+            ("@media a (a,{b) {}", Syntax::Css),
+            ("a { b: url(x'y) c(d) e; }", Syntax::Css),
+            ("a { b: f(a{b,c); }", Syntax::Css),
+            ("a { b: url( a( b ) \\//c ) 1px; }", Syntax::Scss),
+            ("a { b: #{a // b} \"x\" // c\n\"e\"; }", Syntax::Scss),
+            ("a { --b: 1//2; }", Syntax::Scss),
+            ("a { b: 1px // c\x0c,2px ,3px; }", Syntax::Scss),
+            ("a { b: x /url(a/* ) // */) 1px ; }", Syntax::Less),
+            ("a { b: 1px // c\x0c\t2px; }", Syntax::Less),
+        ] {
+            assert!(
+                matches!(repair(source, syntax), Cow::Borrowed(_)),
                 "{source}"
             );
         }
