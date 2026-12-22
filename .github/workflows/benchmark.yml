@@ -127,8 +127,8 @@ jobs:
           REPORT_FILE: ${{ steps.report.outputs.file }}
         run: |
           comments_url="repos/${REPOSITORY}/issues/${PR_NUMBER}/comments"
-          existing_id=$(gh api --paginate --slurp "$comments_url" \
-            --jq 'add | map(select(.body | contains("<!-- oxstyle-benchmark-instructions -->"))) | .[0].id // empty')
+          existing_id=$(gh api --paginate --slurp "$comments_url" |
+            jq -r 'add | map(select(.body | contains("<!-- oxstyle-benchmark-instructions -->"))) | .[0].id // empty')
           payload=$(mktemp)
           jq -n --rawfile body "$REPORT_FILE" '{body: $body}' > "$payload"
           if [[ -n $existing_id ]]; then
