@@ -490,7 +490,7 @@ enum CacheStrategy {
     Content,
 }
 
-/// Stylelint's `.stylelintcache` file store: absolute path -> 10-character base64url
+/// Oxstyle's `.oxstylecache` file store: absolute path -> 10-character base64url
 /// SHA-256 hash of the config hash plus file metadata or content.
 #[derive(Debug)]
 pub struct FileCache {
@@ -520,7 +520,7 @@ impl FileCache {
                 return Err(CacheError::UnsupportedStrategy(other.to_owned()));
             }
         };
-        let location = cache_location.unwrap_or("./.stylelintcache");
+        let location = cache_location.unwrap_or("./.oxstylecache");
         let looks_like_dir = location.ends_with(std::path::MAIN_SEPARATOR);
         let raw_path = Path::new(location);
         let resolved = if raw_path.is_absolute() {
@@ -529,7 +529,7 @@ impl FileCache {
             normalize_path(&cwd.join(raw_path))
         };
         let cache_file = if looks_like_dir || resolved.is_dir() {
-            let default_name = format!(".stylelintcache_{}", short_hash(&cwd.to_string_lossy()));
+            let default_name = format!(".oxstylecache_{}", short_hash(&cwd.to_string_lossy()));
             resolved.join(default_name)
         } else {
             resolved
@@ -891,7 +891,7 @@ mod tests {
         assert!(!first[0].as_ref().unwrap().cached);
         assert!(!first[1].as_ref().unwrap().cached);
         assert!(!first[1].as_ref().unwrap().warnings.is_empty());
-        let cache_text = std::fs::read_to_string(dir.0.join(".stylelintcache")).unwrap();
+        let cache_text = std::fs::read_to_string(dir.0.join(".oxstylecache")).unwrap();
         assert!(cache_text.contains("clean.css"), "{cache_text}");
         assert!(!cache_text.contains("bad.css"), "{cache_text}");
 
@@ -915,7 +915,7 @@ mod tests {
         )
         .unwrap();
         let expected = cache_dir.join(format!(
-            ".stylelintcache_{}",
+            ".oxstylecache_{}",
             super::short_hash(&dir.0.to_string_lossy())
         ));
         assert_eq!(cache.cache_file, expected);
@@ -929,7 +929,7 @@ mod tests {
         assert_eq!(
             cache.cache_file,
             dir.0.join("other").join(format!(
-                ".stylelintcache_{}",
+                ".oxstylecache_{}",
                 super::short_hash(&dir.0.to_string_lossy())
             ))
         );
@@ -994,7 +994,7 @@ mod tests {
             true,
         )
         .unwrap();
-        assert!(dir.0.join(".stylelintcache").exists());
+        assert!(dir.0.join(".oxstylecache").exists());
         let config = loaded(json!({"rules": {"block-no-empty": true}}));
         let mut cache = super::FileCache::new(None, "metadata", &dir.0).unwrap();
         let _ = super::lint_files_cached(
@@ -1005,7 +1005,7 @@ mod tests {
             false,
         )
         .unwrap();
-        assert!(!dir.0.join(".stylelintcache").exists());
+        assert!(!dir.0.join(".oxstylecache").exists());
     }
 
     // ---- SourceText -------------------------------------------------------------------
