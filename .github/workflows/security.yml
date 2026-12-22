@@ -9,12 +9,16 @@ on:
     - cron: '0 6 * * 1'
   workflow_dispatch:
   workflow_call:
+    inputs:
+      release:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: security-${{ github.event_name }}-${{ github.ref }}
+  group: security-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -26,15 +30,27 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Detect release push
+        id: release_push
+        if: ${{ !inputs.release && github.event_name == 'push' && github.ref_type == 'branch' }}
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: bash .github/scripts/is-release-push.sh >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        if: steps.release_push.outputs.release_push != 'true'
         with:
           node-version: '24.24.0'
           package-manager-cache: false
       - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        if: steps.release_push.outputs.release_push != 'true'
         with:
           tool: shellcheck@0.12.0,zizmor@1.33.1
           fallback: none
       - name: Install actionlint
+        if: steps.release_push.outputs.release_push != 'true'
         shell: bash
         run: |
           curl -fsSL -o actionlint.tar.gz https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
@@ -42,8 +58,11 @@ jobs:
           tar -xzf actionlint.tar.gz actionlint
           sudo mv actionlint /usr/local/bin/
       - run: actionlint
+        if: steps.release_push.outputs.release_push != 'true'
       - run: zizmor --pedantic --strict-collection --show-audit-urls=always --format=github .github/workflows
+        if: steps.release_push.outputs.release_push != 'true'
       - name: Check workflow scripts
+        if: steps.release_push.outputs.release_push != 'true'
         run: node .github/scripts/check-workflow-scripts.mjs
 
   dependency-review:
@@ -67,8 +86,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Detect release push
+        id: release_push
+        if: ${{ !inputs.release && github.event_name == 'push' && github.ref_type == 'branch' }}
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: bash .github/scripts/is-release-push.sh >> "$GITHUB_OUTPUT"
       - name: Detect dependency policy changes
         id: dependency_policy
+        if: steps.release_push.outputs.release_push != 'true'
         shell: bash
         env:
           BEFORE_SHA: ${{ github.event.before }}

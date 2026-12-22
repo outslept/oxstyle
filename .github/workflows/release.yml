@@ -157,6 +157,8 @@ jobs:
     needs: check
     if: needs.check.outputs.run == 'true'
     uses: ./.github/workflows/security.yml # zizmor: ignore[self-repository] actionlint does not yet accept the $/... form
+    with:
+      release: true
 
   attest:
     name: Attest CLI artifacts

@@ -52,7 +52,18 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
+      - name: Detect release push
+        id: release_push
+        if: ${{ github.event_name == 'push' && github.ref_type == 'branch' }}
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: bash .github/scripts/is-release-push.sh >> "$GITHUB_OUTPUT"
+
       - name: Cache Cargo release build
+        if: steps.release_push.outputs.release_push != 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -64,6 +75,7 @@ jobs:
             cargo-release-${{ runner.os }}-${{ github.workflow }}-
             cargo-release-${{ runner.os }}-
       - name: Install Valgrind
+        if: steps.release_push.outputs.release_push != 'true'
         shell: bash
         run: |
           if ! command -v valgrind > /dev/null 2>&1; then
@@ -73,6 +85,7 @@ jobs:
 
       - name: Prepare base worktree
         id: base
+        if: steps.release_push.outputs.release_push != 'true'
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -93,11 +106,12 @@ jobs:
           fi
 
       - name: Measure head
+        if: steps.release_push.outputs.release_push != 'true'
         shell: bash
         run: bash .github/scripts/benchmark-instructions.sh measure "$GITHUB_WORKSPACE" "$RUNNER_TEMP/head.json"
 
       - name: Measure base
-        if: steps.base.outputs.dir != ''
+        if: ${{ steps.release_push.outputs.release_push != 'true' && steps.base.outputs.dir != '' }}
         shell: bash
         env:
           BASE_DIR: ${{ steps.base.outputs.dir }}
@@ -105,6 +119,7 @@ jobs:
 
       - name: Build report
         id: report
+        if: steps.release_push.outputs.release_push != 'true'
         shell: bash
         env:
           BASE_DIR: ${{ steps.base.outputs.dir }}
@@ -118,7 +133,7 @@ jobs:
           echo "file=$RUNNER_TEMP/benchmark-report.md" >> "$GITHUB_OUTPUT"
 
       - name: Comment on pull request
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        if: ${{ steps.release_push.outputs.release_push != 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

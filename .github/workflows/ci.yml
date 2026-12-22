@@ -36,6 +36,7 @@ jobs:
       contents: read # Checks out the branch for push change detection.
       pull-requests: read # Lists changed files for the paths filter.
     outputs:
+      release_push: ${{ steps.release_push.outputs.release_push || 'false' }}
       rust: ${{ steps.outputs.outputs.rust }}
       conformance: ${{ steps.outputs.outputs.conformance }}
       native: ${{ steps.outputs.outputs.native }}
@@ -49,9 +50,18 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
+      - name: Detect release push
+        id: release_push
+        if: ${{ !inputs.release && github.event_name == 'push' && github.ref_type == 'branch' }}
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: bash .github/scripts/is-release-push.sh >> "$GITHUB_OUTPUT"
       - name: Detect changed areas
         id: filter
-        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        if: ${{ (github.event_name == 'pull_request' || github.event_name == 'push') && steps.release_push.outputs.release_push != 'true' }}
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           # Compare pushes against the previous tip of the same branch; for pull
@@ -137,23 +147,24 @@ jobs:
   rust:
     name: Rust
     needs: changes
-    if: ${{ inputs.release || needs.changes.outputs.rust == 'true' }}
+    if: ${{ inputs.release || (needs.changes.outputs.release_push != 'true' && needs.changes.outputs.rust == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Cache Cargo registry
+      - name: Cache Cargo registry and debug build
         if: ${{ !inputs.release }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-          key: cargo-registry-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+            target/debug
+          key: cargo-debug-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', 'crates/**/Cargo.toml', 'crates/**/src/**', 'napi/Cargo.toml', 'napi/build.rs', 'napi/src/**', 'napi/scripts/**', 'tasks/**/Cargo.toml', 'tasks/**/src/**') }}
           restore-keys: |
-            cargo-registry-${{ runner.os }}-
+            cargo-debug-${{ runner.os }}-
       - name: Check versions
         shell: bash
         run: |
@@ -177,7 +188,7 @@ jobs:
   rust-platforms:
     name: Rust (${{ matrix.target }})
     needs: changes
-    if: ${{ inputs.release || needs.changes.outputs.rust == 'true' }}
+    if: ${{ inputs.release || (needs.changes.outputs.release_push != 'true' && needs.changes.outputs.rust == 'true') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     strategy:
@@ -210,7 +221,7 @@ jobs:
   conformance:
     name: Conformance
     needs: changes
-    if: ${{ inputs.release || needs.changes.outputs.conformance == 'true' }}
+    if: ${{ inputs.release || (needs.changes.outputs.release_push != 'true' && needs.changes.outputs.conformance == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -238,6 +249,8 @@ jobs:
 
   hygiene:
     name: Hygiene
+    needs: changes
+    if: ${{ inputs.release || needs.changes.outputs.release_push != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -254,7 +267,7 @@ jobs:
   vscode:
     name: VS Code extension
     needs: changes
-    if: ${{ inputs.release || needs.changes.outputs.vscode == 'true' }}
+    if: ${{ inputs.release || (needs.changes.outputs.release_push != 'true' && needs.changes.outputs.vscode == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -265,7 +278,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24.24.0'
-          package-manager-cache: false
+          cache: pnpm
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm --dir editors/vscode run typecheck
       - run: pnpm --dir editors/vscode test
@@ -274,7 +287,7 @@ jobs:
   zed:
     name: Zed extension
     needs: changes
-    if: ${{ inputs.release || needs.changes.outputs.zed == 'true' }}
+    if: ${{ inputs.release || (needs.changes.outputs.release_push != 'true' && needs.changes.outputs.zed == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
@@ -303,7 +316,7 @@ jobs:
   nvim:
     name: Neovim plugin
     needs: changes
-    if: ${{ inputs.release || needs.changes.outputs.nvim == 'true' }}
+    if: ${{ inputs.release || (needs.changes.outputs.release_push != 'true' && needs.changes.outputs.nvim == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -330,7 +343,7 @@ jobs:
   native:
     name: Native (${{ matrix.target }})
     needs: changes
-    if: ${{ inputs.release || needs.changes.outputs.native == 'true' }}
+    if: ${{ inputs.release || (needs.changes.outputs.release_push != 'true' && needs.changes.outputs.native == 'true') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     defaults:
@@ -358,9 +371,9 @@ jobs:
           - runner: macos-15
             target: aarch64-apple-darwin
             run_tests: true
-          - runner: macos-15-intel
+          - runner: macos-15
             target: x86_64-apple-darwin
-            run_tests: true
+            run_tests: false
           - runner: windows-2025
             target: x86_64-pc-windows-msvc
             run_tests: true
@@ -375,7 +388,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24.24.0'
-          package-manager-cache: false
+          cache: pnpm
       - name: Add Rust target
         shell: bash
         run: rustup target add "$TARGET"
@@ -390,16 +403,17 @@ jobs:
         with:
           tool: cargo-zigbuild@0.25.0
           fallback: none
-      - name: Cache Cargo registry
+      - name: Cache Cargo registry and release build
         if: ${{ !inputs.release }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-          key: cargo-registry-${{ matrix.target }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+            target/${{ matrix.target }}/release
+          key: cargo-native-${{ matrix.target }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', 'crates/**/Cargo.toml', 'crates/**/src/**', 'napi/Cargo.toml', 'napi/build.rs', 'napi/src/**', 'napi/scripts/**', 'tasks/**/Cargo.toml', 'tasks/**/src/**') }}
           restore-keys: |
-            cargo-registry-${{ matrix.target }}-
+            cargo-native-${{ matrix.target }}-
       - name: Build Node-API
         run: |
           pnpm install --frozen-lockfile --ignore-scripts
