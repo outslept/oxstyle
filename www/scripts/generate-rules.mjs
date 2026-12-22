@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const wwwDir = resolve(scriptDir, "..");
 const repoRoot = resolve(wwwDir, "..");
+
 const rulesDir = resolve(repoRoot, "crates/oxstyle/src/rules");
 const docsDir = resolve(wwwDir, "docs");
 const generatedRulesDir = resolve(docsDir, "rules");
@@ -543,6 +544,7 @@ function ruleSlug(name, prefix) {
 }
 
 const typedRuleSettings = loadTypedRuleSettings();
+
 const sourceByFile = new Map();
 const sourceOf = (file) => {
   if (!sourceByFile.has(file)) sourceByFile.set(file, readFileSync(file, "utf8"));
@@ -590,6 +592,7 @@ const groups = GROUPS.map((group) => {
 
 const seenNames = new Set();
 const seenLinks = new Set();
+
 for (const group of groups) {
   for (const rule of group.rules) {
     if (seenNames.has(rule.name)) throw new Error(`Duplicate rule "${rule.name}"`);
@@ -607,6 +610,7 @@ rmSync(generatedRulesDir, { recursive: true, force: true });
 mkdirSync(generatedRulesDir, { recursive: true });
 
 let upstreamDocCount = 0;
+
 const missingUpstreamDocs = [];
 
 for (const group of groups) {

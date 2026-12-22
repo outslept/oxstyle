@@ -1,0 +1,364 @@
+/* VitePress layout shell: header, rails, sidebar, docs frame, footer. */
+
+.Layout .VPNav .VPNavBar .divider,
+.Layout .VPNav .VPNavBar.has-sidebar .divider {
+  display: none;
+}
+
+.Layout .VPNav .VPNavBar.screen-open {
+  border-block-end: 0;
+}
+
+.Layout .VPFooter {
+  border-block-start: 0;
+}
+
+.Layout .VPNav .VPNavBar .wrapper {
+  box-shadow: 0 1px 0 var(--ox-divider);
+}
+
+.Layout .VPHome {
+  margin-block-end: 0;
+}
+
+@media (width >= 768px) {
+  .Layout::before,
+  .Layout::after {
+    content: '';
+    position: fixed;
+    inset-block-start: 0;
+    inset-block-end: 0;
+    z-index: var(--ox-z-rails);
+    inline-size: 1px;
+    background-color: var(--ox-divider);
+    pointer-events: none;
+  }
+
+  .Layout::before {
+    inset-inline-start: var(--ox-shell-offset);
+  }
+
+  .Layout::after {
+    inset-inline-end: var(--ox-shell-offset);
+  }
+}
+
+@media (width >= 768px) {
+  .Layout .VPNav {
+    z-index: var(--ox-z-nav);
+  }
+
+  .Layout .VPNav .VPNavBar {
+    background-color: var(--ox-bg);
+  }
+
+  .Layout .VPNav .VPNavBar .wrapper {
+    position: relative;
+    box-sizing: border-box;
+    inline-size: calc(100% - 2rem);
+    max-inline-size: var(--ox-layout-max-width);
+    block-size: var(--vp-nav-height);
+    margin-block: 0;
+    margin-inline: auto;
+    padding-block: 0;
+    padding-inline: 24px;
+    background-image:
+      linear-gradient(var(--ox-divider), var(--ox-divider)),
+      linear-gradient(var(--ox-divider), var(--ox-divider));
+    background-position: left top, right top;
+    background-repeat: no-repeat;
+    background-size: 1px 100%, 1px 100%;
+  }
+
+  .Layout .VPNav .VPNavBar .wrapper::before,
+  .Layout .VPNav .VPNavBar .wrapper::after {
+    content: '';
+    position: absolute;
+    inset-block-end: -4px;
+    z-index: 2;
+    box-sizing: border-box;
+    inline-size: 7px;
+    block-size: 7px;
+    border: 1px solid var(--ox-divider);
+    border-radius: 1px;
+    background-color: var(--ox-bg);
+    pointer-events: none;
+  }
+
+  .Layout .VPNav .VPNavBar .wrapper::before {
+    inset-inline-start: -3px;
+  }
+
+  .Layout .VPNav .VPNavBar .wrapper::after {
+    inset-inline-end: -3px;
+  }
+
+  .Layout .VPNav .VPNavBar .divider,
+  .Layout .VPNav .VPNavBar.has-sidebar .divider {
+    padding-inline-start: 0;
+  }
+
+  .Layout .VPNav .VPNavBar .divider .divider-line {
+    background-color: var(--ox-border);
+  }
+
+  .Layout .VPNav .VPNavBar .container {
+    inline-size: 100%;
+    max-inline-size: none;
+    block-size: 100%;
+    padding-block: 0;
+    padding-inline: 0;
+  }
+}
+
+@media (width >= 960px) {
+  .Layout .VPNav .VPNavBar.has-sidebar .wrapper {
+    padding-block: 0;
+    padding-inline: 24px;
+  }
+
+  .Layout .VPNav .VPNavBar.has-sidebar .container {
+    max-inline-size: none;
+  }
+
+  .Layout .VPNav .VPNavBar.has-sidebar .title {
+    position: static;
+    display: block flex;
+    align-items: center;
+    inline-size: auto;
+    block-size: auto;
+    padding-block: 0;
+    padding-inline: 0;
+    background-color: transparent;
+  }
+
+  .Layout .VPNav .VPNavBar.has-sidebar .content {
+    padding-inline-end: 0;
+    padding-inline-start: 0;
+  }
+
+  .Layout .VPNav .VPNavBar .VPNavBarTitle .title {
+    border-block-end-color: transparent;
+  }
+
+  .Layout .VPNav .VPNavBar .content-body {
+    margin-inline-end: 0;
+    padding-inline-end: 0;
+    background-color: transparent !important;
+  }
+}
+
+@media (width >= 768px) {
+  .Layout .VPNav .VPNavBar .content-body {
+    justify-content: flex-start;
+  }
+
+  .Layout .VPNav .VPNavBar .VPNavBarMenu {
+    order: 1;
+    margin-inline-start: 12px;
+  }
+
+  .Layout .VPNav .VPNavBar .VPNavBarMenuLink {
+    padding-block: 0;
+    padding-inline: 16px;
+  }
+
+  .Layout .VPNav .VPNavBar .VPNavBarMenu .VPFlyout .button {
+    padding-block: 0;
+    padding-inline: 16px;
+  }
+
+  .Layout .VPNav .VPNavBar .VPNavBarSearch {
+    order: 2;
+    justify-content: flex-end;
+  }
+
+  .Layout .VPNav .VPNavBar .VPNavBarTranslations,
+  .Layout .VPNav .VPNavBar .VPNavBarAppearance,
+  .Layout .VPNav .VPNavBar .VPNavBarSocialLinks,
+  .Layout .VPNav .VPNavBar .VPNavBarExtra {
+    order: 3;
+  }
+
+  .Layout .VPNav .VPNavBar .VPNavBarAppearance {
+    margin-inline-start: 16px;
+  }
+
+  .Layout .VPNav .VPNavBar .VPNavBarMenuLink,
+  .Layout .VPNav .VPNavBar .VPNavBarMenu .VPFlyout .text,
+  .Layout .VPNav .VPNavBar .VPMenuLink .link {
+    font-size: 16px;
+  }
+
+  .Layout .VPNav .VPNavBar .VPNavBarSocialLinks {
+    margin-inline-end: 0;
+    margin-inline-start: 6px;
+  }
+
+  .Layout .VPNav .VPNavBar .VPNavBarExtra {
+    margin-inline-start: 12px;
+  }
+
+  .Layout .VPNav .VPNavBar .VPNavBarExtra .label {
+    font-size: 16px;
+  }
+
+  .Layout .VPNav .VPNavBar .menu + .translations::before,
+  .Layout .VPNav .VPNavBar .menu + .appearance::before,
+  .Layout .VPNav .VPNavBar .menu + .social-links::before,
+  .Layout .VPNav .VPNavBar .translations + .appearance::before,
+  .Layout .VPNav .VPNavBar .appearance + .social-links::before {
+    content: none;
+    margin-block: 0;
+    margin-inline: 0;
+    inline-size: 0;
+    background-color: transparent;
+  }
+}
+
+@media (width < 768px) {
+  .Layout .VPNav .VPNavScreen .VPNavScreenMenuLink,
+  .Layout .VPNav .VPNavScreen .VPNavScreenMenuGroup .button,
+  .Layout .VPNav .VPNavScreen .VPNavScreenMenuGroupLink .link,
+  .Layout .VPNav .VPNavScreen .VPNavScreenAppearance .label,
+  .Layout .VPNav .VPNavBar .VPNavBarExtra .label {
+    font-size: 16px;
+  }
+}
+
+@media (width >= 960px) {
+  .Layout .VPDoc.VPDoc {
+    padding-block: 0 0;
+    padding-inline: 32px;
+  }
+
+  .Layout .VPDoc > .container > .content {
+    padding-block: 48px 128px;
+    padding-inline: 32px;
+  }
+
+  .Layout .VPSidebar {
+    inset-block-start: calc(var(--vp-nav-height) - 1px);
+    inset-inline-start: var(--ox-shell-offset);
+    box-sizing: border-box;
+    inline-size: var(--vp-sidebar-width);
+    max-inline-size: none;
+    block-size: calc(100vh - var(--vp-nav-height) + 1px);
+    padding-block: 20px 96px;
+    padding-inline: 32px;
+    border-inline-end: 1px solid var(--ox-divider);
+    background-color: var(--ox-bg);
+    opacity: 1;
+    visibility: visible;
+    box-shadow: none;
+    transform: none;
+  }
+
+  .Layout .VPSidebar .curtain {
+    display: none;
+  }
+
+  .Layout .VPContent.has-sidebar {
+    padding-inline-end: var(--ox-shell-offset);
+    padding-inline-start: calc(var(--ox-shell-offset) + var(--vp-sidebar-width));
+  }
+}
+
+.Layout.rule-page
+  .VPSidebarItem.level-1:has(> .item > .link[href^='/rules'])
+  > .item
+  > .link
+  > .text {
+  color: var(--vp-c-brand-1);
+}
+
+@media (width >= 768px) {
+  .Layout .VPLocalNav {
+    margin-inline: var(--ox-shell-offset);
+    inline-size: auto;
+  }
+}
+
+@media (width >= 768px) and (width < 960px) {
+  .Layout .VPLocalNav .menu,
+  .Layout .VPLocalNav .VPLocalNavOutlineDropdown {
+    padding-inline: 16px;
+  }
+}
+
+@media (width >= 960px) {
+  .Layout .VPLocalNav.has-sidebar {
+    padding-inline-start: var(--vp-sidebar-width);
+  }
+
+  .Layout .VPLocalNav.has-sidebar .VPLocalNavOutlineDropdown {
+    padding-inline: 64px 32px;
+  }
+}
+
+@media (width >= 960px) and (width < 1280px) {
+  .Layout .VPLocalNav.has-sidebar ~ .VPSidebar {
+    inset-block-start: calc(var(--vp-nav-height) + 48px);
+    block-size: calc(100vh - var(--vp-nav-height) - 48px + 1px);
+  }
+}
+
+@media (width >= 1280px) {
+  .Layout .VPDoc .aside-container {
+    position: sticky;
+    inset-block-start: var(--vp-nav-height);
+    box-sizing: border-box;
+    inline-size: 224px;
+    block-size: calc(100vh - var(--vp-nav-height) + 1px);
+    padding-block-start: 48px;
+    border-inline-start: 1px solid var(--ox-divider);
+    overflow-inline: hidden;
+    overflow-block: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--ox-text-3) transparent;
+  }
+
+  .Layout .VPDocAsideOutline .content {
+    border-inline-start: 0;
+  }
+
+  .Layout .VPDocAsideOutline .outline-marker {
+    inset-inline-start: 0;
+  }
+
+  .Layout .VPDocAsideOutline .outline-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .Layout .VPDocAsideOutline .outline-title::before {
+    content: '';
+    flex: none;
+    inline-size: 15px;
+    block-size: 15px;
+    background-color: var(--ox-accent-strong);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+  }
+
+  .Layout .VPDoc .aside-container::-webkit-scrollbar {
+    display: block flow;
+    inline-size: 10px;
+  }
+
+  .Layout .VPDoc .aside-curtain {
+    position: absolute;
+    inset-block-end: 0;
+    inset-inline-start: 0;
+    inline-size: 100%;
+    height: 0;
+  }
+
+  .Layout .VPDoc .aside-content {
+    min-block-size: 0;
+    padding-block-end: 32px;
+  }
+}

@@ -1,0 +1,161 @@
+@font-face {
+  font-family: 'Hanken Grotesk';
+  src: url('/fonts/hanken-grotesk-latin-ext.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  unicode-range:
+    U+0100-02BA,
+    U+02BD-02C5,
+    U+02C7-02CC,
+    U+02CE-02D7,
+    U+02DD-02FF,
+    U+0304,
+    U+0308,
+    U+0329,
+    U+1D00-1DBF,
+    U+1E00-1E9F,
+    U+1EF2-1EFF,
+    U+2020,
+    U+20A0-20AB,
+    U+20AD-20C4,
+    U+2113,
+    U+2C60-2C7F,
+    U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Hanken Grotesk';
+  src: url('/fonts/hanken-grotesk-latin.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  unicode-range:
+    U+0000-00FF,
+    U+0131,
+    U+0152-0153,
+    U+02BB-02BC,
+    U+02C6,
+    U+02DA,
+    U+02DC,
+    U+0304,
+    U+0308,
+    U+0329,
+    U+2000-206F,
+    U+20AC,
+    U+2122,
+    U+2191,
+    U+2193,
+    U+2212,
+    U+2215,
+    U+FEFF,
+    U+FFFD;
+}
+
+html {
+  scrollbar-gutter: stable;
+}
+
+*::-webkit-scrollbar {
+  inline-size: 10px;
+  block-size: 10px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-color: var(--ox-text-3);
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: var(--ox-text-2);
+}
+
+*::-webkit-scrollbar-thumb:active {
+  background-color: var(--ox-accent-strong);
+}
+
+@supports (-moz-appearance: none) {
+  html,
+  body,
+  .VPSidebar,
+  .VPDoc .aside-container,
+  .vp-doc pre,
+  .vp-doc table {
+    scrollbar-width: thin;
+    scrollbar-color: var(--ox-text-3) transparent;
+  }
+}
+
+.ox-button {
+  display: inline flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 42px;
+  padding-block: 0.5rem;
+  padding-inline: 1rem;
+  border: 1px solid transparent;
+  border-radius: var(--ox-radius-md);
+  font-size: var(--ox-text-base);
+  font-weight: var(--ox-weight-semibold);
+  line-height: 1.5;
+  text-decoration: none;
+  transition:
+    background-color var(--ox-duration-base) var(--ox-ease-out),
+    border-color var(--ox-duration-base) var(--ox-ease-out),
+    color var(--ox-duration-base) var(--ox-ease-out);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ox-button {
+    transition:
+      background-color var(--ox-duration-base) var(--ox-ease-out),
+      border-color var(--ox-duration-base) var(--ox-ease-out),
+      color var(--ox-duration-base) var(--ox-ease-out),
+      transform var(--ox-duration-fast) var(--ox-ease-out);
+  }
+
+  .ox-button:active {
+    transform: scale(0.98);
+  }
+}
+
+.ox-button--primary {
+  border-color: var(--ox-accent);
+  background-color: var(--ox-accent);
+  color: var(--ox-on-accent);
+}
+
+.ox-button--secondary {
+  border-color: var(--ox-border);
+  background-color: transparent;
+  color: var(--ox-text);
+}
+
+.ox-button:focus-visible {
+  outline: 2px solid var(--ox-focus-ring);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ox-button--primary:hover {
+    border-color: color-mix(in oklab, var(--ox-accent) 88%, var(--vp-c-white));
+    background-color: color-mix(in oklab, var(--ox-accent) 88%, var(--vp-c-white));
+    color: var(--ox-on-accent);
+  }
+
+  .ox-button--secondary:hover {
+    border-color: var(--ox-text-2);
+    background-color: var(--vp-c-default-soft);
+    color: var(--ox-text);
+  }
+}

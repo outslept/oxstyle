@@ -2,6 +2,10 @@ packages:
   - napi
   - editors/vscode
   - tasks/benchmark
+  - www
+
+allowBuilds:
+  esbuild: true
 
 blockExoticSubdeps: false
 

@@ -1,0 +1,212 @@
+---
+title: Editor setup
+description: Set up Oxstyle in VS Code, Zed, Neovim or any LSP editor
+outline: deep
+---
+
+# Editor setup
+
+Oxstyle ships a native language server. Start it over stdio with `oxstyle --lsp` or use one of the editor integrations below. The server provides diagnostics, quick fixes, disable-comment completions, formatting and fix-all code actions.
+
+## Visual Studio Code
+
+Install the Oxstyle extension from the VS Code Marketplace or Open VSX, or build a platform-specific VSIX from `editors/vscode`.
+
+Features:
+
+- Inline diagnostics with rule codes and documentation links.
+- Quick fixes for fixable problems and actions that generate `oxstyle-disable` comments. The block-comment completion snippet inserts a matching `oxstyle-enable` comment.
+- Fix all auto-fixable problems on save with `source.fixAll.oxstyle`.
+- Document formatting.
+- Completion snippets for `oxstyle-disable*` comments.
+- Commands for workspace linting, linting files matching a glob, clearing diagnostics, restarting the server, showing the output channel and applying autofixes.
+- Works without a config file and discovers `.oxstylerc.json`, `.oxstylerc.jsonc`, `oxstyle.config.ts`, `oxstyle.config.mts` and `.oxstyleignore`.
+
+The extension resolves a server in this order:
+
+1. `oxstyle.serverPath` (an executable or a JavaScript CLI module)
+2. A workspace-installed `oxstyle` npm package (`node_modules/oxstyle/src-js/cli.js`)
+3. A bundled platform binary
+4. A checkout build at `target/release/oxstyle` or `target/debug/oxstyle`
+5. `oxstyle` on `PATH`
+
+Common settings live under `oxstyle.*`:
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `oxstyle.enable` | `true` | Enable or disable the extension. |
+| `oxstyle.run` | `"onType"` | Lint on change (`onType`) or only on save (`onSave`). |
+| `oxstyle.validate` | `["css", "postcss"]` | Language identifiers to lint. Add `scss`, `less`, `sass`, etc. |
+| `oxstyle.snippet` | `["css", "postcss"]` | Languages that receive disable-comment completions. |
+| `oxstyle.serverPath` | `""` | Explicit server executable or JavaScript CLI module. |
+| `oxstyle.runtime` | `null` | Node.js binary used when running the workspace npm package. |
+| `oxstyle.execArgv` | `null` | Extra Node.js arguments for the workspace npm package. |
+| `oxstyle.logLevel` | `"info"` | Extension and server log level. |
+| `oxstyle.config` | `null` | Inline config object; skips config-file lookup when set. |
+| `oxstyle.configFile` | `""` | Explicit config file path. |
+| `oxstyle.configBasedir` | `""` | Base directory for relative config paths. |
+| `oxstyle.customSyntax` | `""` | Built-in syntax override. |
+| `oxstyle.ignorePath` | `""` | Explicit ignore file path. |
+| `oxstyle.ignoreDisables` | `false` | Ignore disable comments and report the problems they suppress. |
+| `oxstyle.reportNeedlessDisables` | `false` | Report disable comments that suppress nothing. |
+| `oxstyle.reportInvalidScopeDisables` | `false` | Report disable comments for rules not listed in the config. |
+| `oxstyle.reportDescriptionlessDisables` | `false` | Report disable comments without a description. |
+| `oxstyle.codeAction.disableRuleComment` | `{"location":"separateLine"}` | Disable-comment location (`separateLine` or `sameLine`) for the line quick fix. |
+| `oxstyle.rules.customizations` | `[]` | Per-rule or wildcard severity overrides. |
+| `oxstyle.lintFiles.glob` | `"**/*.css"` | Glob used by workspace lint commands. |
+
+To lint SCSS as well:
+
+```json
+{
+  "oxstyle.validate": ["css", "postcss", "scss"],
+  "oxstyle.lintFiles.glob": "**/*.{css,scss}"
+}
+```
+
+Fix on save:
+
+```json
+{
+  "editor.codeActionsOnSave": {
+    "source.fixAll.oxstyle": "explicit"
+  }
+}
+```
+
+Tasks can also consume diagnostics with the contributed `$oxstyle-compact` and `$oxstyle-unix` problem matchers.
+
+The language server uses the same configuration discovery and built-in syntaxes as the CLI, including JavaScript or TypeScript config files when Node.js is available. JavaScript plugins and JavaScript custom syntax modules are still not executed.
+
+## Zed
+
+Install the Zed extension from the extension marketplace or install `editors/zed` as a dev extension. The extension is published as `oxstyle-lsp` and reads settings under `lsp.oxstyle`.
+
+The language server is resolved in this order:
+
+1. `lsp.oxstyle.binary.path`
+2. `oxstyle` on the worktree `PATH`
+3. The matching Oxstyle release binary downloaded from GitHub
+
+Example settings:
+
+```json
+{
+  "lsp": {
+    "oxstyle": {
+      "binary": {
+        "path": "/absolute/path/to/oxstyle",
+        "arguments": ["--lsp"],
+        "env": {
+          "OXSTYLE_LOG_LEVEL": "debug"
+        }
+      },
+      "settings": {
+        "validate": ["css", "postcss", "scss", "less", "sass"],
+        "config": null,
+        "configFile": "",
+        "configBasedir": "",
+        "customSyntax": "",
+        "ignorePath": "",
+        "ignoreDisables": false,
+        "reportNeedlessDisables": false,
+        "reportInvalidScopeDisables": false,
+        "reportDescriptionlessDisables": false,
+        "snippet": ["css", "postcss"],
+        "codeAction": {
+          "disableRuleComment": {
+            "location": "separateLine"
+          }
+        },
+        "rules": {
+          "customizations": []
+        }
+      }
+    }
+  },
+  "languages": {
+    "SCSS": { "language_servers": ["oxstyle", "..."] },
+    "LESS": { "language_servers": ["oxstyle", "..."] },
+    "Sass": { "language_servers": ["oxstyle", "..."] }
+  }
+}
+```
+
+Fix on save in Zed uses the `source.fixAll.oxstyle` code action:
+
+```json
+{
+  "languages": {
+    "CSS": {
+      "formatter": [{ "code_action": "source.fixAll.oxstyle" }]
+    }
+  }
+}
+```
+
+## Neovim
+
+The plugin requires Neovim 0.11 or newer because it uses `vim.lsp.config` and `vim.lsp.enable`. Add `editors/nvim` to your runtimepath, or unpack the `oxstyle-nvim-v<version>.tar.gz` release archive into a package directory.
+
+With `lazy.nvim`:
+
+```lua
+{
+  dir = '/path/to/oxstyle/editors/nvim',
+  config = function()
+    require('oxstyle').setup()
+  end,
+}
+```
+
+The server needs an `oxstyle` executable on `PATH`, or an explicit `cmd`:
+
+```lua
+require('oxstyle').setup({
+  cmd = { '/absolute/path/to/oxstyle', '--lsp' },
+  settings = {
+    validate = { 'css', 'postcss', 'scss', 'less', 'sass', 'sugarss' },
+    config = nil,
+    configFile = '',
+    configBasedir = '',
+    customSyntax = '',
+    ignorePath = '',
+    ignoreDisables = false,
+    reportNeedlessDisables = false,
+    reportInvalidScopeDisables = false,
+    reportDescriptionlessDisables = false,
+    snippet = { 'css', 'postcss' },
+    codeAction = {
+      disableRuleComment = { location = 'separateLine' },
+    },
+    rules = { customizations = {} },
+  },
+})
+```
+
+The plugin enables CSS, SCSS, Less, Sass, PostCSS and SugarSS filetypes. It adds diagnostics, quick fixes, disable-comment actions, formatting, snippets and these commands:
+
+- `:OxstyleFixAll` applies all auto-fixable problems through `source.fixAll.oxstyle`.
+- `:OxstyleRestart` restarts Oxstyle language server clients.
+- `:OxstyleLintWorkspace` lints workspace files.
+- `:OxstyleClearProblems` clears diagnostics published by Oxstyle.
+
+You can also configure Neovim's LSP client directly:
+
+```lua
+vim.lsp.config('oxstyle', {
+  cmd = { 'oxstyle', '--lsp' },
+  filetypes = { 'css', 'scss', 'less', 'sass', 'postcss', 'sugarss' },
+})
+vim.lsp.enable('oxstyle')
+```
+
+## Other editors
+
+Start the language server over stdio:
+
+```sh
+oxstyle --lsp
+```
+
+The server implements the Stylelint language-server protocol surface: full document synchronization, push diagnostics, code actions (`quickfix` and `source.fixAll.oxstyle`), formatting, disable-comment completions, workspace folders, watched-file updates and workspace configuration. See [LSP config reference](/guide/lsp-config) for every setting and command.

@@ -1,0 +1,179 @@
+/*
+ * Design tokens for oxstyle docs.
+ *
+ * Primitives hold the palette in OKLCH. Semantic tokens name the job and use
+ * light-dark() so both schemes live in one place. The VitePress --vp-*
+ * variables map onto these tokens so the default theme and custom components
+ * share one source of truth.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* Accent: coral red */
+  --ox-coral-300: oklch(79.2% 0.121 14.5deg);
+  --ox-coral-400: oklch(73.9% 0.161 16.2deg);
+  --ox-coral-500: oklch(66.9% 0.219 20.9deg);
+  --ox-coral-700: oklch(57.8% 0.207 22deg);
+  --ox-coral-800: oklch(53.2% 0.195 22.3deg);
+
+  /* Status */
+  --ox-green-400: oklch(77.9% 0.165 157.3deg);
+  --ox-green-600: oklch(51.1% 0.11 158.4deg);
+
+  /* Neutral primitives */
+  --ox-neutral-0: oklch(100% 0 0deg);
+  --ox-neutral-50: oklch(96.3% 0.009 100deg);
+  --ox-neutral-100: oklch(92.1% 0.004 301.4deg);
+  --ox-neutral-200: oklch(86.5% 0.011 303.1deg);
+  --ox-neutral-500: oklch(62.3% 0.018 313.5deg);
+  --ox-neutral-600: oklch(51.3% 0.019 313.5deg);
+  --ox-neutral-850: oklch(21.9% 0.024 299.7deg);
+  --ox-neutral-900: oklch(20.6% 0.012 277.8deg);
+  --ox-neutral-925: oklch(18.8% 0.016 296.3deg);
+  --ox-neutral-950: oklch(14.9% 0.02 299.4deg);
+  --ox-neutral-750: oklch(33.7% 0.023 311.2deg);
+  --ox-neutral-800: oklch(29.1% 0.021 305.7deg);
+  --ox-neutral-650: oklch(42.2% 0.033 306.5deg);
+  --ox-neutral-450: oklch(71.6% 0.02 309.7deg);
+  --ox-neutral-550: oklch(57.6% 0.021 309.6deg);
+
+  /* Typography */
+  --ox-font-sans:
+    'Hanken Grotesk',
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+  --ox-font-mono:
+    'JetBrains Mono',
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Monaco,
+    Consolas,
+    monospace;
+  --ox-text-xs: 0.75rem;
+  --ox-text-sm: 0.8125rem;
+  --ox-text-base: 1rem;
+  --ox-text-body: 1.125rem;
+  --ox-text-title: 1.5rem;
+  --ox-text-heading: 2.5rem;
+  --ox-text-display: 3.75rem;
+  --ox-leading-tight: 1.12;
+  --ox-leading-snug: 1.25;
+  --ox-leading-body: 1.65;
+  --ox-weight-regular: 400;
+  --ox-weight-medium: 500;
+  --ox-weight-semibold: 600;
+  --ox-weight-bold: 700;
+  --ox-tracking-tight: -0.02em;
+  --ox-tracking-label: 0.08em;
+
+  /* Spacing (4px base) */
+  --ox-space-1: 0.25rem;
+  --ox-space-2: 0.5rem;
+  --ox-space-3: 0.75rem;
+  --ox-space-4: 1rem;
+  --ox-space-5: 1.25rem;
+  --ox-space-6: 1.5rem;
+  --ox-space-8: 2rem;
+  --ox-space-10: 2.5rem;
+  --ox-space-12: 3rem;
+  --ox-space-14: 3.5rem;
+  --ox-space-16: 4rem;
+  --ox-space-18: 4.5rem;
+
+  /* Radii */
+  --ox-radius-xs: 4px;
+  --ox-radius-sm: 6px;
+  --ox-radius-md: 8px;
+  --ox-radius-lg: 10px;
+  --ox-radius-xl: 12px;
+  --ox-radius-pill: 999px;
+
+  /* Motion */
+  --ox-duration-fast: 120ms;
+  --ox-duration-base: 150ms;
+  --ox-duration-slow: 220ms;
+  --ox-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ox-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+
+  /* Layout */
+  --ox-layout-max-width: 90rem;
+  --ox-shell-offset: max(1rem, calc((100% - var(--ox-layout-max-width)) / 2));
+  --ox-z-rails: 34;
+  --ox-z-ticks: 35;
+  --ox-z-nav: 36;
+  --ox-z-popover: 40;
+
+  /* Surfaces */
+  --ox-bg: light-dark(var(--ox-neutral-0), oklch(20.6% 0.012 277.8deg));
+  --ox-bg-subtle: light-dark(var(--ox-neutral-50), var(--ox-neutral-950));
+  --ox-bg-soft: light-dark(var(--ox-neutral-50), var(--ox-neutral-925));
+  --ox-bg-raised: light-dark(var(--ox-neutral-0), var(--ox-neutral-850));
+
+  /* Text */
+  --ox-text: light-dark(oklch(20.6% 0.012 277.8deg), var(--ox-neutral-0));
+  --ox-text-2: light-dark(var(--ox-neutral-600), var(--ox-neutral-450));
+  --ox-text-3: light-dark(var(--ox-neutral-500), var(--ox-neutral-550));
+
+  /* Borders */
+  --ox-border: light-dark(var(--ox-neutral-100), var(--ox-neutral-750));
+  --ox-divider: light-dark(var(--ox-neutral-100), var(--ox-neutral-800));
+  --ox-border-strong: light-dark(var(--ox-neutral-200), var(--ox-neutral-650));
+
+  /* Editor syntax */
+  --ox-code-sel: light-dark(oklch(53.3% 0.117 61.3deg), oklch(76.3% 0.119 63.9deg));
+  --ox-code-prop: light-dark(oklch(52% 0.194 261.5deg), oklch(77.1% 0.12 253.7deg));
+  --ox-code-val: light-dark(oklch(51.1% 0.086 186.4deg), oklch(81.8% 0.1 155.6deg));
+  --ox-code-punc: light-dark(var(--ox-neutral-500), oklch(63.2% 0.028 303.2deg));
+
+  /* Interaction */
+  --ox-surface-hover: light-dark(color-mix(in oklab, oklch(20.6% 0.012 277.8deg) 6%, transparent), color-mix(in oklab, var(--ox-neutral-0) 7%, transparent));
+  --ox-accent: var(--ox-coral-500);
+  --ox-accent-strong: light-dark(var(--ox-coral-700), var(--ox-coral-400));
+  --ox-accent-hover: light-dark(var(--ox-coral-800), var(--ox-coral-300));
+  --ox-accent-soft: light-dark(color-mix(in oklab, var(--ox-coral-500) 12%, transparent), color-mix(in oklab, var(--ox-coral-500) 16%, transparent));
+  --ox-on-accent: oklch(20.6% 0.012 277.8deg);
+  --ox-success: light-dark(var(--ox-green-600), var(--ox-green-400));
+  --ox-success-soft: light-dark(color-mix(in oklab, var(--ox-green-600) 12%, transparent), color-mix(in oklab, var(--ox-green-400) 14%, transparent));
+  --ox-focus-ring: var(--ox-accent-strong);
+
+  /* Elevation */
+  --ox-popover-shadow:
+    0 6px 20px light-dark(oklch(14.9% 0.02 299.4deg / 12%), oklch(0% 0 0deg / 36%)),
+    0 1px 2px light-dark(oklch(14.9% 0.02 299.4deg / 6%), oklch(0% 0 0deg / 24%));
+}
+
+.dark {
+  color-scheme: dark;
+}
+
+:root,
+.dark {
+  /* VitePress compatibility layer */
+  --vp-layout-max-width: var(--ox-layout-max-width);
+  --vp-font-family-base: var(--ox-font-sans);
+  --vp-font-family-mono: var(--ox-font-mono);
+  --vp-c-text-1: var(--ox-text);
+  --vp-c-text-2: var(--ox-text-2);
+  --vp-c-text-3: var(--ox-text-3);
+  --vp-c-bg: var(--ox-bg);
+  --vp-c-bg-alt: var(--ox-bg-subtle);
+  --vp-c-bg-soft: var(--ox-bg-soft);
+  --vp-c-bg-elv: var(--ox-bg-raised);
+  --vp-sidebar-bg-color: var(--ox-bg);
+  --vp-c-border: var(--ox-border);
+  --vp-c-divider: var(--ox-divider);
+  --vp-c-gutter: var(--ox-divider);
+  --vp-c-brand-1: var(--ox-accent-strong);
+  --vp-c-brand-2: var(--ox-accent-hover);
+  --vp-c-brand-3: var(--ox-accent);
+  --vp-c-brand-soft: var(--ox-accent-soft);
+  --vp-code-color: var(--ox-accent-strong);
+  --vp-c-success-1: var(--ox-success);
+  --vp-c-success-soft: var(--ox-success-soft);
+}
