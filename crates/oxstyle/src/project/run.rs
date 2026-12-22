@@ -12,7 +12,7 @@ use serde_json::Value;
 
 use super::{
     FileCache, Ignores, LintError, LintSettings, Linted, ProjectError, UsageError, absolute,
-    lint_files_cached, lint_source,
+    error::INVALID_FORMATTER_OPTION_MESSAGE, lint_files_cached, lint_source,
 };
 use crate::{
     config::{ConfigPool, LoadedConfig},
@@ -53,7 +53,7 @@ impl Formatter {
     /// without Node's stack trace (D21).
     #[must_use]
     pub fn invalid_option_message() -> &'static str {
-        "You must use a valid formatter option: \"compact\", \"json\", \"string\", \"tap\", \"unix\", \"verbose\" or a function"
+        INVALID_FORMATTER_OPTION_MESSAGE
     }
 }
 
