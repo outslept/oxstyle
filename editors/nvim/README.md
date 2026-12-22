@@ -1,7 +1,10 @@
-# oxstyle for Neovim
+# Oxstyle for Neovim
 
 CSS, SCSS, Sass and Less linting for Neovim, powered by the native
-[oxstyle](https://github.com/outslept/oxstyle) language server.
+[Oxstyle](https://github.com/outslept/oxstyle) language server.
+
+See the [Editor setup](https://oxstyle.vercel.app/guide/editors) page for the shared settings
+and other integrations.
 
 Requires Neovim 0.11 or newer (uses `vim.lsp.config` and `vim.lsp.enable`).
 
@@ -31,7 +34,7 @@ Add this plugin directory to Neovim's runtimepath with your plugin manager. For 
 ```
 
 Alternatively, download `oxstyle-nvim-v<version>.tar.gz` from the
-[oxstyle releases](https://github.com/outslept/oxstyle/releases) and unpack `oxstyle.nvim` into a
+[Oxstyle releases](https://github.com/outslept/oxstyle/releases) and unpack `oxstyle.nvim` into a
 Neovim package directory on `runtimepath`:
 
 ```sh
@@ -50,8 +53,8 @@ require('oxstyle').setup({
 
 ## Setup and settings
 
-Call `require('oxstyle').setup()` to register oxstyle with Neovim's built-in LSP client and enable
-it for CSS, SCSS, Less, Sass, PostCSS and SugarSS filetypes. Pass `settings` using the oxstyle
+Call `require('oxstyle').setup()` to register Oxstyle with Neovim's built-in LSP client and enable
+it for CSS, SCSS, Less, Sass, PostCSS and SugarSS filetypes. Pass `settings` using the Oxstyle
 language server fields directly:
 
 ```lua
@@ -98,9 +101,9 @@ vim.lsp.enable('oxstyle')
 
 - `:OxstyleFixAll` — apply all auto-fixable problems in the current buffer using the
   `source.fixAll.oxstyle` code action.
-- `:OxstyleRestart` — restart oxstyle language server clients.
-- `:OxstyleLintWorkspace` — ask oxstyle to lint all files in the workspace.
-- `:OxstyleClearProblems` — clear diagnostics published by oxstyle.
+- `:OxstyleRestart` — restart Oxstyle language server clients.
+- `:OxstyleLintWorkspace` — ask Oxstyle to lint all files in the workspace.
+- `:OxstyleClearProblems` — clear diagnostics published by Oxstyle.
 
 Formatting and code actions are also available through Neovim's standard LSP commands:
 

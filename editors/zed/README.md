@@ -1,7 +1,10 @@
-# oxstyle for Zed
+# Oxstyle for Zed
 
 CSS, SCSS, Sass and Less linting for [Zed](https://zed.dev), powered by the native
-[oxstyle](https://github.com/outslept/oxstyle) language server.
+[Oxstyle](https://github.com/outslept/oxstyle) language server.
+
+See the [Editor setup](https://oxstyle.vercel.app/guide/editors) page for the shared settings
+and other integrations.
 
 ## Features
 
@@ -9,7 +12,7 @@ CSS, SCSS, Sass and Less linting for [Zed](https://zed.dev), powered by the nati
 - Quick fixes for auto-fixable problems and generated `oxstyle-disable` / `oxstyle-enable`
   comments (`stylelint-disable` directives are also recognized).
 - Fix all problems on save with the `source.fixAll.oxstyle` code action.
-- Document formatting through the oxstyle formatter service.
+- Document formatting through the Oxstyle formatter service.
 - Completion snippets for `oxstyle-disable*` comments.
 - Configuration discovery using `.oxstylerc.json`, `.oxstylerc.jsonc`, `oxstyle.config.ts`,
   `oxstyle.config.mts` and `.oxstyleignore`.
@@ -21,12 +24,12 @@ from `editors/zed`.
 
 ## Language server
 
-The extension resolves the oxstyle language server in this order:
+The extension resolves the Oxstyle language server in this order:
 
 1. The explicit `lsp.oxstyle.binary.path` setting.
 2. An `oxstyle` binary found on the worktree `PATH` (including a workspace-installed npm
    package's bin directory when present on `PATH`).
-3. The latest oxstyle release binary downloaded from GitHub for the current platform.
+3. The latest Oxstyle release binary downloaded from GitHub for the current platform.
 
 The managed download uses the release archives published at
 [`outslept/oxstyle` releases](https://github.com/outslept/oxstyle/releases). Prebuilt binaries are
@@ -53,7 +56,7 @@ environment variables with `binary.arguments` and `binary.env`:
 
 ## Configuration
 
-Settings under `lsp.oxstyle.settings` use the same fields as the oxstyle language server. The
+Settings under `lsp.oxstyle.settings` use the same fields as the Oxstyle language server. The
 default `validate` list enables `css` and `postcss`; add `scss`, `less`, or `sass` to lint those
 languages too:
 
@@ -121,7 +124,7 @@ settings in Zed:
 
 ### Fix on save
 
-Enable the oxstyle fix-all code action in your language formatter chain:
+Enable the Oxstyle fix-all code action in your language formatter chain:
 
 ```json
 {
@@ -138,7 +141,7 @@ Enable the oxstyle fix-all code action in your language formatter chain:
 ## Publishing
 
 The extension is published under the ID `oxstyle-lsp` (language-server extensions use an `-lsp`
-suffix in the Zed registry). This directory is the extension root inside the oxstyle repository,
+suffix in the Zed registry). This directory is the extension root inside the Oxstyle repository,
 so the `zed-industries/extensions` entry points at the repository submodule with
 `path = "editors/zed"`. The extension code is MIT-licensed; see [`LICENSE`](LICENSE). The
 version and `CHANGELOG.md` are generated from `napi/CHANGELOG.md` by the release version script;

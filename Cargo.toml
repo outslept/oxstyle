@@ -14,7 +14,7 @@ edition = "2024"
 rust-version = "1.100.0"
 authors = ["outslept"]
 repository = "https://github.com/outslept/oxstyle"
-homepage = "https://github.com/outslept/oxstyle#readme"
+homepage = "https://oxstyle.vercel.app/"
 license = "MIT"
 
 [workspace.dependencies]

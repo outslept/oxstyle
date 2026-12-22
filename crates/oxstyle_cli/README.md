@@ -1,6 +1,6 @@
 # oxstyle_cli
 
-Command-line interface for [oxstyle](https://github.com/outslept/oxstyle), a drop-in
+Command-line interface for [Oxstyle](https://github.com/outslept/oxstyle), a drop-in
 Stylelint replacement written in Rust.
 
 This crate owns the `oxstyle` binary: it wires command-line options into the lint workflow,
@@ -27,8 +27,8 @@ oxstyle --lsp
 
 Exit codes are `0` for success, `1` for runtime failures, `2` for lint problems or an
 exceeded warning limit, `64` for invalid command-line usage and `78` for configuration errors.
-See the [repository README](https://github.com/outslept/oxstyle#command-line-reference) for the
-full flag reference and behavior.
+See the [CLI reference](https://oxstyle.vercel.app/guide/cli) for the full flag reference and
+behavior.
 
 ## Tests
 

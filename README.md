@@ -1,7 +1,7 @@
-# oxstyle - oxidized stylelint
+# Oxstyle - oxidized Stylelint
 
-oxstyle is a CSS, SCSS, Sass and Less linter written in Rust and a drop-in replacement for
-Stylelint. 
+Oxstyle is a CSS, SCSS, Sass and Less linter written in Rust and a drop-in replacement for
+Stylelint.
 
 The built-in rule set contains 320 rules: 153 standard Stylelint rules, 4 rules from
 `stylelint-order`, 71 from `stylelint-scss`, 6 from `stylelint-less` and 86 from
@@ -23,10 +23,14 @@ cargo install --path crates/oxstyle_cli --bin oxstyle
 
 ## Documentation
 
-- [Quick start](#quick-start) walks through linting and fixing one stylesheet.
-- [Command line reference](#command-line-reference), [Configuration reference](#configuration-reference)
-  and [Files and ignores](#files-and-ignores) cover flags, config keys and syntax handling.
-- [Editor integration](#editor-integration) covers usage outside the CLI.
+Full documentation is at [oxstyle.vercel.app](https://oxstyle.vercel.app/).
+
+- [Quickstart](https://oxstyle.vercel.app/guide/quickstart) walks through linting and fixing one stylesheet.
+- [CLI reference](https://oxstyle.vercel.app/guide/cli), [Configuration reference](https://oxstyle.vercel.app/guide/config-reference)
+  and [Ignore files](https://oxstyle.vercel.app/guide/ignore-files) cover flags, config keys and syntax handling.
+- [Rules reference](https://oxstyle.vercel.app/rules/) lists every built-in rule.
+- [Editor setup](https://oxstyle.vercel.app/guide/editors) covers usage outside the CLI.
+- [From Stylelint](https://oxstyle.vercel.app/guide/migration-from-stylelint) covers migration.
 - [Conformance](#conformance) explains how compatibility is measured. Development setup and
   contribution workflow live in [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -46,7 +50,7 @@ This walkthrough takes one stylesheet from a lint error to a fixed file.
    a { color: red; color: blue; }
    ```
 
-3. Run `npx oxstyle styles.css`. No config is required: oxstyle uses the built-in
+3. Run `npx oxstyle styles.css`. No config is required: Oxstyle uses the built-in
    `recommended` preset (and its SCSS/Less variants). It reports
    `Duplicate property "color" (declaration-block-no-duplicate-properties)` on stderr and
    exits with code 2.
@@ -64,7 +68,7 @@ completely; create `.oxstylerc.json`, `.oxstylerc.jsonc`, `oxstyle.config.ts` or
 `oxstyle [OPTIONS] [PATH_OR_GLOB]...`
 
 Paths can be files, directories or quoted globs; prefix a glob with `!` to exclude it. With no
-paths and no piped input, oxstyle prints help and exits 0.
+paths and no piped input, Oxstyle prints help and exits 0.
 
 | Option | Meaning |
 | --- | --- |
@@ -85,7 +89,7 @@ paths and no piped input, oxstyle prints help and exits 0.
 | `--max-warnings <N>` | Exit with code 2 when the warning count exceeds `N` |
 | `--ignore-disables` and `--report-needless-disables`, `--report-invalid-scope-disables`, `--report-descriptionless-disables`, `--report-unscoped-disables` | Ignore disable comments or report suspicious ones |
 | `-o, --output-file <PATH>` | Also write the uncolored report to a file |
-| `--lsp` | Start the oxstyle language server over stdio |
+| `--lsp` | Start the Oxstyle language server over stdio |
 
 Exit codes are 0 for success, 1 for a runtime failure, 2 for lint problems or an exceeded
 `--max-warnings` limit, 64 for invalid command-line usage and 78 for a configuration error.
@@ -160,7 +164,7 @@ Nothing matched exits 1 unless `--allow-empty-input` is set.
 
 ### Visual Studio Code
 
-The extension in [`editors/vscode`](editors/vscode/README.md) turns oxstyle into a native
+The extension in [`editors/vscode`](editors/vscode/README.md) turns Oxstyle into a native
 VS Code linter: diagnostics, quick fixes, disable-comment actions, fix-all on save,
 formatting, disable-comment completions, workspace lint commands and problem matchers.
 Settings and commands use the `oxstyle.*` namespace. See the
@@ -169,17 +173,17 @@ instructions.
 
 ### Zed
 
-The extension in [`editors/zed`](editors/zed/README.md) provides oxstyle linting for Zed:
+The extension in [`editors/zed`](editors/zed/README.md) provides Oxstyle linting for Zed:
 diagnostics, quick fixes, disable-comment actions, fix-all code actions, formatting and
 disable-comment completions. The language server settings live under `lsp.oxstyle`. It uses an
 explicit `lsp.oxstyle.binary.path`, `oxstyle` on the worktree `PATH`, or downloads the matching
-oxstyle release binary from GitHub. See the [extension README](editors/zed/README.md) for
+Oxstyle release binary from GitHub. See the [extension README](editors/zed/README.md) for
 installation, settings and development instructions.
 
 ### Neovim
 
 The plugin in [`editors/nvim`](editors/nvim/README.md) configures Neovim's built-in LSP client
-for oxstyle: diagnostics, quick fixes, disable-comment actions, formatting, completion snippets
+for Oxstyle: diagnostics, quick fixes, disable-comment actions, formatting, completion snippets
 and the `:OxstyleFixAll`, `:OxstyleRestart`, `:OxstyleLintWorkspace` and
 `:OxstyleClearProblems` commands. Add the directory to `runtimepath` and call
 `require('oxstyle').setup()`; server settings are passed through `setup({ settings = ... })`.

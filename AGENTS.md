@@ -1,4 +1,4 @@
-# AGENTS.md - AI Assistant Guide for oxstyle
+# AGENTS.md - AI Assistant Guide for Oxstyle
 
 `oxstyle` is a **drop-in replacement for Stylelint**: same CLI, config files, rule names,
 options, messages, positions, fixes and exit codes, in Rust. It parses with `oxc_css_parser`
@@ -6,7 +6,7 @@ options, messages, positions, fixes and exit codes, in Rust. It parses with `oxc
 
 ## Compatibility contract
 
-Stylelint is the single owner of behaviour. When oxstyle and Stylelint differ, oxstyle is
+Stylelint is the single owner of behaviour. When Oxstyle and Stylelint differ, Oxstyle is
 wrong even if its answer looks more sensible; match bugs users depend on.
 
 - **Rule names/options:** same names, option shapes, defaults and invalid-option errors.
@@ -97,7 +97,7 @@ runs `utils::` plus importing rule modules, a run-engine change runs `project::`
 ## Implementation rules
 
 - **Port rules from Stylelint source and tests:** same options, check order, message, and every
-  `accept`/`reject` case (positions and fix output) before oxstyle-specific cases. Tests first:
+  `accept`/`reject` case (positions and fix output) before Oxstyle-specific cases. Tests first:
   RED -> GREEN -> REFACTOR, name tests after behaviour, assert the "must not report" side first.
 - Parse options once at rule construction, never per node. Messages use shared helpers for
   `message`/`url`/`severity`. Fixes are span edits applied by `project::fix`.
@@ -111,7 +111,7 @@ runs `utils::` plus importing rule modules, a run-engine change runs `project::`
   (`line_comment_end`), and add every new scanner to `scanners_survive_every_short_string`.
   `utils/scan/` layout: `skip`, `gap`, `at_rule`, `value`, `declaration`, `selector`, `media`,
   `nesting`; shared helpers stay `pub(super)`.
-- **Config:** accept everything Stylelint accepts; no oxstyle-only keys. `ConfigStore::resolve`
+- **Config:** accept everything Stylelint accepts; no Oxstyle-only keys. `ConfigStore::resolve`
   caches `Arc<ResolvedConfig>`; compiled `RuleSet` is built lazily once per resolved config.
   `Config::from_json_str` is test-only; production goes through `extend::resolve_root` and
   `raw::build_node` and returns issues.

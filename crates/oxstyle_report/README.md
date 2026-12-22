@@ -1,7 +1,9 @@
 # oxstyle_report
 
 Stylelint-compatible result model and report formatters for
-[oxstyle](https://github.com/outslept/oxstyle).
+[Oxstyle](https://github.com/outslept/oxstyle).
+
+Documentation is at [oxstyle.vercel.app](https://oxstyle.vercel.app/).
 
 This crate owns the shared `Report`, `LintResult`, `Warning` and metadata types and renders
 the six built-in Stylelint formatters: `compact`, `json`, `string`, `tap`, `unix` and

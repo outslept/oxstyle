@@ -1,7 +1,7 @@
 # oxstyle_language_server
 
 This crate provides a [Language Server Protocol](https://microsoft.github.io/language-server-protocol/)
-server for [oxstyle](https://github.com/outslept/oxstyle), a Stylelint-compatible CSS, SCSS,
+server for [Oxstyle](https://github.com/outslept/oxstyle), a Stylelint-compatible CSS, SCSS,
 Sass and Less linter written in Rust. The server is used by `oxstyle --lsp` and powers the
 native VS Code, Zed and Neovim integrations.
 
@@ -123,7 +123,7 @@ applies the LSP `FormattingOptions` to the document:
 
 Formatting is direct whitespace formatting, matching the Stylelint language server's
 `indentation`, `no-missing-end-of-source-newline` and `no-eol-whitespace` options without
-requiring those rules in the oxstyle configuration.
+requiring those rules in the Oxstyle configuration.
 
 ## Supported LSP Specifications
 
@@ -237,5 +237,6 @@ unregisters all dynamically registered document formatters.
 cargo test --locked -p oxstyle_language_server
 ```
 
-See the [repository README](https://github.com/outslept/oxstyle#editor-integration) for native
-editor integration details and links to the VS Code, Zed and Neovim extension READMEs.
+See the [Editor setup](https://oxstyle.vercel.app/guide/editors) page for the VS Code, Zed and
+Neovim extensions, and the [LSP config reference](https://oxstyle.vercel.app/guide/lsp-config)
+for settings and commands.

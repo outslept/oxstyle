@@ -1,8 +1,10 @@
-# Contributing to oxstyle
+# Contributing to Oxstyle
 
-Thanks for taking the time to contribute. oxstyle is a Rust reimplementation of Stylelint for
+Thanks for taking the time to contribute. Oxstyle is a Rust reimplementation of Stylelint for
 CSS, SCSS, Sass and Less. The goal is compatibility with Stylelint's CLI, configuration,
 rules, diagnostics and fixes, without requiring Node.js at lint time.
+
+User documentation is published at [oxstyle.vercel.app](https://oxstyle.vercel.app/).
 
 Please be respectful and constructive in issues, reviews and discussions.
 
@@ -27,7 +29,7 @@ Please be respectful and constructive in issues, reviews and discussions.
 Contributions are welcome at every level:
 
 - Report incorrect lint results, parser errors, crashes, bad fixes or wrong positions. Include
-  the input, syntax, configuration, expected output from Stylelint and the actual oxstyle
+  the input, syntax, configuration, expected output from Stylelint and the actual Oxstyle
   output.
 - Add or fix rules, configuration handling, CLI behavior, formatters or editor integration.
 - Add regression cases from real stylesheets and port rule tests from upstream Stylelint
@@ -90,6 +92,9 @@ Rust, Node.js and `just`, and installs the toolchain pinned by `rust-toolchain.t
 - `editors/vscode/` contains the TypeScript VS Code extension client for the language server.
 - `editors/zed/` contains the Rust Zed extension for the language server.
 - `editors/nvim/` contains the Lua Neovim plugin for the language server.
+- `www/` contains the VitePress site published at [oxstyle.vercel.app](https://oxstyle.vercel.app/).
+  Generated rule pages are committed; run `pnpm --dir www run sync:rules` after changing rule
+  metadata or docs.
 - `tasks/conformance/` extracts and runs upstream rule tests; `tasks/benchmark/` contains the
   Criterion pipeline benchmarks and real-world Stylelint comparison.
 
@@ -151,7 +156,7 @@ corresponding upstream repository and its tests.
    Stylelint, and fixes are span edits applied by `project::fix`.
 5. Port every `accept` and `reject` case from the upstream test file first, including options,
    message, `line`, `column`, `endLine`, `endColumn` and fix output. Then add any
-   oxstyle-specific edge cases. Tests live in the rule file and use `Tester`.
+   Oxstyle-specific edge cases. Tests live in the rule file and use `Tester`.
 
 A typical rule test looks like this:
 
@@ -204,7 +209,7 @@ not report" cases before the violations.
 ### Conformance suite
 
 `tasks/conformance` extracts rule tests from pinned checkouts of Stylelint, `stylelint-order`,
-`stylelint-scss`, `stylelint-less` and `stylelint-stylistic`, runs them against oxstyle, and
+`stylelint-scss`, `stylelint-less` and `stylelint-stylistic`, runs them against Oxstyle, and
 compares warnings, positions, fixes and `EditInfo`. The snapshots live in `tasks/conformance/snapshots/`;
 see [`tasks/conformance/README.md`](tasks/conformance/README.md) for the runner and snapshot layout.
 
@@ -405,5 +410,5 @@ Stylelint behavior you expect usually gets a faster answer.
 
 ## License
 
-By contributing to oxstyle, you agree that your contributions are licensed under the
+By contributing to Oxstyle, you agree that your contributions are licensed under the
 [MIT License](LICENSE.md).

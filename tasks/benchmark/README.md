@@ -1,4 +1,4 @@
-# Benchmark for oxstyle and Stylelint
+# Benchmark for Oxstyle and Stylelint
 
 Manifest-driven comparison against Stylelint on six pinned real-world projects
 using the same Stylelint config and file set:
@@ -42,7 +42,7 @@ Single-machine run; timings are indicative and vary with host load.
 
 ### Diagnostic parity
 
-| Project | Files matched | Rules supported | Stylelint diagnostics | oxstyle diagnostics | Diagnostic parity |
+| Project | Files matched | Rules supported | Stylelint diagnostics | Oxstyle diagnostics | Diagnostic parity |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | carbon-svelte | 289 | 108 | 4694 | 4694 | 100.0% |
 | gitlab | 231 | 108 | 4266 | 4266 | 100.0% |
@@ -57,7 +57,7 @@ Median (p95) milliseconds from 20 measured passes after 5 warmup passes.
 `oxstyle` default uses 4 Rayon threads; `Stylelint (concurrency 4)` uses the
 preview build's concurrency option.
 
-| Project | Files | oxstyle (1 thread) | oxstyle (default threads) | Stylelint (1 thread) | Stylelint (concurrency 4) | Comparison: Stylelint 1 thread vs oxstyle 1 thread | Comparison: Stylelint concurrency 4 vs oxstyle default threads |
+| Project | Files | Oxstyle (1 thread) | Oxstyle (default threads) | Stylelint (1 thread) | Stylelint (concurrency 4) | Comparison: Stylelint 1 thread vs Oxstyle 1 thread | Comparison: Stylelint concurrency 4 vs Oxstyle default threads |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | carbon-svelte | 289 | 175.5 (188.3) | 94.8 (101.7) | 7275.9 (8492.9) | 7045.2 (7446.4) | 41.5x | 74.4x |
 | gitlab | 231 | 103.9 (108.2) | 61.2 (66.5) | 1563.3 (1642.0) | 3404.0 (3449.9) | 15.1x | 55.6x |
@@ -71,7 +71,7 @@ preview build's concurrency option.
 Hyperfine mean ± standard deviation milliseconds from 5 measured runs after 1
 warmup run, including process startup and file discovery.
 
-| Project | Files | oxstyle (default threads) | oxstyle (1 thread) | Stylelint | Comparison: Stylelint vs oxstyle |
+| Project | Files | Oxstyle (default threads) | Oxstyle (1 thread) | Stylelint | Comparison: Stylelint vs Oxstyle |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | carbon-svelte | 289 | 101.9 ± 3.0 | 204.6 ± 3.7 | 7711.6 ± 39.6 | 75.7x |
 | gitlab | 231 | 75.9 ± 4.9 | 144.4 ± 2.4 | 2876.0 ± 32.5 | 37.9x |

@@ -82,7 +82,7 @@ export default defineConfig({
             link: `${repository}/releases/latest`,
           },
           { text: 'Changelog', link: `${repository}/releases` },
-          { text: 'Contributing', link: `${repository}/blob/main/CONTRIBUTING.md` },
+          { text: 'Contributing', link: `${repository}/blob/dev/CONTRIBUTING.md` },
         ],
       },
     ],

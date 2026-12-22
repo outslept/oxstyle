@@ -1,6 +1,6 @@
-# oxstyle
+# Oxstyle
 
 CSS, SCSS, Sass, and Less linter with Stylelint-compatible rules.
 
-See the [repository README](https://github.com/outslept/oxstyle#readme) for configuration,
-CLI and Node API documentation.
+Read the [Oxstyle documentation](https://oxstyle.vercel.app/) for configuration, CLI and
+Node API reference.

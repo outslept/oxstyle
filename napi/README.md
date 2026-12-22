@@ -1,6 +1,6 @@
-# oxstyle
+# Oxstyle
 
-Node.js bindings for [oxstyle](https://github.com/outslept/oxstyle), a CSS, SCSS, Sass and
+Node.js bindings for [Oxstyle](https://github.com/outslept/oxstyle), a CSS, SCSS, Sass and
 Less linter written in Rust with a Stylelint-compatible API.
 
 ## Install
@@ -78,8 +78,9 @@ npx oxstyle --help
 
 ## Documentation
 
-The project website has the full CLI, configuration, rule, API and compatibility reference.
-See [`CONTRIBUTING.md`](https://github.com/outslept/oxstyle/blob/dev/CONTRIBUTING.md) for
+Full CLI, configuration, rule, API and compatibility documentation is at
+[oxstyle.vercel.app](https://oxstyle.vercel.app/). See
+[`CONTRIBUTING.md`](https://github.com/outslept/oxstyle/blob/dev/CONTRIBUTING.md) for
 development setup, tests and releases.
 
 ## License

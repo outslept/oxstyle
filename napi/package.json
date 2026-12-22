@@ -10,7 +10,7 @@
     "linter",
     "stylelint"
   ],
-  "homepage": "https://github.com/outslept/oxstyle#readme",
+  "homepage": "https://oxstyle.vercel.app/",
   "bugs": {
     "url": "https://github.com/outslept/oxstyle/issues"
   },

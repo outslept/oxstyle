@@ -18,8 +18,8 @@ anc = "anc"
 noet = "noet"
 
 # Match Inside a Word - Case Insensitive
-# Malformed CSS tokens and short identifiers used as fixtures by rule tests.
 [default.extend-words]
+# Malformed CSS tokens and short identifiers used as fixtures by rule tests.
 abd = "abd"
 ba = "ba"
 blok = "blok"
@@ -42,6 +42,13 @@ uper = "uper"
 wdth = "wdth"
 widht = "widht"
 witdh = "witdh"
+# Intentional misspellings and upstream prose used in generated rule docs.
+befor = "befor"
+buton = "buton"
+confuguration = "confuguration"
+identifer = "identifer"
+leves = "leves"
+unncessary = "unncessary"
 
 [files]
 # Include .github, .cargo, etc.

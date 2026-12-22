@@ -1,7 +1,10 @@
-# oxstyle for Visual Studio Code
+# Oxstyle for Visual Studio Code
 
 CSS, SCSS, Sass, Less and Stylelint-compatible linting for VS Code, powered by the native
-[oxstyle](https://github.com/outslept/oxstyle) language server.
+[Oxstyle](https://github.com/outslept/oxstyle) language server.
+
+See the [Editor setup](https://oxstyle.vercel.app/guide/editors) page for the shared settings
+and other integrations.
 
 ## Features
 
@@ -9,7 +12,7 @@ CSS, SCSS, Sass, Less and Stylelint-compatible linting for VS Code, powered by t
 - Quick fixes for auto-fixable problems and generated `oxstyle-disable` / `oxstyle-enable`
   comments (`stylelint-disable` directives are also recognized).
 - Fix all problems on save with `source.fixAll.oxstyle` in `editor.codeActionsOnSave`.
-- Document formatting through the oxstyle formatter service.
+- Document formatting through the Oxstyle formatter service.
 - Completion snippets for `oxstyle-disable*` comments.
 - Commands for linting the workspace, linting all files matching a glob, clearing diagnostics,
   restarting the server, showing the output channel and applying autofixes.
@@ -20,7 +23,7 @@ CSS, SCSS, Sass, Less and Stylelint-compatible linting for VS Code, powered by t
 
 ## Requirements
 
-The extension needs an oxstyle language server. It resolves one in this order:
+The extension needs an Oxstyle language server. It resolves one in this order:
 
 1. `oxstyle.serverPath` (an executable, or a JavaScript CLI module if you want to run a
    workspace-installed npm package).
@@ -45,7 +48,7 @@ The most commonly used settings are:
 | `oxstyle.run` | `"onType"` | Lint on each change (`onType`) or only on save (`onSave`). |
 | `oxstyle.validate` | `["css", "postcss"]` | Language identifiers to lint. Add `scss`, `less`, `sass`, etc. as needed. |
 | `oxstyle.snippet` | `["css", "postcss"]` | Language identifiers that receive disable-comment completions. |
-| `oxstyle.serverPath` | `""` | Path to an oxstyle executable or JavaScript CLI module. Supports `${workspaceFolder}`. |
+| `oxstyle.serverPath` | `""` | Path to an Oxstyle executable or JavaScript CLI module. Supports `${workspaceFolder}`. |
 | `oxstyle.runtime` | `null` | Node.js binary used only when launching the workspace npm package. |
 | `oxstyle.execArgv` | `null` | Extra Node.js arguments used only when launching the workspace npm package. |
 | `oxstyle.logLevel` | `"info"` | Log level for the extension and server. |
@@ -62,7 +65,7 @@ The most commonly used settings are:
 | `oxstyle.rules.customizations` | `[]` | Override diagnostic severities by rule name or wildcard. |
 | `oxstyle.lintFiles.glob` | `"**/*.css"` | Glob used by **Lint All Files** and **Lint Workspace Folder**. |
 
-All extension settings use the `oxstyle.*` namespace. oxstyle reads `.oxstylerc.json`,
+All extension settings use the `oxstyle.*` namespace. Oxstyle reads `.oxstylerc.json`,
 `.oxstylerc.jsonc`, `oxstyle.config.ts` and `oxstyle.config.mts`. Directive comments use
 `oxstyle-disable*`; existing `stylelint-disable*` comments are recognized too.
 
@@ -77,12 +80,12 @@ For example, to lint SCSS as well:
 
 ## Commands
 
-- **oxstyle: Fix All Auto-fixable Problems** (`oxstyle.executeAutofix`)
-- **oxstyle: Lint All Files** (`oxstyle.lintAllFiles`)
-- **oxstyle: Lint Workspace Folder** (`oxstyle.lintWorkspaceFolder`)
-- **oxstyle: Clear All Problems** (`oxstyle.clearAllProblems`)
-- **oxstyle: Restart oxstyle Server** (`oxstyle.restart`)
-- **oxstyle: Show Output Channel** (`oxstyle.showOutputChannel`)
+- **Oxstyle: Fix All Auto-fixable Problems** (`oxstyle.executeAutofix`)
+- **Oxstyle: Lint All Files** (`oxstyle.lintAllFiles`)
+- **Oxstyle: Lint Workspace Folder** (`oxstyle.lintWorkspaceFolder`)
+- **Oxstyle: Clear All Problems** (`oxstyle.clearAllProblems`)
+- **Oxstyle: Restart Oxstyle Server** (`oxstyle.restart`)
+- **Oxstyle: Show Output Channel** (`oxstyle.showOutputChannel`)
 
 ## Auto-fix on save
 
@@ -108,7 +111,7 @@ Disable it for specific languages if needed:
 
 ## Problem matchers
 
-Tasks can turn oxstyle formatter output into the Problems panel using the contributed
+Tasks can turn Oxstyle formatter output into the Problems panel using the contributed
 `$oxstyle-compact` and `$oxstyle-unix` problem matchers.
 
 ## Development
@@ -146,7 +149,7 @@ these targets and publishes them to the VS Code Marketplace and Open VSX through
 
 The extension currently uses the same native language server as `oxstyle --lsp`. JavaScript or
 TypeScript configuration files, JavaScript plugins and custom syntax modules are part of the
-oxstyle roadmap; the native server reads JSON configuration files and built-in syntaxes.
+Oxstyle roadmap; the native server reads JSON configuration files and built-in syntaxes.
 
 ## License
 
