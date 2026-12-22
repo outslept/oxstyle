@@ -12,9 +12,10 @@ There is no separate agent SDK or MCP server. Agents should call the CLI or conn
 
 ## Machine-readable results
 
-Use `--formatter json` when an agent needs to inspect diagnostics:
+Use `--formatter agent` for a compact one-line-per-problem report, or `--formatter json` when an agent needs the full structured diagnostics:
 
 ```sh
+npx oxstyle "src/**/*.{css,scss,less}" --formatter agent
 npx oxstyle "src/**/*.{css,scss,less}" --formatter json
 ```
 

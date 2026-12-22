@@ -1,9 +1,8 @@
 //! Byte-compatible ports of the Stylelint formatters.
 //!
-//! The module implements `compact`, `json`, `string`, `tap`, `unix` and `verbose`.
-//! The acceptance criterion is byte equality with Stylelint's output, not semantic
-//! equivalence, so the quirks of the original are preserved and documented on the
-//! functions that carry them.
+//! The module implements `agent`, `compact`, `github`, `gitlab`, `json`, `string`,
+//! `tap`, `unix` and `verbose`. The Stylelint formatters are byte-compatible with
+//! Stylelint's output.
 //!
 //! Terminal probes follow Stylelint's TTY and environment behavior.
 //!
@@ -24,7 +23,8 @@ use std::path::Path;
 
 use crate::Formatter;
 use crate::formatters::{
-    Style, compact_report, json_report, string_report, tap_report, unix_report, verbose_report,
+    Style, agent_report, compact_report, github_report, gitlab_report, json_report, string_report,
+    tap_report, unix_report, verbose_report,
 };
 use crate::presentation::use_color;
 use crate::presentation::{ColorChoice, Terminal};
@@ -85,7 +85,10 @@ impl<'a> Context<'a> {
 #[must_use]
 pub(crate) fn render(formatter: Formatter, entries: &[LintResult], ctx: &Context<'_>) -> String {
     match formatter {
+        Formatter::Agent => agent_report(entries, ctx),
         Formatter::Compact => compact_report(entries),
+        Formatter::Github => github_report(entries, ctx),
+        Formatter::Gitlab => gitlab_report(entries, ctx),
         Formatter::Json => json_report(entries),
         Formatter::String => string_report(entries, ctx),
         Formatter::Tap => tap_report(entries),
@@ -158,19 +161,248 @@ mod tests {
         assert_eq!(Formatter::from_name("json"), Some(Formatter::Json));
         assert_eq!(Formatter::from_name("verbose"), Some(Formatter::Verbose));
         assert_eq!(
-            Formatter::from_name("github"),
-            None,
-            "`github` is not ported"
-        );
-        assert_eq!(
             "tap".parse::<Formatter>(),
             Ok(Formatter::Tap),
             "`FromStr` and `from_name` must agree",
         );
+    }
+
+    #[test]
+    fn agent_github_and_gitlab_formatters_are_accepted_differs_from_stylelint() {
+        assert_eq!(Formatter::from_name("agent"), Some(Formatter::Agent));
+        assert_eq!(Formatter::from_name("github"), Some(Formatter::Github));
+        assert_eq!(Formatter::from_name("gitlab"), Some(Formatter::Gitlab));
+        assert_eq!(Formatter::from_name("sarif"), None);
         assert_eq!(
             Formatter::invalid_option_message(),
-            "You must use a valid formatter option: \"compact\", \"json\", \"string\", \"tap\", \"unix\", \"verbose\" or a function"
+            "You must use a valid formatter option: \"agent\", \"compact\", \"github\", \"gitlab\", \"json\", \"string\", \"tap\", \"unix\", \"verbose\" or a function"
         );
+    }
+
+    #[test]
+    fn agent_report_prints_one_compact_line_per_warning() {
+        let mut error = warning(
+            Some(1),
+            Some(13),
+            "color-hex-length",
+            Severity::Error,
+            "Expected \"#ffffff\" to be \"#fff\" (color-hex-length)",
+        );
+        error.end_line = Some(1);
+        error.end_column = Some(20);
+        let warning = warning(
+            Some(2),
+            Some(3),
+            "block-no-empty",
+            Severity::Warning,
+            "Unexpected  empty\nblock (block-no-empty)",
+        );
+        let data = entry("/work/src/app.css", vec![error, warning]);
+        let metadata = FxHashMap::default();
+        let ctx = Context {
+            cwd: Path::new("/work"),
+            process_cwd: Path::new("/"),
+            color: ColorChoice::Never,
+            terminal: terminal(),
+            rule_metadata: &metadata,
+        };
+        assert_eq!(
+            agent_report(&[data], &ctx),
+            concat!(
+                "src/app.css:1:13: error color-hex-length: Expected \"#ffffff\" to be \"#fff\"\n",
+                "src/app.css:2:3: warning block-no-empty: Unexpected empty block\n",
+            )
+        );
+    }
+
+    #[test]
+    fn agent_report_handles_missing_rules_positions_and_empty_input() {
+        let metadata = FxHashMap::default();
+        let ctx = context(terminal(), &metadata);
+        assert_eq!(agent_report(&[], &ctx), "");
+        assert_eq!(agent_report(&[entry("clean.css", Vec::new())], &ctx), "");
+        let mut warning = warning(None, None, "r", Severity::Error, "Bad\tmessage");
+        warning.rule = None;
+        let data = entry("<input css 1>", vec![warning]);
+        assert_eq!(
+            agent_report(&[data], &ctx),
+            "<input css 1>: error: Bad message\n"
+        );
+    }
+
+    #[test]
+    fn agent_report_folds_parse_errors_into_warnings() {
+        let metadata = FxHashMap::default();
+        let ctx = context(terminal(), &metadata);
+        let mut data = entry("a.css", Vec::new());
+        data.parse_errors.push(ParseError {
+            line: Some(1),
+            column: Some(2),
+            stylelint_type: "CssSyntaxError".to_owned(),
+            text: "Unknown word".to_owned(),
+        });
+        assert_eq!(
+            agent_report(&[data], &ctx),
+            "a.css:1:2: error CssSyntaxError: Unknown word\n"
+        );
+    }
+
+    #[test]
+    fn github_report_prints_annotations_and_summary() {
+        let metadata = FxHashMap::default();
+        let ctx = Context {
+            cwd: Path::new("/work"),
+            process_cwd: Path::new("/"),
+            color: ColorChoice::Never,
+            terminal: terminal(),
+            rule_metadata: &metadata,
+        };
+        let mut error = warning(
+            Some(1),
+            Some(2),
+            "r",
+            Severity::Error,
+            "Unexpected \"foo\"\nnext (r)",
+        );
+        error.end_line = Some(1);
+        error.end_column = Some(4);
+        let data = entry("/work/a,b%c.css", vec![error]);
+        assert_eq!(
+            github_report(&[data], &ctx),
+            concat!(
+                "::error file=a%2Cb%25c.css,line=1,endLine=1,col=2,endColumn=4,title=r::a,b%25c.css:1:2: Unexpected \"foo\"%0Anext\n",
+                "\nFound 0 warnings and 1 error.\n",
+            )
+        );
+    }
+
+    #[test]
+    fn github_report_handles_fileless_warnings_and_empty_results() {
+        let metadata = FxHashMap::default();
+        let ctx = context(terminal(), &metadata);
+        assert_eq!(github_report(&[], &ctx), "Found 0 warnings and 0 errors.\n");
+        let fileless = warning(
+            None,
+            None,
+            "scope/rule",
+            Severity::Warning,
+            "warning message",
+        );
+        let mut data = entry("clean.css", Vec::new());
+        data.source = None;
+        data.warnings.push(fileless);
+        assert_eq!(
+            github_report(&[data], &ctx),
+            concat!(
+                "::warning title=scope/rule::warning message\n",
+                "\nFound 1 warning and 0 errors.\n",
+            )
+        );
+        let mut fallback = entry("clean.css", Vec::new());
+        fallback
+            .warnings
+            .push(warning(Some(1), Some(1), "", Severity::Error, "Oops"));
+        fallback.warnings[0].rule = None;
+        assert_eq!(
+            github_report(&[fallback], &ctx),
+            concat!(
+                "::error file=clean.css,line=1,endLine=1,col=1,endColumn=1,title=oxstyle::clean.css:1:1: Oops\n",
+                "\nFound 0 warnings and 1 error.\n",
+            )
+        );
+    }
+
+    #[test]
+    fn gitlab_report_prints_code_quality_json() {
+        let metadata = FxHashMap::default();
+        let ctx = context(terminal(), &metadata);
+        assert_eq!(gitlab_report(&[], &ctx), "[]");
+        let mut error = warning(
+            Some(1),
+            Some(2),
+            "color-no-invalid-hex",
+            Severity::Error,
+            "Unexpected invalid hex color \"#00\" (color-no-invalid-hex)",
+        );
+        error.end_line = Some(1);
+        error.end_column = Some(5);
+        let data = entry("a.css", vec![error]);
+        let text = gitlab_report(&[data], &ctx);
+        assert!(text.starts_with("[\n  {\n    \"description\":"), "{text}");
+        assert!(
+            text.contains("\"check_name\": \"color-no-invalid-hex\""),
+            "{text}"
+        );
+        assert!(text.contains("\"severity\": \"critical\""), "{text}");
+        assert!(text.contains("\"path\": \"a.css\""), "{text}");
+        assert!(text.contains("\"begin\": 1"), "{text}");
+        assert!(text.ends_with("\n  }\n]"), "{text}");
+        let value: serde_json::Value = serde_json::from_str(&text).expect("valid JSON");
+        assert_eq!(
+            value[0]["description"],
+            "Unexpected invalid hex color \"#00\""
+        );
+        assert!(
+            value[0]["fingerprint"]
+                .as_str()
+                .expect("fingerprint")
+                .chars()
+                .all(|character| character.is_ascii_hexdigit())
+        );
+    }
+
+    #[test]
+    fn gitlab_report_maps_severities_and_keeps_distinct_fingerprints() {
+        let metadata = FxHashMap::default();
+        let ctx = context(terminal(), &metadata);
+        let data = entry(
+            "a.css",
+            vec![
+                warning(Some(1), Some(1), "warning-rule", Severity::Warning, "Warn"),
+                warning(Some(1), Some(1), "info-rule", Severity::Info, "Info"),
+                warning(Some(1), Some(1), "success-rule", Severity::Success, "Ok"),
+            ],
+        );
+        let value: serde_json::Value =
+            serde_json::from_str(&gitlab_report(&[data], &ctx)).expect("valid JSON");
+        assert_eq!(value[0]["severity"], "major");
+        assert_eq!(value[1]["severity"], "minor");
+        assert_eq!(value[2]["severity"], "info");
+        let fingerprints: std::collections::BTreeSet<&str> = value
+            .as_array()
+            .expect("array")
+            .iter()
+            .map(|issue| issue["fingerprint"].as_str().expect("fingerprint"))
+            .collect();
+        assert_eq!(fingerprints.len(), 3);
+    }
+
+    #[test]
+    fn gitlab_report_paths_are_relative_to_the_git_root() {
+        let dir =
+            std::env::temp_dir().join(format!("oxstyle-report-gitlab-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let repo = dir.join("repo");
+        let subdir = repo.join("packages").join("foo");
+        std::fs::create_dir_all(&subdir).expect("create temp dirs");
+        std::fs::create_dir_all(repo.join(".git")).expect("create fake git dir");
+        let metadata = FxHashMap::default();
+        let ctx = Context {
+            cwd: &subdir,
+            process_cwd: Path::new("/"),
+            color: ColorChoice::Never,
+            terminal: terminal(),
+            rule_metadata: &metadata,
+        };
+        let source = subdir.join("a.css").display().to_string();
+        let data = entry(
+            &source,
+            vec![warning(Some(1), Some(1), "r", Severity::Error, "Oops")],
+        );
+        let value: serde_json::Value =
+            serde_json::from_str(&gitlab_report(&[data], &ctx)).expect("valid JSON");
+        assert_eq!(value[0]["location"]["path"], "packages/foo/a.css");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -1557,6 +1789,26 @@ mod tests {
                 tap_report(&[report_for(severity.clone())]).contains(&format!("severity: {name}")),
                 "tap severity {name}"
             );
+            assert!(
+                agent_report(&[report_for(severity.clone())], &ctx)
+                    .contains(&format!("a.css:1:1: {name} r: Unexpected foo")),
+                "agent severity {name}"
+            );
+            assert!(
+                github_report(&[report_for(severity.clone())], &ctx)
+                    .contains("::warning file=a.css,line=1,endLine=1,col=1,endColumn=1,title=r::"),
+                "github severity {name}"
+            );
+            let gitlab_severity = match name {
+                "info" => "minor",
+                "success" => "info",
+                _ => "major",
+            };
+            assert!(
+                gitlab_report(&[report_for(severity.clone())], &ctx)
+                    .contains(&format!(r#""severity": "{gitlab_severity}""#)),
+                "gitlab severity {name}"
+            );
             assert_eq!(
                 panic_text(std::panic::catch_unwind(std::panic::AssertUnwindSafe(
                     || { unix_report(&[report_for(severity.clone())]) }
@@ -1581,6 +1833,12 @@ mod tests {
             string_report(&[report_for(Severity::Unknown(String::new()))], &ctx)
                 .contains("(1 error, 0 warnings)")
         );
+        let empty_unknown = report_for(Severity::Unknown(String::new()));
+        assert!(
+            agent_report(std::slice::from_ref(&empty_unknown), &ctx)
+                .contains("a.css:1:1: error r: Unexpected foo")
+        );
+        assert!(github_report(&[empty_unknown], &ctx).contains("::error "));
     }
     #[test]
     fn json_report_serialises_every_optional_field_and_omits_false_flags() {

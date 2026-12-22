@@ -134,7 +134,10 @@
       "markdownDescription": "The formatter used for `LinterResult.report`.\n\nAccepts a built-in formatter name, a custom formatter function, or a promise resolving to\none.\n\nDefault: \"json\"\n\nSee [formatter](https://stylelint.io/user-guide/configure/#formatter)\n\nJSON configuration files accept one of the built-in formatter names.",
       "type": "string",
       "enum": [
+        "agent",
         "compact",
+        "github",
+        "gitlab",
         "json",
         "string",
         "tap",
@@ -646,7 +649,10 @@
           "markdownDescription": "The formatter used for `LinterResult.report`.\n\nAccepts a built-in formatter name, a custom formatter function, or a promise resolving to\none.\n\nDefault: \"json\"\n\nSee [formatter](https://stylelint.io/user-guide/configure/#formatter)\n\nJSON configuration files accept one of the built-in formatter names.",
           "type": "string",
           "enum": [
+            "agent",
             "compact",
+            "github",
+            "gitlab",
             "json",
             "string",
             "tap",

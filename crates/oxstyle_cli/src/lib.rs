@@ -121,7 +121,7 @@ struct Cli {
     #[arg(
         short,
         long,
-        help = "Report format (written to stderr): compact, json, string, tap, unix or verbose"
+        help = "Report format (written to stderr): agent, compact, github, gitlab, json, string, tap, unix or verbose"
     )]
     formatter: Option<String>,
 

@@ -8,7 +8,17 @@ const require = createRequire(import.meta.url)
 const binding = require('./bindings.cjs')
 const { version } = packageJson
 
-const formatterNames = ['compact', 'json', 'string', 'tap', 'unix', 'verbose']
+const formatterNames = [
+  'agent',
+  'compact',
+  'github',
+  'gitlab',
+  'json',
+  'string',
+  'tap',
+  'unix',
+  'verbose',
+]
 const formatters = {}
 
 for (const name of formatterNames) {
@@ -23,7 +33,7 @@ for (const name of formatterNames) {
 }
 
 // `lint` accepts a formatter function (or a promise of one) like Stylelint. The
-// native binding only knows the six built-in names, so run with JSON first and
+// native binding only knows the built-in names, so run with JSON first and
 // replace the report with the result of the function.
 const isFormatterLike = (value) =>
   typeof value === 'function' ||

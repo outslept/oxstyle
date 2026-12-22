@@ -17,8 +17,17 @@ export type {
  */
 export declare const version: string;
 
-/** Name of one of the built-in Stylelint-compatible report formatters. */
-export type FormatterName = "compact" | "json" | "string" | "tap" | "unix" | "verbose";
+/** Name of one of the built-in report formatters. */
+export type FormatterName =
+  | "agent"
+  | "compact"
+  | "github"
+  | "gitlab"
+  | "json"
+  | "string"
+  | "tap"
+  | "unix"
+  | "verbose";
 
 /** The `fix` option mode: `"strict"` fails on syntax errors, `"lax"` repairs recoverable ones. */
 export type FixMode = "lax" | "strict";
@@ -486,10 +495,16 @@ export type Formatter = (results: LintResult[], returnValue: LinterResult) => st
 /** A custom formatter function or a promise resolving to one. */
 export type FormatterOption = Formatter | Promise<Formatter>;
 
-/** Built-in formatters exposed as lazy promises, matching Stylelint's API. */
+/** Built-in formatters exposed as lazy promises, matching Stylelint's API plus CI/agent formats. */
 export interface Formatters {
+  /** Resolves to the agent formatter, one compact line per problem. */
+  readonly agent: Promise<Formatter>;
   /** Resolves to the compact formatter, one line per problem. */
   readonly compact: Promise<Formatter>;
+  /** Resolves to the GitHub Actions annotations formatter. */
+  readonly github: Promise<Formatter>;
+  /** Resolves to the GitLab Code Quality JSON formatter. */
+  readonly gitlab: Promise<Formatter>;
   /** Resolves to the JSON formatter, serializing the results as JSON. */
   readonly json: Promise<Formatter>;
   /** Resolves to the human-readable string formatter with source snippets. */
@@ -552,7 +567,7 @@ export interface PublicApi {
   resolveConfig: typeof resolveConfig;
   /** Defines a configuration object while preserving its inferred type. */
   defineConfig: typeof defineConfig;
-  /** Built-in Stylelint-compatible report formatters, keyed by name. */
+  /** Built-in report formatters, keyed by name. */
   formatters: Formatters;
 }
 

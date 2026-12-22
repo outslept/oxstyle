@@ -33,6 +33,9 @@ declare const options: LinterOptions;
 const linted: Promise<LinterResult> = lint(options);
 const defaultLint: typeof lint = oxstyle.lint;
 const customFormatter: Promise<Formatter> = formatters.compact;
+const agentFormatter: Promise<Formatter> = formatters.agent;
+const githubFormatter: Promise<Formatter> = formatters.github;
+const gitlabFormatter: Promise<Formatter> = formatters.gitlab;
 const config: Promise<StylelintConfig | undefined> = resolveConfig("a.css", {
   cwd: ".",
   config: { rules: {} },
@@ -40,6 +43,9 @@ const config: Promise<StylelintConfig | undefined> = resolveConfig("a.css", {
 void linted;
 void defaultLint;
 void customFormatter;
+void agentFormatter;
+void githubFormatter;
+void gitlabFormatter;
 void config;
 
 const formatterName: FormatterName = "json";
@@ -244,8 +250,9 @@ void resultMetadata;
 void lint();
 // @ts-expect-error lint options cannot be null
 void lint(null);
-// @ts-expect-error formatter must be a built-in name or formatter function
 void lint({ formatter: "github" });
+// @ts-expect-error formatter must be a built-in name or formatter function
+void lint({ formatter: "sarif" });
 // @ts-expect-error fix only accepts a boolean, "strict" or "lax"
 void lint({ fix: "always" });
 // @ts-expect-error cacheStrategy only accepts "metadata" or "content"

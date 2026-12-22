@@ -26,7 +26,10 @@ const DEFAULT_CODE_LABEL: &str = "<input css 1>";
 /// The built-in report formatter selected by a run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Formatter {
+    Agent,
     Compact,
+    Github,
+    Gitlab,
     Json,
     String,
     Tap,
@@ -39,7 +42,10 @@ impl Formatter {
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
+            "agent" => Some(Self::Agent),
             "compact" => Some(Self::Compact),
+            "github" => Some(Self::Github),
+            "gitlab" => Some(Self::Gitlab),
             "json" => Some(Self::Json),
             "string" => Some(Self::String),
             "tap" => Some(Self::Tap),
@@ -65,7 +71,7 @@ impl std::str::FromStr for Formatter {
     }
 }
 
-/// The error returned when a formatter name is not one of the six built-ins.
+/// The error returned when a formatter name is not one of the built-ins.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UnknownFormatter;
 

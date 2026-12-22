@@ -1,6 +1,6 @@
 ---
 title: Output formats
-description: Choose a terminal, JSON, TAP or Unix report format for Oxstyle results
+description: Choose a terminal, JSON, TAP, Unix, agent, GitHub or GitLab report format for Oxstyle results
 outline: deep
 ---
 
@@ -21,6 +21,9 @@ npx oxstyle "src/**/*.css" --formatter json
 | `string` | Human-readable report grouped by file with source snippets, a problem summary and fixability hints. **Default on the CLI.** |
 | `compact` | One line per problem without a summary. |
 | `unix` | One line per problem plus a problem summary. |
+| `agent` | One compact line per problem intended for AI agents and tooling. |
+| `github` | GitHub Actions annotations with a warning and error summary. |
+| `gitlab` | GitLab Code Quality JSON report. |
 | `json` | A JSON array of file results using Stylelint's field names and ordering. |
 | `tap` | TAP version 14 output with one test per file. |
 | `verbose` | The `string` report plus checked-source totals and per-rule counts. **Default in the Node API** when no formatter is set. |
@@ -56,6 +59,46 @@ The compact formatter prints `file: line L, col C, severity - message` for each 
 ```
 
 The unix formatter prints `file:line:column: message [severity]` and ends with a summary when there are problems.
+
+## `agent`
+
+```text
+src/app.css:1:13: error color-hex-length: Expected "#ffffff" to be "#fff"
+```
+
+The agent formatter prints one compact line per problem, without source excerpts or a summary. Messages are collapsed to single-line whitespace, and the trailing `(rule)` suffix is omitted because the rule is already part of the line. Paths are shown relative to the working directory.
+
+## `github`
+
+```text
+::error file=src/app.css,line=1,endLine=1,col=13,endColumn=20,title=color-hex-length::src/app.css:1:13: Expected "#ffffff" to be "#fff"
+
+Found 0 warnings and 1 error.
+```
+
+The github formatter emits GitHub Actions annotations followed by a warning and error summary. Warning-severity problems and other non-error severities use `::warning`; errors use `::error`. Annotation properties are escaped for GitHub workflow commands, and the message repeats `file:line:column: message` so log viewers show the location too. When a result has no source, the annotation omits the file and position properties. Paths are shown relative to the working directory.
+
+## `gitlab`
+
+```json
+[
+  {
+    "description": "Expected \"#ffffff\" to be \"#fff\"",
+    "check_name": "color-hex-length",
+    "fingerprint": "2d95f0f0c6e0a34a",
+    "severity": "critical",
+    "location": {
+      "path": "src/app.css",
+      "lines": {
+        "begin": 1,
+        "end": 1
+      }
+    }
+  }
+]
+```
+
+The gitlab formatter emits a [GitLab Code Quality](https://docs.gitlab.com/ci/testing/code_quality/#code-quality-report-format) JSON array. Errors map to `critical`, warnings to `major`, info problems to `minor`, success to `info`, and unknown severity names to `major`. Paths are relative to the Git repository root when the working directory is inside a repository (with forward slashes), otherwise relative to the working directory. The fingerprint is derived from the position, path, rule, message and severity. An empty report is `[]`.
 
 ## `json`
 

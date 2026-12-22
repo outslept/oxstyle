@@ -129,16 +129,29 @@ fn cache_flags_parse_and_print_config_errors_match_stylelint() {
 }
 
 #[test]
-fn only_the_formatters_of_stylelint_are_accepted() {
-    for name in ["compact", "json", "string", "tap", "unix", "verbose"] {
+fn builtin_formatters_are_accepted() {
+    for name in [
+        "agent", "compact", "github", "gitlab", "json", "string", "tap", "unix", "verbose",
+    ] {
         let cli = Cli::try_parse_from(["oxstyle", "--formatter", name]).unwrap();
         assert!(format!("{:?}", checked_formatter(&cli).unwrap()).eq_ignore_ascii_case(name));
     }
-    for name in ["github", "text", "JSON", "nope"] {
+    for name in ["text", "JSON", "nope", "sarif"] {
         assert!(
             checked_formatter(&Cli::try_parse_from(["oxstyle", "--formatter", name]).unwrap())
                 .is_err(),
             "Expected formatter {name:?} to be rejected"
+        );
+    }
+}
+
+#[test]
+fn extra_formatters_are_accepted_differs_from_stylelint() {
+    for name in ["agent", "github", "gitlab"] {
+        let cli = Cli::try_parse_from(["oxstyle", "--formatter", name]).unwrap();
+        assert!(
+            checked_formatter(&cli).is_ok(),
+            "Expected formatter {name:?} to be accepted"
         );
     }
 }
@@ -209,7 +222,7 @@ fn a_custom_url_is_put_on_the_warnings_of_its_rule_only() {
 
 #[test]
 fn an_unknown_formatter_is_reported_without_a_stack_differs_from_stylelint() {
-    let cli = Cli::try_parse_from(["oxstyle", "--formatter", "github"]).unwrap();
+    let cli = Cli::try_parse_from(["oxstyle", "--formatter", "sarif"]).unwrap();
     let message = checked_formatter(&cli).unwrap_err();
     assert_eq!(message, Formatter::invalid_option_message());
     assert!(!message.contains("\n    at "));

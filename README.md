@@ -76,7 +76,7 @@ paths and no piped input, Oxstyle prints help and exits 0.
 | `--config-basedir <DIR>` | Base directory for relative paths in the config |
 | `--fix[=strict\|lax]` | Apply fixes in place, or write fixed stdin to stdout; defaults to `strict` |
 | `--compute-edit-info` | Attach edit info to warnings in JSON output (ignored with `--fix`) |
-| `-f, --formatter <NAME>` | Report format: `compact`, `json`, `string`, `tap`, `unix` or `verbose` |
+| `-f, --formatter <NAME>` | Report format: `agent`, `compact`, `github`, `gitlab`, `json`, `string`, `tap`, `unix` or `verbose` |
 | `--color`, `--no-color` | Force or disable colored output |
 | `-q, --quiet` | Report only problems with `error` severity |
 | `--validate`, `--no-validate` | Fail or continue on config validation errors |

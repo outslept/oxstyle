@@ -48,7 +48,7 @@ npx oxstyle --stdin --stdin-filename styles.css --fix < styles.css > styles.fixe
 | --- | --- |
 | `--fix[=strict\|lax]` | Apply safe fixes in place, or write fixed stdin to stdout. Defaults to strict. Use `--fix=lax` for lax mode. |
 | `--compute-edit-info` | Attach fix range and replacement text to fixable JSON warnings. Ignored with `--fix`. |
-| `-f, --formatter <NAME>` | Report format: `compact`, `json`, `string`, `tap`, `unix` or `verbose`. Defaults to `string`. |
+| `-f, --formatter <NAME>` | Report format: `agent`, `compact`, `github`, `gitlab`, `json`, `string`, `tap`, `unix` or `verbose`. Defaults to `string`. |
 | `--color`, `--no-color` | Force or disable colored output. |
 | `-o, --output-file <PATH>` | Also write the uncolored report to a file. Parent directories are created. |
 | `-q, --quiet` | Report only problems with `error` severity. |

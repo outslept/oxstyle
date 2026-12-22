@@ -12,7 +12,7 @@ use std::{
 use crate::config::{ConfigError, ResolveError};
 
 /// The message reported when `--formatter` names nothing known.
-pub(crate) const INVALID_FORMATTER_OPTION_MESSAGE: &str = "You must use a valid formatter option: \"compact\", \"json\", \"string\", \"tap\", \"unix\", \"verbose\" or a function";
+pub(crate) const INVALID_FORMATTER_OPTION_MESSAGE: &str = "You must use a valid formatter option: \"agent\", \"compact\", \"github\", \"gitlab\", \"json\", \"string\", \"tap\", \"unix\", \"verbose\" or a function";
 
 /// The coarse domain of a failure.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

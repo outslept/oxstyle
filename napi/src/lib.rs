@@ -172,9 +172,9 @@ pub struct LinterOptions {
     pub custom_syntax: Option<String>,
     /// Formatter used to render `LinterResult.report`.
     ///
-    /// Accepts a built-in formatter name (`compact`, `json`, `string`, `tap`, `unix`,
-    /// `verbose`), a custom formatter function, or a promise resolving to one. Defaults to the
-    /// configuration's `formatter`, then to `json`.
+    /// Accepts a built-in formatter name (`agent`, `compact`, `github`, `gitlab`, `json`,
+    /// `string`, `tap`, `unix`, `verbose`), a custom formatter function, or a promise
+    /// resolving to one. Defaults to the configuration's `formatter`, then to `json`.
     ///
     /// @see [formatter](https://stylelint.io/user-guide/options/#formatter)
     #[napi(ts_type = "FormatterName | FormatterOption")]

@@ -1,7 +1,8 @@
-//! Implementations of the six Stylelint-compatible report formatters.
+//! Implementations of the report formatters.
 
 use std::borrow::Cow;
-use std::path::{Component, Path};
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::path::{Component, Path, PathBuf};
 
 use serde::Serialize;
 
@@ -660,6 +661,367 @@ pub(super) fn unix_report(entries: &[LintResult]) -> String {
     push_pluralized(&mut output, "warning", counts.warning);
     output.push_str(")\n");
     output
+}
+
+fn generic_warning_message<'a>(rule: Option<&str>, text: &'a str) -> &'a str {
+    match rule.filter(|rule| !rule.is_empty()) {
+        Some(rule) => {
+            let end = without_rule_suffix_end(text, text.len(), rule);
+            &text[..end]
+        }
+        None => text,
+    }
+}
+
+fn effective_cwd<'a>(ctx: &'a Context<'_>) -> &'a Path {
+    if ctx.cwd.as_os_str().is_empty() {
+        ctx.process_cwd
+    } else {
+        ctx.cwd
+    }
+}
+
+fn absolute_context_cwd(ctx: &Context<'_>) -> PathBuf {
+    let cwd = effective_cwd(ctx);
+    if cwd.is_absolute() {
+        cwd.to_path_buf()
+    } else {
+        ctx.process_cwd.join(cwd)
+    }
+}
+
+fn resolve_against_base(path: &Path, base: &Path) -> PathBuf {
+    if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        base.join(path)
+    }
+}
+
+/// A source path relative to the working directory, used by the CI formats.
+fn display_source(source: Option<&str>, ctx: &Context<'_>) -> String {
+    let Some(source) = source.filter(|source| !source.is_empty()) else {
+        return String::new();
+    };
+    if source.starts_with('<') {
+        return source.to_owned();
+    }
+    let cwd = absolute_context_cwd(ctx);
+    let path = resolve_against_base(Path::new(source), &cwd);
+    let mut output = String::new();
+    write_relative_path(&mut output, &cwd, &path, ctx.process_cwd);
+    output
+}
+
+/// Outputs one compact line per problem for consumption by AI agents and similar tools.
+pub(super) fn agent_report(entries: &[LintResult], ctx: &Context<'_>) -> String {
+    let mut output = String::new();
+    let mut prepared = Vec::with_capacity(max_entry_warnings(entries));
+    for entry in entries {
+        let source = display_source(entry.source.as_deref(), ctx);
+        let filename = if source.is_empty() {
+            "<unknown>"
+        } else {
+            source.as_str()
+        };
+        prepared.clear();
+        append_preprocessed(entry, &mut prepared);
+        for warning in &prepared {
+            output.push_str(filename);
+            if let Some(line) = warning.line.filter(|line| *line != 0) {
+                output.push(':');
+                push_usize(&mut output, line);
+                output.push(':');
+                push_usize(&mut output, warning.column.unwrap_or(0));
+            }
+            output.push_str(": ");
+            output.push_str(warning.severity.as_str());
+            if let Some(rule) = warning.rule.filter(|rule| !rule.is_empty()) {
+                output.push(' ');
+                output.push_str(rule);
+            }
+            output.push_str(": ");
+            let message = generic_warning_message(warning.rule, warning.text.as_ref());
+            output.push_str(&compact_message(message));
+            output.push('\n');
+        }
+    }
+    output
+}
+
+/// Collapses whitespace runs to single spaces and trims, borrowing when already compact.
+fn compact_message(message: &str) -> Cow<'_, str> {
+    if is_already_compact(message) {
+        return Cow::Borrowed(message);
+    }
+    let mut compact = String::with_capacity(message.len());
+    for word in message.split_whitespace() {
+        if !compact.is_empty() {
+            compact.push(' ');
+        }
+        compact.push_str(word);
+    }
+    Cow::Owned(compact)
+}
+
+fn is_already_compact(message: &str) -> bool {
+    let mut after_space = true;
+    for character in message.chars() {
+        if character.is_whitespace() {
+            if character != ' ' || after_space {
+                return false;
+            }
+            after_space = true;
+        } else {
+            after_space = false;
+        }
+    }
+    !after_space
+}
+
+fn github_escape_data(value: &str) -> String {
+    let mut escaped = String::with_capacity(value.len());
+    for character in value.chars() {
+        match character {
+            '\r' => escaped.push_str("%0D"),
+            '\n' => escaped.push_str("%0A"),
+            '%' => escaped.push_str("%25"),
+            _ => escaped.push(character),
+        }
+    }
+    escaped
+}
+
+fn github_escape_property(value: &str) -> String {
+    let mut escaped = String::with_capacity(value.len());
+    for character in value.chars() {
+        match character {
+            '\r' => escaped.push_str("%0D"),
+            '\n' => escaped.push_str("%0A"),
+            ':' => escaped.push_str("%3A"),
+            ',' => escaped.push_str("%2C"),
+            '%' => escaped.push_str("%25"),
+            _ => escaped.push(character),
+        }
+    }
+    escaped
+}
+
+fn github_severity(severity: &Severity) -> &'static str {
+    match severity {
+        Severity::Error => "error",
+        _ => "warning",
+    }
+}
+
+/// Outputs GitHub Actions annotations and a result summary.
+pub(super) fn github_report(entries: &[LintResult], ctx: &Context<'_>) -> String {
+    let mut output = String::new();
+    let mut warnings_count = 0usize;
+    let mut errors_count = 0usize;
+    let mut prepared = Vec::with_capacity(max_entry_warnings(entries));
+    for entry in entries {
+        let source = display_source(entry.source.as_deref(), ctx);
+        prepared.clear();
+        append_preprocessed(entry, &mut prepared);
+        for warning in &prepared {
+            let severity = github_severity(warning.severity);
+            if severity == "error" {
+                errors_count += 1;
+            } else {
+                warnings_count += 1;
+            }
+            let rule = warning.rule.filter(|rule| !rule.is_empty());
+            let title = rule.unwrap_or("oxstyle");
+            let message =
+                github_escape_data(generic_warning_message(warning.rule, warning.text.as_ref()));
+            if source.is_empty() {
+                output.push_str("::");
+                output.push_str(severity);
+                output.push_str(" title=");
+                output.push_str(title);
+                output.push_str("::");
+                output.push_str(&message);
+                output.push('\n');
+            } else {
+                let line = warning.line.unwrap_or(0);
+                let column = warning.column.unwrap_or(0);
+                let end_line = warning.end_line.unwrap_or(line);
+                let end_column = warning.end_column.unwrap_or(column);
+                let escaped_filename = github_escape_property(&source);
+                let filename_data = github_escape_data(&source);
+                output.push_str("::");
+                output.push_str(severity);
+                output.push_str(" file=");
+                output.push_str(&escaped_filename);
+                output.push_str(",line=");
+                push_usize(&mut output, line);
+                output.push_str(",endLine=");
+                push_usize(&mut output, end_line);
+                output.push_str(",col=");
+                push_usize(&mut output, column);
+                output.push_str(",endColumn=");
+                push_usize(&mut output, end_column);
+                output.push_str(",title=");
+                output.push_str(title);
+                output.push_str("::");
+                output.push_str(&filename_data);
+                output.push(':');
+                push_usize(&mut output, line);
+                output.push(':');
+                push_usize(&mut output, column);
+                output.push_str(": ");
+                output.push_str(&message);
+                output.push('\n');
+            }
+        }
+    }
+    let total = warnings_count + errors_count;
+    if total > 0 {
+        output.push('\n');
+    }
+    output.push_str("Found ");
+    push_usize(&mut output, warnings_count);
+    output.push_str(" warning");
+    output.push_str(plural(warnings_count));
+    output.push_str(" and ");
+    push_usize(&mut output, errors_count);
+    output.push_str(" error");
+    output.push_str(plural(errors_count));
+    output.push_str(".\n");
+    output
+}
+
+fn find_git_root(start: &Path) -> Option<PathBuf> {
+    start
+        .ancestors()
+        .find(|directory| directory.join(".git").exists())
+        .map(Path::to_path_buf)
+}
+
+fn forward_slashes(path: &Path) -> String {
+    let text = path.to_string_lossy();
+    if cfg!(windows) {
+        text.replace('\\', "/")
+    } else {
+        text.into_owned()
+    }
+}
+
+fn gitlab_source_path(
+    source: Option<&str>,
+    ctx: &Context<'_>,
+    cwd: &Path,
+    git_root: Option<&Path>,
+) -> String {
+    let Some(source) = source.filter(|source| !source.is_empty()) else {
+        return String::new();
+    };
+    if source.starts_with('<') {
+        return source.to_owned();
+    }
+    let path = Path::new(source);
+    let absolute = resolve_against_base(path, cwd);
+    if let Some(root) = git_root
+        && let Ok(relative) = absolute.strip_prefix(root)
+    {
+        return forward_slashes(relative);
+    }
+    if path.is_absolute() {
+        let mut output = String::new();
+        write_relative_path(&mut output, cwd, &absolute, ctx.process_cwd);
+        return output;
+    }
+    forward_slashes(path)
+}
+
+fn gitlab_severity(severity: &Severity) -> &'static str {
+    match severity {
+        Severity::Error => "critical",
+        Severity::Warning => "major",
+        Severity::Info => "minor",
+        Severity::Success => "info",
+        Severity::Unknown(_) => "major",
+    }
+}
+
+#[derive(Serialize)]
+struct GitlabLocationLines {
+    begin: usize,
+    end: usize,
+}
+
+#[derive(Serialize)]
+struct GitlabLocation {
+    path: String,
+    lines: GitlabLocationLines,
+}
+
+#[derive(Serialize)]
+struct GitlabIssue {
+    description: String,
+    check_name: String,
+    fingerprint: String,
+    severity: &'static str,
+    location: GitlabLocation,
+}
+
+fn gitlab_fingerprint(
+    warning: &PreparedWarning<'_>,
+    rule: Option<&str>,
+    path: &str,
+    description: &str,
+    severity: &str,
+) -> String {
+    let line = warning.line.unwrap_or(0);
+    let column = warning.column.unwrap_or(0);
+    let end_line = warning.end_line.unwrap_or(line);
+    let end_column = warning.end_column.unwrap_or(column);
+    let mut hasher = DefaultHasher::new();
+    line.hash(&mut hasher);
+    column.hash(&mut hasher);
+    end_line.hash(&mut hasher);
+    end_column.hash(&mut hasher);
+    path.hash(&mut hasher);
+    rule.hash(&mut hasher);
+    description.hash(&mut hasher);
+    severity.hash(&mut hasher);
+    format!("{:x}", hasher.finish())
+}
+
+/// Outputs a GitLab Code Quality report.
+pub(super) fn gitlab_report(entries: &[LintResult], ctx: &Context<'_>) -> String {
+    let cwd = absolute_context_cwd(ctx);
+    let git_root = find_git_root(&cwd);
+    let mut issues = Vec::new();
+    let mut prepared = Vec::with_capacity(max_entry_warnings(entries));
+    for entry in entries {
+        let path = gitlab_source_path(entry.source.as_deref(), ctx, &cwd, git_root.as_deref());
+        prepared.clear();
+        append_preprocessed(entry, &mut prepared);
+        for warning in &prepared {
+            let rule = warning.rule.filter(|rule| !rule.is_empty());
+            let description = generic_warning_message(warning.rule, warning.text.as_ref());
+            let severity = gitlab_severity(warning.severity);
+            let line = warning.line.unwrap_or(0);
+            let end_line = warning.end_line.unwrap_or(line);
+            let fingerprint = gitlab_fingerprint(warning, rule, &path, description, severity);
+            issues.push(GitlabIssue {
+                description: description.to_owned(),
+                check_name: rule.unwrap_or("").to_owned(),
+                fingerprint,
+                severity,
+                location: GitlabLocation {
+                    path: path.clone(),
+                    lines: GitlabLocationLines {
+                        begin: line,
+                        end: end_line,
+                    },
+                },
+            });
+        }
+    }
+    serde_json::to_string_pretty(&issues).expect("a GitLab report is always serializable")
 }
 
 pub(super) fn tap_report(entries: &[LintResult]) -> String {

@@ -43,6 +43,8 @@ jobs:
 
 `--output-file` writes the same report without color to a file, so you can upload it as a build artifact. The report is still printed to stderr.
 
+Use `--formatter github` for GitHub Actions annotations, `--formatter gitlab --output-file gl-code-quality-report.json` for GitLab Code Quality, or `--formatter agent` for compact one-line diagnostics.
+
 ### Exit gates
 
 | Command | Behavior |

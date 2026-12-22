@@ -14,7 +14,8 @@ Oxstyle is a drop-in replacement for Stylelint. Rule names, option shapes, warni
 - Configuration objects: `rules`, `extends`, `overrides`, `ignoreFiles`, `defaultSeverity`, `languageOptions`, `referenceFiles`, `$import` and the linter options.
 - `stylelint-disable*` comments, including rule lists, `--` descriptions and the `report*Disables` checks.
 - `.stylelintignore` as a fallback when `.oxstyleignore` is absent.
-- Built-in formatters `compact`, `json`, `string`, `tap`, `unix` and `verbose`.
+- Built-in formatters `agent`, `compact`, `github`, `gitlab`, `json`, `string`, `tap`,
+  `unix` and `verbose`.
 - CLI behavior such as reports on stderr, exit codes and `--stdin --fix` writing fixed code to stdout.
 
 ## Migration steps
@@ -120,7 +121,6 @@ Compare rule findings, positions and fixes. For supported rules, behavior follow
 | Third-party JavaScript plugins | Not executed. Built-in plugin namespaces work; other `plugins` entries warn and are ignored. |
 | JavaScript custom syntax modules | Not loaded. Built-in syntaxes are available through `--custom-syntax`, `customSyntax` and `lang`. |
 | Processors | Ignored with a config warning. |
-| `github` formatter | Not built in. Use `json`, `compact` or a custom formatter function through the Node API. |
 | Stylelint's `postcss-safe-parser` lax fix behavior | Oxstyle's `--fix=lax` can fix recoverable parse errors but never fixes a file with a fatal parser error. |
 | Out-of-order disable directives | All disable directives in the file are currently dropped instead of reporting a syntax error. |
 

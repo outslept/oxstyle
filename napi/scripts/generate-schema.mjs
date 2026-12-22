@@ -21,7 +21,17 @@ const headerPath = resolve(napiDir, "src-js/header.d.ts");
 const rulesPath = resolve(napiDir, "src-js/rules.d.ts");
 const schemaPath = resolve(napiDir, "configuration_schema.json");
 
-const FORMATTER_NAMES = ["compact", "json", "string", "tap", "unix", "verbose"];
+const FORMATTER_NAMES = [
+  "agent",
+  "compact",
+  "github",
+  "gitlab",
+  "json",
+  "string",
+  "tap",
+  "unix",
+  "verbose",
+];
 const SYNTAX_NAMES = [
   "css",
   "postcss",
