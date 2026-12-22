@@ -327,14 +327,15 @@ impl PropertiesOrder {
                         first_name = Some(previous.name);
                     }
                 } else {
-                    if !first_specified && second_specified {
-                        if let Some((prior_name, prior_order)) = last_specified {
-                            let prior_position = prior_order.expected_position;
-                            let current_position =
-                                current.order_data.expect("specified").expected_position;
-                            if prior_position > current_position {
-                                first_name = Some(prior_name);
-                            }
+                    if !first_specified
+                        && second_specified
+                        && let Some((prior_name, prior_order)) = last_specified
+                    {
+                        let prior_position = prior_order.expected_position;
+                        let current_position =
+                            current.order_data.expect("specified").expected_position;
+                        if prior_position > current_position {
+                            first_name = Some(prior_name);
                         }
                     }
                     if first_name.is_none() {

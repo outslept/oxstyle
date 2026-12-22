@@ -322,8 +322,8 @@ mod tests {
 
     #[test]
     fn fixes_every_pseudo_element_in_a_selector_list() {
-        let code = format!("{} {{ color: pink; }}", vec!["a:before"; 12].join(", "));
-        let fixed = format!("{} {{ color: pink; }}", vec!["a::before"; 12].join(", "));
+        let code = format!("{} {{ color: pink; }}", ["a:before"; 12].join(", "));
+        let fixed = format!("{} {{ color: pink; }}", ["a::before"; 12].join(", "));
         let warnings = vec![expected_message("double"); 12];
         Tester::new(
             RULE_NAME,
