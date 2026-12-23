@@ -109,13 +109,7 @@ cargo build --locked --release --bin oxstyle
 }
 ```
 
-On Windows use `target\release\oxstyle.exe`. If `lsp.oxstyle.binary.path` is omitted, the extension uses `oxstyle` from the worktree `PATH`, then the matching GitHub release binary.
-
-The language server is resolved in this order:
-
-1. `lsp.oxstyle.binary.path`
-2. `oxstyle` on the worktree `PATH`
-3. The matching Oxstyle release binary downloaded from GitHub
+Without `lsp.oxstyle.binary.path`, the extension uses `oxstyle` from the worktree `PATH` or downloads the matching Oxstyle release.
 
 Example settings:
 
@@ -124,11 +118,7 @@ Example settings:
   "lsp": {
     "oxstyle": {
       "binary": {
-        "path": "/absolute/path/to/oxstyle",
-        "arguments": ["--lsp"],
-        "env": {
-          "OXSTYLE_LOG_LEVEL": "debug"
-        }
+        "path": "/absolute/path/to/oxstyle"
       },
       "settings": {
         "validate": ["css", "postcss", "scss", "less", "sass"],
@@ -184,7 +174,7 @@ Fix on save in Zed uses the `source.fixAll.oxstyle` code action:
 
 ### Troubleshooting
 
-Run `zed: open log` in Zed, or start Zed from a terminal with `zed --foreground`, and check that the configured server binary accepts `--lsp`. The extension's default arguments are `["--lsp"]`; a custom `binary.arguments` array replaces the default, so include `"--lsp"` in custom arguments.
+Run `zed: open log` in Zed, or start Zed from a terminal with `zed --foreground`, and check that the configured server binary accepts `--lsp`.
 
 ## Neovim
 

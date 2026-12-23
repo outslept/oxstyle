@@ -131,7 +131,7 @@ import InstallCommand from './InstallCommand.vue'
   padding-inline: 1.5rem;
   border-block-start: 1px solid var(--ox-border);
   background-color: oklch(14.9% 0.020 299.4deg);
-  background-image: url('/hero.jpg');
+  background-image: url('/hero.avif');
   background-position: center;
   background-repeat: no-repeat;
   background-size: cover;
