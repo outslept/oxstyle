@@ -1,9 +1,5 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="www/docs/public/logo-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="www/docs/public/logo-light.svg">
-    <img src="www/docs/public/logo-light.svg" alt="Oxstyle" width="360">
-  </picture>
+  <img src="https://oxstyle.vercel.app/og/index.png" alt="Oxstyle" width="600">
 </p>
 
 <p align="center">
