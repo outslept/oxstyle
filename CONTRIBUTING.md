@@ -257,7 +257,7 @@ separately with `tasks/conformance/scripts/formatters.mjs`; do not hand-edit
 
 ## Submitting changes
 
-1. Create a branch from `dev` (or the current development branch).
+1. Create a branch from `main` (or the current development branch).
 2. Make one coherent change per commit, with tests and snapshot updates included.
 3. Run the relevant checks. Before a broad change, run `just check`; for a Node-API change,
    also run `just napi` and `just system-tests`.
@@ -336,7 +336,7 @@ tooling updates them together from `napi/package.json`.
 
 ### Release flow
 
-A push to `dev` or `main` runs the Changesets action and creates or updates the `ci: release`
+A push to `main` runs the Changesets action and creates or updates the `ci: release`
 pull request when unreleased changesets exist. That pull request runs the root `version` script:
 
 ```sh

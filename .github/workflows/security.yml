@@ -4,7 +4,7 @@ on:
   pull_request:
   merge_group:
   push:
-    branches: [dev, main]
+    branches: [main]
   schedule:
     - cron: '0 6 * * 1'
   workflow_dispatch:

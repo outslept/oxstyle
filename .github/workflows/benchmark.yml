@@ -15,7 +15,7 @@ on:
       - ".github/workflows/benchmark.yml"
       - "!**/*.md"
   push:
-    branches: [dev, main]
+    branches: [main]
     paths:
       - "crates/**"
       - "tasks/benchmark/**"
