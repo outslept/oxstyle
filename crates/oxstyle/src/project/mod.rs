@@ -1095,32 +1095,20 @@ mod tests {
         assert_eq!(source.text(), "\u{feff}a");
         assert!(source.has_bom());
         assert_eq!(source.restore_bom("b"), "\u{feff}b");
-    }
 
-    #[test]
-    fn the_reversed_bom_is_stripped_like_postcss_does() {
-        let source = SourceText::from_bytes("\u{fffe}a".as_bytes().to_vec());
-        assert_eq!(source.text(), "a");
-        assert_eq!(source.restore_bom("a"), "\u{fffe}a");
-    }
+        let reversed = SourceText::from_bytes("\u{fffe}a".as_bytes().to_vec());
+        assert_eq!(reversed.text(), "a");
+        assert_eq!(reversed.restore_bom("a"), "\u{fffe}a");
 
-    #[test]
-    fn without_a_bom_nothing_is_added_on_output() {
-        let source = SourceText::from_bytes(b"a".to_vec());
-        assert_eq!(source.restore_bom("b"), "b");
-    }
+        let plain = SourceText::from_bytes(b"a".to_vec());
+        assert_eq!(plain.restore_bom("b"), "b");
 
-    #[test]
-    fn taking_text_moves_it_out_without_losing_the_bom() {
-        let mut source = SourceText::from_bytes("\u{feff}a".as_bytes().to_vec());
-        let text = source.take_text();
+        let mut taken = SourceText::from_bytes("\u{feff}a".as_bytes().to_vec());
+        let text = taken.take_text();
         assert_eq!(text, "a");
-        assert_eq!(source.text(), "");
-        assert_eq!(source.restore_bom("b"), "\u{feff}b");
-    }
+        assert_eq!(taken.text(), "");
+        assert_eq!(taken.restore_bom("b"), "\u{feff}b");
 
-    #[test]
-    fn empty_and_bom_only_inputs_are_empty_text() {
         assert_eq!(SourceText::from_bytes(Vec::new()).text(), "");
         assert_eq!(
             SourceText::from_bytes("\u{feff}".as_bytes().to_vec()).text(),

@@ -327,29 +327,15 @@ mod tests {
     }
 
     #[test]
-    fn no_table_contains_duplicate_entries() {
+    fn table_entries_satisfy_table_invariants() {
         for &(name, table) in TABLES {
             let mut seen = rustc_hash::FxHashSet::default();
-            for entry in table {
-                assert!(seen.insert(*entry), "{name}: duplicate {entry:?}");
-            }
-        }
-    }
-
-    #[test]
-    fn no_table_contains_empty_or_whitespace_padded_entries() {
-        for &(name, table) in TABLES {
             assert!(!table.is_empty(), "{name}: empty table");
             for entry in table {
                 assert!(!entry.is_empty(), "{name}: empty entry");
                 assert_eq!(entry.trim(), *entry, "{name}: padded {entry:?}");
+                assert!(seen.insert(*entry), "{name}: duplicate {entry:?}");
             }
-        }
-    }
-
-    #[test]
-    fn table_entries_are_lowercase_except_in_the_mixed_case_tables() {
-        for &(name, table) in TABLES {
             let has_upper = table
                 .iter()
                 .any(|e| e.bytes().any(|b| b.is_ascii_uppercase()));

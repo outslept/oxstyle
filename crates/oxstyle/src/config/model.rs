@@ -674,20 +674,18 @@ mod tests {
         for error in &errors {
             let text = error.to_string();
             assert!(text.contains(".oxstylerc.json"), "{text}");
+            if matches!(error, ConfigError::Io { .. }) {
+                assert!(error.source().is_some());
+            } else {
+                assert!(error.source().is_none(), "{text}");
+            }
         }
-    }
-
-    #[test]
-    fn inline_error_names_no_file() {
-        let text = ConfigError::InlineNotAnObject.to_string();
+        let unsupported = ConfigError::Unsupported { path: path() }.to_string();
+        assert!(unsupported.contains("use JSON"), "{unsupported}");
+        let inline = ConfigError::InlineNotAnObject;
+        let text = inline.to_string();
         assert!(text.contains("inline"), "{text}");
-        assert!(ConfigError::InlineNotAnObject.source().is_none());
-    }
-
-    #[test]
-    fn unsupported_message_tells_the_user_what_to_do() {
-        let text = ConfigError::Unsupported { path: path() }.to_string();
-        assert!(text.contains("use JSON"), "{text}");
+        assert!(inline.source().is_none());
     }
 
     #[test]
@@ -699,11 +697,6 @@ mod tests {
         assert!(!error.to_string().contains("gone"));
         let source = error.source().expect("io errors expose their cause");
         assert_eq!(source.to_string(), "gone");
-    }
-
-    #[test]
-    fn only_io_errors_expose_a_source() {
-        assert!(ConfigError::NotAnObject { path: path() }.source().is_none());
     }
 
     #[test]

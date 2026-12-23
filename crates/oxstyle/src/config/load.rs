@@ -869,12 +869,6 @@ mod tests {
     }
 
     #[test]
-    fn normalize_borrows_paths_without_dot_segments() {
-        let path = env::temp_dir().join("a").join("b");
-        assert!(matches!(normalize(&path), Cow::Borrowed(_)));
-    }
-
-    #[test]
     fn normalize_resolves_dot_segments_lexically() {
         let root = env::temp_dir();
         let dotted = root.join("a").join("..").join("b");
@@ -890,6 +884,8 @@ mod tests {
         assert_eq!(normalize(Path::new("a/./b")), Path::new("a/b"));
         assert_eq!(normalize(Path::new("a//b/")), Path::new("a/b"));
         assert_eq!(normalize(Path::new("./")), Path::new("."));
+        let path = env::temp_dir().join("a").join("b");
+        assert!(matches!(normalize(&path), Cow::Borrowed(_)));
     }
 
     #[cfg(unix)]
