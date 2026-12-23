@@ -124,10 +124,6 @@ impl ParseFailure {
         }
     }
 
-    fn error_start(&self) -> Option<usize> {
-        self.error().map(|error| error.span.start as usize)
-    }
-
     fn warning(&self, input: &str) -> StylelintWarning {
         match self {
             Self::Parser(error) => syntax_error_warning(input, error),
@@ -1390,10 +1386,54 @@ fn sanitize_inline_template(input: &str) -> Option<String> {
     out.and_then(|bytes| String::from_utf8(bytes).ok())
 }
 
+#[derive(Clone, Copy)]
+struct RewriteContext<'a> {
+    source: &'a str,
+    error: Option<&'a ParseError>,
+    start: usize,
+    end: usize,
+}
+
+impl<'a> RewriteContext<'a> {
+    #[cfg(test)]
+    fn at(source: &'a str, start: usize) -> Self {
+        let start = start.min(source.len());
+        Self {
+            source,
+            error: None,
+            start,
+            end: start,
+        }
+    }
+
+    fn from_error(source: &'a str, error: &'a ParseError) -> Self {
+        let len = source.len();
+        Self {
+            source,
+            error: Some(error),
+            start: (error.span.start as usize).min(len),
+            end: (error.span.end as usize).min(len),
+        }
+    }
+
+    fn kind(&self) -> Option<&ErrorKind> {
+        self.error.map(|error| &error.kind)
+    }
+}
+
+type FatalRewrite = fn(&RewriteContext<'_>) -> Option<String>;
+
+struct NamedFatalRewrite {
+    name: &'static str,
+    apply: FatalRewrite,
+}
+
 /// Neutralizes a SCSS at-rule prelude where an interpolation is directly
 /// followed by a parenthesized expression (`@at-root #{$sel}(...)`), which
 /// PostCSS-SCSS accepts but the parser rejects as a missing block opener.
-fn neutralize_interpolated_at_rule_call(source: &str, error_start: usize) -> Option<String> {
+fn patch_interpolated_at_rule_call(context: &RewriteContext<'_>) -> Option<String> {
+    let source = context.source;
+    let error_start = context.start;
     let bytes = source.as_bytes();
     let len = bytes.len();
     if bytes.get(error_start) != Some(&b'(') {
@@ -1453,7 +1493,9 @@ fn neutralize_interpolated_at_rule_call(source: &str, error_start: usize) -> Opt
 /// Replaces the selector around a parser error with a same-length placeholder
 /// identifier. The AST spans still match the original selector text, which rules
 /// read with `ctx.slice`; the original text stays untouched for diagnostics.
-fn neutralize_selector(source: &str, error_start: usize) -> Option<String> {
+fn patch_selector_placeholder(context: &RewriteContext<'_>) -> Option<String> {
+    let source = context.source;
+    let error_start = context.start;
     let bytes = source.as_bytes();
     let len = bytes.len();
     let mut i = error_start.min(len);
@@ -1550,7 +1592,9 @@ fn blank_braced_block(bytes: &mut [u8], start: usize) -> bool {
 /// the colon that really ends it (`b "x:":pink`, `b (x:y):pink`, `b $//: red`).
 /// The parser sees `b` then spaces before the colon; the original bytes stay
 /// readable through the AST span between `decl.span.start` and `colon_span.start`.
-fn neutralize_bad_property(source: &str, error_start: usize) -> Option<String> {
+fn patch_bad_property(context: &RewriteContext<'_>) -> Option<String> {
+    let source = context.source;
+    let error_start = context.start;
     let bytes = source.as_bytes();
     let len = bytes.len();
     let start = error_start.min(len);
@@ -1636,7 +1680,9 @@ fn neutralize_bad_property(source: &str, error_start: usize) -> Option<String> {
 /// Replaces an unbalanced `@media` prelude with `all`, keeping the at-rule's
 /// name, block span, and byte length. `PostCSS` keeps the raw unbalanced query;
 /// the stylistic rules read the original prelude through the at-rule span.
-fn neutralize_media_prelude(source: &str, error_start: usize) -> Option<String> {
+fn patch_media_prelude(context: &RewriteContext<'_>) -> Option<String> {
+    let source = context.source;
+    let error_start = context.start;
     let bytes = source.as_bytes();
     let start = error_start.min(bytes.len());
     let at = bytes[..start]
@@ -1668,96 +1714,295 @@ fn neutralize_media_prelude(source: &str, error_start: usize) -> Option<String> 
     String::from_utf8(out).ok()
 }
 
+fn patch_bad_property_error(context: &RewriteContext<'_>) -> Option<String> {
+    if !matches!(context.kind(), Some(ErrorKind::Unexpected(":", _))) {
+        return None;
+    }
+    patch_bad_property(context)
+}
+
+fn patch_missing_semicolon(context: &RewriteContext<'_>) -> Option<String> {
+    let kind = context.kind()?;
+    if !matches!(
+        kind,
+        ErrorKind::Unexpected(";", _) | ErrorKind::ExpectComponentValue
+    ) {
+        return None;
+    }
+    let bytes = context.source.as_bytes();
+    let start = context.start;
+    if start == 0
+        || (!matches!(kind, ErrorKind::Unexpected(";", _)) && bytes.get(start) != Some(&b'@'))
+    {
+        return None;
+    }
+    let mut position = start;
+    while position > 0 && bytes[position - 1].is_ascii_whitespace() {
+        position -= 1;
+    }
+    if position >= start {
+        return None;
+    }
+    let mut out = bytes.to_vec();
+    out[position] = b';';
+    String::from_utf8(out).ok()
+}
+
+fn patch_trailing_comma_selector(context: &RewriteContext<'_>) -> Option<String> {
+    if !matches!(context.kind(), Some(ErrorKind::ExpectSimpleSelector)) {
+        return None;
+    }
+    let bytes = context.source.as_bytes();
+    let start = context.start;
+    if start >= bytes.len() || bytes[start] != b'{' {
+        return None;
+    }
+    let mut comma = start;
+    while comma > 0 && bytes[comma - 1].is_ascii_whitespace() {
+        comma -= 1;
+    }
+    if comma == 0 || bytes[comma - 1] != b',' {
+        return None;
+    }
+    let mut out = bytes.to_vec();
+    out[comma - 1] = b' ';
+    String::from_utf8(out).ok()
+}
+
+fn patch_important_annotation(context: &RewriteContext<'_>) -> Option<String> {
+    let bytes = context.source.as_bytes();
+    if !matches!(context.kind(), Some(ErrorKind::ExpectImportantAnnotation))
+        || context.start >= bytes.len()
+        || bytes[context.start] != b'!'
+    {
+        return None;
+    }
+    let mut out = bytes.to_vec();
+    out[context.start] = b' ';
+    String::from_utf8(out).ok()
+}
+
+fn patch_keyframe_block(context: &RewriteContext<'_>) -> Option<String> {
+    let bytes = context.source.as_bytes();
+    if !matches!(context.kind(), Some(ErrorKind::ExpectKeyframeBlock))
+        || context.start >= bytes.len()
+        || bytes[context.start] != b'.'
+    {
+        return None;
+    }
+    let mut out = bytes.to_vec();
+    out[context.start] = b' ';
+    String::from_utf8(out).ok()
+}
+
+fn patch_braced_rule_block(context: &RewriteContext<'_>) -> Option<String> {
+    let bytes = context.source.as_bytes();
+    if !matches!(context.kind(), Some(ErrorKind::ExpectRule))
+        || context.start >= bytes.len()
+        || bytes[context.start] != b'{'
+    {
+        return None;
+    }
+    let mut out = bytes.to_vec();
+    blank_braced_block(&mut out, context.start)
+        .then(|| String::from_utf8(out).ok())
+        .flatten()
+}
+
+fn patch_one_of_variable(context: &RewriteContext<'_>) -> Option<String> {
+    let Some(ErrorKind::ExpectOneOf(_, actual)) = context.kind() else {
+        return None;
+    };
+    if !matches!(*actual, "$var" | "%") || context.start >= context.end {
+        return None;
+    }
+    let bytes = context.source.as_bytes();
+    if !matches!(bytes.get(context.start), Some(b'$' | b'%')) {
+        return None;
+    }
+    let mut out = bytes.to_vec();
+    out[context.start] = b'x';
+    String::from_utf8(out).ok()
+}
+
+fn patch_whitespace_before_property(context: &RewriteContext<'_>) -> Option<String> {
+    if !matches!(context.kind(), Some(ErrorKind::UnexpectedWhitespace)) || context.start == 0 {
+        return None;
+    }
+    let bytes = context.source.as_bytes();
+    let start = context.start;
+    let mut colon = start;
+    while colon > 0 && bytes[colon - 1].is_ascii_whitespace() {
+        colon -= 1;
+    }
+    if colon == 0 || bytes[colon - 1] != b':' {
+        return None;
+    }
+    let mut name_start = colon - 1;
+    while name_start > 0
+        && (bytes[name_start - 1].is_ascii_alphanumeric()
+            || matches!(bytes[name_start - 1], b'-' | b'_'))
+    {
+        name_start -= 1;
+    }
+    if name_start == 0 || bytes[name_start - 1] != b'.' {
+        return None;
+    }
+    let mut out = bytes.to_vec();
+    out[name_start - 1] = b'x';
+    String::from_utf8(out).ok()
+}
+
+const FATAL_PARSE_REWRITES: &[NamedFatalRewrite] = &[
+    NamedFatalRewrite {
+        name: "media-prelude",
+        apply: patch_media_prelude,
+    },
+    NamedFatalRewrite {
+        name: "bad-property",
+        apply: patch_bad_property_error,
+    },
+    NamedFatalRewrite {
+        name: "missing-semicolon",
+        apply: patch_missing_semicolon,
+    },
+    NamedFatalRewrite {
+        name: "trailing-comma-selector",
+        apply: patch_trailing_comma_selector,
+    },
+    NamedFatalRewrite {
+        name: "important-annotation",
+        apply: patch_important_annotation,
+    },
+    NamedFatalRewrite {
+        name: "keyframe-block",
+        apply: patch_keyframe_block,
+    },
+    NamedFatalRewrite {
+        name: "braced-rule-block",
+        apply: patch_braced_rule_block,
+    },
+    NamedFatalRewrite {
+        name: "one-of-variable",
+        apply: patch_one_of_variable,
+    },
+    NamedFatalRewrite {
+        name: "whitespace-before-property",
+        apply: patch_whitespace_before_property,
+    },
+    NamedFatalRewrite {
+        name: "interpolated-at-rule-call",
+        apply: patch_interpolated_at_rule_call,
+    },
+    NamedFatalRewrite {
+        name: "selector-placeholder",
+        apply: patch_selector_placeholder,
+    },
+];
+
 /// Patch a single fatal parse error in `source` without changing its byte length.
 fn patch_parse_error(source: &str, error: &ParseError) -> Option<String> {
-    let bytes = source.as_bytes();
-    let start = (error.span.start as usize).min(bytes.len());
-    let end = (error.span.end as usize).min(bytes.len());
-    let mut out = bytes.to_vec();
-    if let Some(out) = neutralize_media_prelude(source, start) {
-        return Some(out);
-    }
-    match &error.kind {
-        ErrorKind::Unexpected(":", _) => {
-            if let Some(out) = neutralize_bad_property(source, start) {
-                return Some(out);
-            }
-        }
-        ErrorKind::Unexpected("<ident>", "(") => {
-            if let Some(out) = neutralize_media_prelude(source, start) {
-                return Some(out);
-            }
-        }
-        ErrorKind::Unexpected(";", _) | ErrorKind::ExpectComponentValue
-            if start > 0
-                && (matches!(error.kind, ErrorKind::Unexpected(";", _))
-                    || bytes.get(start) == Some(&b'@')) =>
-        {
-            let mut position = start;
-            while position > 0 && bytes[position - 1].is_ascii_whitespace() {
-                position -= 1;
-            }
-            if position < start {
-                out[position] = b';';
-                return String::from_utf8(out).ok();
-            }
-        }
-        ErrorKind::ExpectSimpleSelector if start < bytes.len() && bytes[start] == b'{' => {
-            // Trailing comma before `{`: PostCSS drops the empty selector slot.
-            let mut comma = start;
-            while comma > 0 && bytes[comma - 1].is_ascii_whitespace() {
-                comma -= 1;
-            }
-            if comma > 0 && bytes[comma - 1] == b',' {
-                out[comma - 1] = b' ';
-                return String::from_utf8(out).ok();
-            }
-        }
-        ErrorKind::ExpectImportantAnnotation if start < bytes.len() && bytes[start] == b'!' => {
-            out[start] = b' ';
-            return String::from_utf8(out).ok();
-        }
-        ErrorKind::ExpectKeyframeBlock if start < bytes.len() && bytes[start] == b'.' => {
-            out[start] = b' ';
-            return String::from_utf8(out).ok();
-        }
-        ErrorKind::ExpectRule if start < bytes.len() && bytes[start] == b'{' => {
-            if blank_braced_block(&mut out, start) {
-                return String::from_utf8(out).ok();
-            }
-        }
-        ErrorKind::ExpectOneOf(_, actual) if matches!(*actual, "$var" | "%") && start < end => {
-            if matches!(bytes[start], b'$' | b'%') {
-                out[start] = b'x';
-                return String::from_utf8(out).ok();
-            }
-        }
-        ErrorKind::UnexpectedWhitespace if start > 0 => {
-            let mut colon = start;
-            while colon > 0 && bytes[colon - 1].is_ascii_whitespace() {
-                colon -= 1;
-            }
-            if colon > 0 && bytes[colon - 1] == b':' {
-                let mut name_start = colon - 1;
-                while name_start > 0
-                    && (bytes[name_start - 1].is_ascii_alphanumeric()
-                        || matches!(bytes[name_start - 1], b'-' | b'_'))
-                {
-                    name_start -= 1;
-                }
-                if name_start > 0 && bytes[name_start - 1] == b'.' {
-                    out[name_start - 1] = b'x';
-                    return String::from_utf8(out).ok();
-                }
-            }
-        }
-        _ => {}
-    }
-    if let Some(out) = neutralize_interpolated_at_rule_call(source, start) {
-        return Some(out);
-    }
-    neutralize_selector(source, start)
+    let context = RewriteContext::from_error(source, error);
+    FATAL_PARSE_REWRITES.iter().find_map(|rewrite| {
+        debug_assert!(!rewrite.name.is_empty());
+        (rewrite.apply)(&context)
+    })
 }
+
+type LaxMaskTarget = fn(&str, &[u8], usize) -> Option<(usize, usize)>;
+
+struct NamedLaxMask {
+    name: &'static str,
+    target: LaxMaskTarget,
+}
+
+fn lax_mask_trailing_char(source: &str, _bytes: &[u8], start: usize) -> Option<(usize, usize)> {
+    if start != source.len() {
+        return None;
+    }
+    let (at, _) = source
+        .char_indices()
+        .rev()
+        .find(|(_, character)| !character.is_whitespace())?;
+    let end = at + source[at..].chars().next()?.len_utf8();
+    Some((at, end))
+}
+
+fn lax_mask_slash_comment(_source: &str, bytes: &[u8], start: usize) -> Option<(usize, usize)> {
+    if bytes.get(start) != Some(&b'/')
+        || (bytes.get(start + 1) != Some(&b'/')
+            && !(start > 0 && bytes.get(start - 1) == Some(&b'/')))
+    {
+        return None;
+    }
+    let from = if start > 0 && bytes[start - 1] == b'/' {
+        start - 1
+    } else {
+        start
+    };
+    let mut to = start;
+    while to < bytes.len() && !matches!(bytes[to], b'\n' | b'\r') {
+        to += 1;
+    }
+    Some((from, to))
+}
+
+fn lax_mask_at_rule(source: &str, bytes: &[u8], start: usize) -> Option<(usize, usize)> {
+    if bytes.get(start) != Some(&b'@') {
+        return None;
+    }
+    let mut to = start + 1;
+    while let Some(character) = source[to..].chars().next() {
+        if character.is_alphanumeric() || matches!(character, '-' | '_' | '\\' | '$' | '#') {
+            to += character.len_utf8();
+        } else {
+            break;
+        }
+    }
+    if to == start + 1 {
+        to = start + source[start..].chars().next()?.len_utf8();
+    }
+    Some((start, to))
+}
+
+fn lax_mask_word_or_char(source: &str, bytes: &[u8], start: usize) -> Option<(usize, usize)> {
+    if start >= bytes.len() {
+        return None;
+    }
+    let character = source[start..].chars().next()?;
+    if character.is_alphanumeric() || matches!(character, '-' | '_' | '\\' | '$' | '#') {
+        let mut to = start;
+        while let Some(next) = source[to..].chars().next() {
+            if next.is_alphanumeric() || matches!(next, '-' | '_' | '\\' | '$' | '#') {
+                to += next.len_utf8();
+            } else {
+                break;
+            }
+        }
+        Some((start, to))
+    } else {
+        Some((start, start + character.len_utf8()))
+    }
+}
+
+const LAX_MASK_CASES: &[NamedLaxMask] = &[
+    NamedLaxMask {
+        name: "trailing-char",
+        target: lax_mask_trailing_char,
+    },
+    NamedLaxMask {
+        name: "slash-comment",
+        target: lax_mask_slash_comment,
+    },
+    NamedLaxMask {
+        name: "at-rule",
+        target: lax_mask_at_rule,
+    },
+    NamedLaxMask {
+        name: "word-or-char",
+        target: lax_mask_word_or_char,
+    },
+];
 
 /// Same-length masking for constructs the parser still rejects in lax fix mode.
 /// The output text stays unchanged; only the parse copy loses the offending token.
@@ -1770,63 +2015,14 @@ fn lax_mask_parse_error(source: &str, error: &ParseError) -> Option<String> {
     while start > 0 && !source.is_char_boundary(start) {
         start -= 1;
     }
+    let (from, to) = LAX_MASK_CASES.iter().find_map(|case| {
+        debug_assert!(!case.name.is_empty());
+        (case.target)(source, bytes, start)
+    })?;
     let mut out = bytes.to_vec();
-    let blank = |out: &mut [u8], from: usize, to: usize| {
-        for byte in &mut out[from..to] {
-            if !matches!(*byte, b'\n' | b'\r') {
-                *byte = b' ';
-            }
-        }
-    };
-
-    if start == bytes.len() {
-        let (at, _) = source
-            .char_indices()
-            .rev()
-            .find(|(_, character)| !character.is_whitespace())?;
-        let end = at + source[at..].chars().next()?.len_utf8();
-        blank(&mut out, at, end);
-    } else if bytes[start] == b'/'
-        && (bytes.get(start + 1) == Some(&b'/')
-            || (start > 0 && bytes.get(start - 1) == Some(&b'/')))
-    {
-        let from = if start > 0 && bytes[start - 1] == b'/' {
-            start - 1
-        } else {
-            start
-        };
-        let mut to = start;
-        while to < bytes.len() && !matches!(bytes[to], b'\n' | b'\r') {
-            to += 1;
-        }
-        blank(&mut out, from, to);
-    } else if bytes[start] == b'@' {
-        let mut to = start + 1;
-        while let Some(character) = source[to..].chars().next() {
-            if character.is_alphanumeric() || matches!(character, '-' | '_' | '\\' | '$' | '#') {
-                to += character.len_utf8();
-            } else {
-                break;
-            }
-        }
-        if to == start + 1 {
-            to = start + source[start..].chars().next()?.len_utf8();
-        }
-        blank(&mut out, start, to);
-    } else {
-        let character = source[start..].chars().next()?;
-        if character.is_alphanumeric() || matches!(character, '-' | '_' | '\\' | '$' | '#') {
-            let mut to = start;
-            while let Some(next) = source[to..].chars().next() {
-                if next.is_alphanumeric() || matches!(next, '-' | '_' | '\\' | '$' | '#') {
-                    to += next.len_utf8();
-                } else {
-                    break;
-                }
-            }
-            blank(&mut out, start, to);
-        } else {
-            blank(&mut out, start, start + character.len_utf8());
+    for byte in &mut out[from..to] {
+        if !matches!(*byte, b'\n' | b'\r') {
+            *byte = b' ';
         }
     }
     let masked = String::from_utf8(out).ok()?;
@@ -2089,10 +2285,14 @@ fn lint_once_with_path_mode<'a>(
     let mut raw_candidate = input.to_owned();
     let mut raw_error = err.clone();
     for _ in 0..32 {
-        let Some(start) = raw_error.error_start() else {
-            break;
+        let patched = {
+            let Some(error) = raw_error.error() else {
+                break;
+            };
+            let context = RewriteContext::from_error(&raw_candidate, error);
+            patch_interpolated_at_rule_call(&context)
         };
-        let Some(patched) = neutralize_interpolated_at_rule_call(&raw_candidate, start) else {
+        let Some(patched) = patched else {
             break;
         };
         match run.parse_and_lint(input, &patched, path) {
@@ -2105,9 +2305,11 @@ fn lint_once_with_path_mode<'a>(
     }
     // Retry direct repairs for malformed at-rule preludes and declaration
     // properties before the broader sanitizer renames known at-rules.
-    if let Some(start) = err.error_start()
-        && let Some(patched) =
-            neutralize_media_prelude(input, start).or_else(|| neutralize_bad_property(input, start))
+    let direct_patch = err.error().and_then(|error| {
+        let context = RewriteContext::from_error(input, error);
+        patch_media_prelude(&context).or_else(|| patch_bad_property(&context))
+    });
+    if let Some(patched) = direct_patch
         && let Ok(pass) = run.parse_and_lint(input, &patched, path)
     {
         return pass;
@@ -2733,8 +2935,9 @@ mod tests {
     fn interpolated_at_rule_calls_are_neutralized_in_place() {
         let source = "@at-root #{$sel}(foo) { a { color: red; } }";
         let error_start = source.find('(').unwrap();
-        let patched = neutralize_interpolated_at_rule_call(source, error_start)
-            .expect("interpolated call detected");
+        let context = RewriteContext::at(source, error_start);
+        let patched =
+            patch_interpolated_at_rule_call(&context).expect("interpolated call detected");
         assert_eq!(patched.len(), source.len());
         assert!(!patched.contains("$sel"));
     }
@@ -2874,5 +3077,153 @@ mod tests {
                 "bang-annotations",
             ]
         );
+    }
+
+    fn parse_error(kind: ErrorKind, start: u32, end: u32) -> ParseError {
+        ParseError {
+            kind,
+            span: oxc_css_parser::Span { start, end },
+        }
+    }
+
+    fn apply_fatal(rewrite: FatalRewrite, source: &str, error: &ParseError) -> Option<String> {
+        let context = RewriteContext::from_error(source, error);
+        let patched = rewrite(&context)?;
+        assert_eq!(patched.len(), source.len());
+        Some(patched)
+    }
+
+    #[test]
+    fn each_named_fatal_rewrite_handles_its_error_kind() {
+        let source = "@media (x: 1px { a {} }";
+        let start = source.find('(').unwrap() as u32;
+        let error = parse_error(ErrorKind::Unexpected("<ident>", "("), start, start);
+        let patched = apply_fatal(patch_media_prelude, source, &error).unwrap();
+        assert!(patched.starts_with("@media all"));
+
+        let source = "a{b x: 1;}";
+        let start = source.find(':').unwrap() as u32;
+        let error = parse_error(ErrorKind::Unexpected(":", "x"), start, start);
+        let patched = apply_fatal(patch_bad_property_error, source, &error).unwrap();
+        assert_eq!(patched, "a{b  : 1;}");
+
+        let source = "a { color: red }";
+        let start = source.rfind('}').unwrap() as u32;
+        let error = parse_error(ErrorKind::Unexpected(";", "x"), start, start);
+        let patched = apply_fatal(patch_missing_semicolon, source, &error).unwrap();
+        assert_eq!(patched, "a { color: red;}");
+
+        let source = "a, { color: red; }";
+        let start = source.find('{').unwrap() as u32;
+        let error = parse_error(ErrorKind::ExpectSimpleSelector, start, start);
+        let patched = apply_fatal(patch_trailing_comma_selector, source, &error).unwrap();
+        assert_eq!(patched, "a  { color: red; }");
+
+        let source = "a { width: 1!x; }";
+        let start = source.find('!').unwrap() as u32;
+        let error = parse_error(ErrorKind::ExpectImportantAnnotation, start, start);
+        let patched = apply_fatal(patch_important_annotation, source, &error).unwrap();
+        assert_eq!(&patched[start as usize..=start as usize], " ");
+
+        let source = "@keyframes x { .5% {} }";
+        let start = source.find(".5%").unwrap() as u32;
+        let error = parse_error(ErrorKind::ExpectKeyframeBlock, start, start);
+        let patched = apply_fatal(patch_keyframe_block, source, &error).unwrap();
+        assert_eq!(&patched[start as usize..=start as usize], " ");
+
+        let source = "a { { } }";
+        let start = source[3..].find('{').unwrap() as u32 + 3;
+        let error = parse_error(ErrorKind::ExpectRule, start, start);
+        let patched = apply_fatal(patch_braced_rule_block, source, &error).unwrap();
+        assert_eq!(patched.trim_end(), "a {     }");
+
+        let source = "a { color: $x; }";
+        let start = source.find('$').unwrap() as u32;
+        let error = parse_error(
+            ErrorKind::ExpectOneOf(vec!["$var"], "$var"),
+            start,
+            start + 2,
+        );
+        let patched = apply_fatal(patch_one_of_variable, source, &error).unwrap();
+        assert_eq!(&patched[start as usize..=start as usize], "x");
+
+        let source = "a { .x: 1; }";
+        let start = source.find('1').unwrap() as u32;
+        let error = parse_error(ErrorKind::UnexpectedWhitespace, start, start);
+        let patched = apply_fatal(patch_whitespace_before_property, source, &error).unwrap();
+        assert_eq!(patched, "a { xx: 1; }");
+
+        let source = "@at-root #{$sel}(foo) { a { color: red; } }";
+        let start = source.find('(').unwrap() as u32;
+        let error = parse_error(ErrorKind::Unexpected("<ident>", "("), start, start);
+        let patched = apply_fatal(patch_interpolated_at_rule_call, source, &error).unwrap();
+        assert!(!patched.contains("$sel"));
+
+        let source = "a, b { color: red; }";
+        let error = parse_error(ErrorKind::ExpectSimpleSelector, 0, 5);
+        let patched = apply_fatal(patch_selector_placeholder, source, &error).unwrap();
+        assert_ne!(patched, source);
+        assert!(!patched.starts_with("a, b"));
+    }
+
+    #[test]
+    fn fatal_and_lax_pipelines_have_named_rewrite_tables() {
+        let fatal: Vec<_> = FATAL_PARSE_REWRITES
+            .iter()
+            .map(|rewrite| rewrite.name)
+            .collect();
+        assert_eq!(
+            fatal,
+            [
+                "media-prelude",
+                "bad-property",
+                "missing-semicolon",
+                "trailing-comma-selector",
+                "important-annotation",
+                "keyframe-block",
+                "braced-rule-block",
+                "one-of-variable",
+                "whitespace-before-property",
+                "interpolated-at-rule-call",
+                "selector-placeholder",
+            ]
+        );
+        let lax: Vec<_> = LAX_MASK_CASES.iter().map(|case| case.name).collect();
+        assert_eq!(
+            lax,
+            ["trailing-char", "slash-comment", "at-rule", "word-or-char"]
+        );
+    }
+
+    #[test]
+    fn each_lax_mask_case_blanks_only_its_token() {
+        let masked = |source: &str, start: usize| {
+            let error = parse_error(ErrorKind::TryParseError, start as u32, start as u32);
+            let out = lax_mask_parse_error(source, &error).unwrap();
+            assert_eq!(out.len(), source.len());
+            out
+        };
+
+        let source = "a {}   ";
+        let out = masked(source, source.len());
+        assert_eq!(out, "a {    ");
+
+        let source = "a { //x\n}";
+        let start = source.find("//").unwrap();
+        let out = masked(source, start);
+        assert_eq!(out, "a {    \n}");
+
+        let source = "@media x {}";
+        let out = masked(source, 0);
+        assert_eq!(out, "       x {}");
+
+        let source = "a { width: foo; }";
+        let start = source.find("foo").unwrap();
+        let out = masked(source, start);
+        assert_eq!(out, "a { width:    ; }");
+
+        let source = "a;";
+        let out = masked(source, 1);
+        assert_eq!(out, "a ");
     }
 }
