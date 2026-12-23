@@ -890,7 +890,7 @@ checksum = "8932e4c5ad3c6973548bf2f7750b778315012ecd7086617721d23f17b43e5a55"
 
 [[package]]
 name = "oxstyle"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "cow-utils",
  "globset",
@@ -908,7 +908,7 @@ dependencies = [
 
 [[package]]
 name = "oxstyle-benchmark"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "criterion2",
  "oxstyle",
@@ -919,7 +919,7 @@ dependencies = [
 
 [[package]]
 name = "oxstyle-conformance"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "clap",
  "cow-utils",
@@ -931,7 +931,7 @@ dependencies = [
 
 [[package]]
 name = "oxstyle-napi"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "cow-utils",
  "napi",
@@ -946,7 +946,7 @@ dependencies = [
 
 [[package]]
 name = "oxstyle_cli"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "clap",
  "oxstyle",
@@ -958,7 +958,7 @@ dependencies = [
 
 [[package]]
 name = "oxstyle_language_server"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "cow-utils",
  "memchr",
@@ -973,7 +973,7 @@ dependencies = [
 
 [[package]]
 name = "oxstyle_report"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "cow-utils",
  "icu_properties",
