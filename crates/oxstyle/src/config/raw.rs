@@ -17,7 +17,7 @@ use serde_json::{Map, Value};
 
 use super::{
     extend::{RawNode, RawOverride},
-    model::{Config, ConfigFragment, ConfigNode, ConfigOverride},
+    model::{Config, ConfigFragment, ConfigNode, ConfigOverride, ReferenceFileEntry},
     overrides::{MAX_OVERRIDES, compile},
 };
 use crate::{
@@ -328,6 +328,41 @@ fn sorted_keys(table: Table) -> Vec<String> {
     keys
 }
 
+fn directionality_error(options: &LanguageOptions) -> Option<String> {
+    const VALID: &[&str] = &[
+        "top-to-bottom",
+        "bottom-to-top",
+        "left-to-right",
+        "right-to-left",
+    ];
+    let is_horizontal = |direction: &str| matches!(direction, "left-to-right" | "right-to-left");
+    let directionality = &options.directionality;
+    let (Some(block), Some(inline)) = (
+        directionality.block.as_deref(),
+        directionality.inline.as_deref(),
+    ) else {
+        return (directionality.block.is_some() || directionality.inline.is_some()).then(|| {
+            "Invalid languageOptions.directionality configuration: both \"block\" and \"inline\" must be specified.".to_owned()
+        });
+    };
+    if !VALID.contains(&block) {
+        return Some(format!(
+            "Invalid languageOptions.directionality configuration: \"block\" must be one of \"top-to-bottom\", \"bottom-to-top\", \"left-to-right\", \"right-to-left\". Got \"{block}\"."
+        ));
+    }
+    if !VALID.contains(&inline) {
+        return Some(format!(
+            "Invalid languageOptions.directionality configuration: \"inline\" must be one of \"top-to-bottom\", \"bottom-to-top\", \"left-to-right\", \"right-to-left\". Got \"{inline}\"."
+        ));
+    }
+    if is_horizontal(block) == is_horizontal(inline) {
+        return Some(format!(
+            "Invalid languageOptions.directionality configuration: \"block\" and \"inline\" must be on perpendicular axes. Got block: \"{block}\", inline: \"{inline}\"."
+        ));
+    }
+    None
+}
+
 /// Collects issues and tracks the current path prefix (`overrides[1]`).
 #[derive(Default)]
 struct Scope {
@@ -467,7 +502,12 @@ impl Scope {
     fn language_options(&mut self, table: &mut Table) -> Option<LanguageOptions> {
         let value = table.remove("languageOptions")?;
         match serde_json::from_value(value) {
-            Ok(options) => Some(options),
+            Ok(options) => {
+                if let Some(message) = directionality_error(&options) {
+                    self.error("languageOptions", message);
+                }
+                Some(options)
+            }
             Err(error) => {
                 self.error("languageOptions", error.to_string());
                 None
@@ -475,23 +515,76 @@ impl Scope {
         }
     }
 
-    /// A string, an array of strings, or an object `{ "files": … }`. Relative paths resolve
-    /// against `base_dir`.
-    fn reference_files(&mut self, table: &mut Table, base_dir: &Path) -> Option<Vec<PathBuf>> {
+    /// A string, an array of strings, or entries with `files`, `customSyntax` and `loader`.
+    /// Relative paths resolve against `base_dir`.
+    fn reference_files(
+        &mut self,
+        table: &mut Table,
+        base_dir: &Path,
+    ) -> Option<Vec<ReferenceFileEntry>> {
+        use crate::config::ReferenceLoader;
+
         let value = table.remove("referenceFiles")?;
-        let paths = match value {
-            Value::Object(mut object) => {
-                let files = object
-                    .remove("files")
-                    .and_then(|value| self.strings(value, "referenceFiles.files"));
-                for key in sorted_keys(object) {
-                    self.error(&format!("referenceFiles.{key}"), "Unknown option");
-                }
-                files
-            }
-            other => self.strings(other, "referenceFiles"),
+        let (entries, array) = match value {
+            Value::Array(items) => (items, true),
+            other => (vec![other], false),
         };
-        paths.map(|paths| paths.into_iter().map(|path| base_dir.join(path)).collect())
+        let mut out = Vec::with_capacity(entries.len());
+        for (index, entry) in entries.into_iter().enumerate() {
+            let base_path = if array {
+                format!("referenceFiles[{index}]")
+            } else {
+                "referenceFiles".to_owned()
+            };
+            match entry {
+                Value::String(pattern) => out.push(ReferenceFileEntry {
+                    files: Some(vec![base_dir.join(pattern)]),
+                    custom_syntax: None,
+                    loader: None,
+                }),
+                Value::Object(mut object) => {
+                    let files = object
+                        .remove("files")
+                        .and_then(|value| self.strings(value, &format!("{base_path}.files")))
+                        .map(|patterns| {
+                            patterns
+                                .into_iter()
+                                .map(|pattern| base_dir.join(pattern))
+                                .collect()
+                        });
+                    let custom_syntax = match object.remove("customSyntax") {
+                        None | Some(Value::Null) => None,
+                        Some(Value::String(value)) => Some(value),
+                        Some(_) => {
+                            self.error(&format!("{base_path}.customSyntax"), "must be a string");
+                            None
+                        }
+                    };
+                    let loader = match object.remove("loader") {
+                        None | Some(Value::Null) | Some(Value::Bool(false)) => None,
+                        Some(Value::String(value)) => Some(ReferenceLoader::Name(value)),
+                        Some(_) => Some(ReferenceLoader::Unsupported),
+                    };
+                    for key in sorted_keys(object) {
+                        self.error(&format!("{base_path}.{key}"), "Unknown option");
+                    }
+                    out.push(ReferenceFileEntry {
+                        files,
+                        custom_syntax,
+                        loader,
+                    });
+                }
+                _ => {
+                    self.error(&base_path, "must be a string or array of strings");
+                    out.push(ReferenceFileEntry {
+                        files: None,
+                        custom_syntax: None,
+                        loader: None,
+                    });
+                }
+            }
+        }
+        Some(out)
     }
 
     fn lint_patch(&mut self, table: &mut Table) -> LintPatch {
@@ -1445,6 +1538,52 @@ mod tests {
     }
 
     #[test]
+    fn language_directionality_is_validated_like_stylelint() {
+        let cases = [
+            (
+                json!({ "directionality": { "inline": "right-to-left" } }),
+                "both \"block\" and \"inline\" must be specified",
+            ),
+            (
+                json!({ "directionality": { "block": "bottom-to-top" } }),
+                "both \"block\" and \"inline\" must be specified",
+            ),
+            (
+                json!({ "directionality": { "block": "top-to-bottom", "inline": "bottom-to-top" } }),
+                "must be on perpendicular axes",
+            ),
+            (
+                json!({ "directionality": { "block": "left-to-right", "inline": "right-to-left" } }),
+                "must be on perpendicular axes",
+            ),
+            (
+                json!({ "directionality": { "block": "top-to-bottom", "inline": "invalid-value" } }),
+                "\"inline\" must be one of",
+            ),
+            (
+                json!({ "directionality": { "block": "invalid-value", "inline": "top-to-bottom" } }),
+                "\"block\" must be one of",
+            ),
+        ];
+        for (language, expected) in cases {
+            let (_, issues) = parse(json!({ "languageOptions": language }));
+            assert!(
+                errors(&issues).iter().any(|issue| issue.contains(expected)),
+                "{issues:?}"
+            );
+        }
+        for language in [
+            json!({}),
+            json!({ "directionality": {} }),
+            json!({ "directionality": { "block": "top-to-bottom", "inline": "left-to-right" } }),
+            json!({ "directionality": { "block": "right-to-left", "inline": "top-to-bottom" } }),
+        ] {
+            let (_, issues) = parse(json!({ "languageOptions": language }));
+            assert_clean(&issues);
+        }
+    }
+
+    #[test]
     fn unknown_language_option_is_an_error() {
         let (_, issues) = parse(json!({ "languageOptions": { "bogus": 1 } }));
         assert!(has(&errors(&issues), "languageOptions:"));
@@ -1538,20 +1677,27 @@ mod tests {
 
     #[test]
     fn reference_files_supports_string_object_and_array() {
+        let paths = |config: &Config| -> Vec<PathBuf> {
+            config
+                .reference_files
+                .iter()
+                .flat_map(|entry| entry.files.clone().unwrap_or_default())
+                .collect()
+        };
         let base = current_dir();
         let (config, issues) = parse(json!({ "referenceFiles": "a.scss" }));
         assert_clean(&issues);
-        assert_eq!(config.reference_files, vec![base.join("a.scss")]);
+        assert_eq!(paths(&config), vec![base.join("a.scss")]);
 
         let (config, _) = parse(json!({ "referenceFiles": ["a.scss", "b.scss"] }));
         assert_eq!(
-            config.reference_files,
+            paths(&config),
             vec![base.join("a.scss"), base.join("b.scss")]
         );
 
         let (config, issues) = parse(json!({ "referenceFiles": { "files": ["c.scss"] } }));
         assert_clean(&issues);
-        assert_eq!(config.reference_files, vec![base.join("c.scss")]);
+        assert_eq!(paths(&config), vec![base.join("c.scss")]);
 
         let (_, issues) = parse(json!({ "referenceFiles": { "paths": [] } }));
         assert!(has(
@@ -1576,9 +1722,14 @@ mod tests {
             }),
         );
         assert_clean(&issues);
-        assert_eq!(config.reference_files, vec![base.join("a.scss"), absolute]);
+        let paths = |entry: &ReferenceFileEntry| entry.files.clone().unwrap_or_default();
+        assert_eq!(paths(&config.reference_files[0]), [base.join("a.scss")]);
+        assert_eq!(paths(&config.reference_files[1]), [absolute]);
         assert_eq!(
-            config.overrides[0].reference_files,
+            config.overrides[0]
+                .reference_files
+                .as_ref()
+                .map(|entries| paths(&entries[0])),
             Some(vec![base.join("b.scss")])
         );
         assert_eq!(config.overrides[1].reference_files, None);

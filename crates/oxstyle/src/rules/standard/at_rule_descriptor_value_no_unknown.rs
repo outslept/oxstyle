@@ -18,8 +18,10 @@
 //!
 //! The rule works on the raw source and never looks at the AST, so it runs once per
 //! file and only when the source contains an `@` at all.
+use cow_utils::CowUtils;
 use serde_json::Value;
 
+use crate::rules::standard::declaration_property_value_no_unknown::matches_custom_grammar;
 use crate::{
     context::LintContext,
     rules::CssRule,
@@ -139,12 +141,29 @@ impl CssRule for AtRuleDescriptorValueNoUnknown {
     fn run_once<'a>(&self, ctx: &mut LintContext<'a>) {
         let source = ctx.source;
         for_each_at_rule_descriptor_declaration(source, |decl| {
+            let language = ctx.language();
+            let builtin_descriptors = decl.descriptors;
+            if builtin_descriptors.is_none() && !language.is_custom_at_rule(decl.at_rule_name) {
+                return;
+            }
+            let at_key = decl.at_rule_name.cow_to_ascii_lowercase();
+            let prop_key = decl.prop.cow_to_ascii_lowercase();
+            let custom_grammar = language
+                .syntax
+                .at_rules
+                .get(at_key.as_ref())
+                .and_then(|at_rule| at_rule.descriptors.get(prop_key.as_ref()));
             // Only validate descriptors that are actually known for this at-rule.
-            if !in_set_ignore_case(decl.descriptors, decl.prop) {
+            if !builtin_descriptors
+                .is_some_and(|descriptors| in_set_ignore_case(descriptors, decl.prop))
+                && custom_grammar.is_none()
+            {
                 return;
             }
             let valid = if contains_var_or_env_function(decl.value) {
                 accepts_var_function(decl.at_rule_name, decl.prop)
+            } else if let Some(grammar) = custom_grammar {
+                matches_custom_grammar(&grammar, decl.value, &language.syntax.types)
             } else {
                 is_valid_descriptor_value(decl.at_rule_name, decl.prop, decl.value)
             };
@@ -557,6 +576,46 @@ mod tests {
             "@mixin --qux-baz(@contents) {\n\t@supports (overflow-anchor: auto) {\n\t\t@font-face {\n\t\t\t@contents;\n\t\t}\n\t}\n}\n\nbody {\n\t@apply --qux-baz {\n\t\tascent-override: foo;\n\t}\n}",
         ];
         Tester::new(NAME, json!(true), pass, &[]).test();
+    }
+
+    #[test]
+    fn custom_at_rule_descriptor_values_from_language_options() {
+        let language = json!({
+            "syntax": {
+                "atRules": {
+                    "example": {
+                        "descriptors": { "foo": "<number>", "bar": "<color>" }
+                    }
+                }
+            }
+        });
+        let pass = [
+            "@example custom-ident { foo: 10; }",
+            "@example custom-ident { bar: red; }",
+            "@example custom-ident { unknown: red; }",
+        ];
+        let fail = [
+            reject(
+                "@example custom-ident { foo: red; }",
+                None,
+                rejected_message("foo", "red"),
+                (1, 30, 1, 33),
+            ),
+            reject(
+                "@example custom-ident { bar: 10; }",
+                None,
+                rejected_message("bar", "10"),
+                (1, 30, 1, 32),
+            ),
+        ];
+        Tester::new(
+            AtRuleDescriptorValueNoUnknown::NAME,
+            json!(true),
+            pass,
+            &fail,
+        )
+        .with_language_options(language)
+        .test();
     }
 
     #[test]

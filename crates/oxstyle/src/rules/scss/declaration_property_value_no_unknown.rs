@@ -78,7 +78,9 @@ impl CssRule for ScssDeclarationPropertyValueNoUnknown {
     }
 
     fn run_once<'a>(&self, ctx: &mut LintContext<'a>) {
-        let mut state = FileState::new(ctx.source);
+        let references = ctx.reference_roots();
+        let path = ctx.path();
+        let mut state = FileState::new(references, path, ctx.source);
         let nodes = ctx.nodes();
         for node in nodes.iter() {
             let AstKind::Declaration(decl) = node.kind() else {
@@ -97,7 +99,7 @@ impl ScssDeclarationPropertyValueNoUnknown {
         &self,
         node: &AstNode<'_>,
         decl: &'a oxc_css_parser::ast::Declaration<'a>,
-        state: &mut FileState,
+        state: &mut FileState<'_>,
         ctx: &mut LintContext<'a>,
     ) {
         if !ctx.is_standard_declaration(decl) {

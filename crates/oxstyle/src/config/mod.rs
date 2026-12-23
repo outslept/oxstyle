@@ -11,6 +11,7 @@ mod resolver;
 mod store;
 
 pub use model::{Config, ConfigError};
+pub(crate) use model::{ReferenceFileEntry, ReferenceLoader};
 pub use resolver::{ConfigPool, LoadedConfig, ResolveError};
 pub use store::{ConfigStore, ResolvedConfig};
 

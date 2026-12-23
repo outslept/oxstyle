@@ -1,5 +1,6 @@
-use cow_utils::CowUtils;
+use std::path::Path;
 
+use cow_utils::CowUtils;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use oxc_css_parser::{
@@ -124,7 +125,7 @@ impl DeclarationPropertyValueNoUnknown {
         &self,
         node: &AstNode<'_>,
         decl: &'a Declaration<'a>,
-        state: &mut FileState,
+        state: &mut FileState<'_>,
         ctx: &mut LintContext<'a>,
     ) {
         self.check_declaration_with_prop(node, decl, None, state, ctx);
@@ -135,7 +136,7 @@ impl DeclarationPropertyValueNoUnknown {
         node: &AstNode<'_>,
         decl: &'a Declaration<'a>,
         prop: &str,
-        state: &mut FileState,
+        state: &mut FileState<'_>,
         ctx: &mut LintContext<'a>,
     ) {
         self.check_declaration_with_prop(node, decl, Some(prop), state, ctx);
@@ -981,7 +982,15 @@ fn split_grammar_alternatives(grammar: &str) -> Vec<&str> {
     out
 }
 
-fn matches_custom_grammar(
+pub(crate) fn matches_custom_grammar(
+    grammar: &str,
+    raw: &str,
+    language_types: &FxHashMap<String, String>,
+) -> bool {
+    matches_custom_grammar_inner(grammar, raw, &FxHashMap::default(), language_types, 0)
+}
+
+fn matches_custom_grammar_inner(
     grammar: &str,
     raw: &str,
     secondary_types: &FxHashMap<String, String>,
@@ -1033,7 +1042,7 @@ fn matches_custom_grammar(
                     && trimmed.len() > prefix.len()
                 {
                     let argument = &trimmed[prefix.len()..trimmed.len() - 1];
-                    if matches_custom_grammar(
+                    if matches_custom_grammar_inner(
                         argument_grammar,
                         argument,
                         secondary_types,
@@ -1047,7 +1056,7 @@ fn matches_custom_grammar(
                 .get(inner)
                 .or_else(|| language_types.get(inner))
             {
-                if matches_custom_grammar(
+                if matches_custom_grammar_inner(
                     definition,
                     trimmed,
                     secondary_types,
@@ -1213,17 +1222,68 @@ struct StylesheetCustomProperties {
     typed: FxHashMap<String, RegisteredProperty>,
     substitutable: FxHashMap<String, Vec<String>>,
     represented_syntaxes: FxHashMap<String, String>,
+    raw_values: FxHashMap<String, Vec<String>>,
 }
 
-/// Scans `source` for `@property` registrations and `--*` custom property declarations.
-fn collect_stylesheet_custom_properties(source: &str) -> StylesheetCustomProperties {
+pub(crate) fn collect_custom_property_values<'a>(
+    sources: impl IntoIterator<Item = &'a str>,
+) -> FxHashMap<String, Vec<String>> {
+    collect_custom_properties_from_sources(sources).raw_values
+}
+
+/// Scans each source in order for `@property` registrations and custom property values.
+fn collect_custom_properties_from_sources<'a>(
+    sources: impl IntoIterator<Item = &'a str>,
+) -> StylesheetCustomProperties {
     let mut typed: FxHashMap<String, RegisteredProperty> = FxHashMap::default();
-    let mut initial_values: FxHashMap<String, String> = FxHashMap::default();
     let mut declared_values: FxHashMap<String, Vec<String>> = FxHashMap::default();
+    for source in sources {
+        scan_custom_properties(source, &mut typed, &mut declared_values);
+    }
+    let mut all_names: FxHashSet<String> = declared_values.keys().cloned().collect();
+    all_names.extend(typed.keys().cloned());
+    let mut substitutable: FxHashMap<String, Vec<String>> = FxHashMap::default();
+    for name in &all_names {
+        let mut vals = declared_values.get(name).cloned().unwrap_or_default();
+        vals.reverse();
+        if let Some(reg) = typed.get(name) {
+            vals.retain(|v| matches_registered_syntax(reg, v, None));
+        }
+        if !vals.is_empty()
+            && vals
+                .iter()
+                .all(|v| !v.trim().is_empty() && is_standard_syntax_value(v.trim()))
+        {
+            substitutable.insert(name.clone(), vals);
+        }
+    }
+    let mut represented_syntaxes: FxHashMap<String, String> = FxHashMap::default();
+    for (name, reg) in &typed {
+        if substitutable.get(name).is_some_and(|v| !v.is_empty()) {
+            continue;
+        }
+        let rep = get_representative_values(&reg.alternatives);
+        if !rep.is_empty() {
+            substitutable.insert(name.clone(), rep);
+            represented_syntaxes.insert(name.clone(), reg.syntax.clone());
+        }
+    }
+    StylesheetCustomProperties {
+        typed,
+        substitutable,
+        represented_syntaxes,
+        raw_values: declared_values,
+    }
+}
+
+fn scan_custom_properties(
+    source: &str,
+    typed: &mut FxHashMap<String, RegisteredProperty>,
+    declared_values: &mut FxHashMap<String, Vec<String>>,
+) {
     let bytes = source.as_bytes();
     let len = bytes.len();
     let mut i = 0usize;
-    // 1. Scan `@property` blocks and regular blocks for custom property declarations.
     let mut in_property_at_rule: Option<Vec<String>> = None;
     let mut property_syntax: Option<(String, Vec<SyntaxTerm>)> = None;
     let mut property_initial: Option<String> = None;
@@ -1280,7 +1340,7 @@ fn collect_stylesheet_custom_properties(source: &str) -> StylesheetCustomPropert
                         in_property_at_rule.is_some() && block_depth == property_block_depth,
                         &mut property_syntax,
                         &mut property_initial,
-                        &mut declared_values,
+                        declared_values,
                     );
                 }
                 if in_property_at_rule.is_some() && block_depth == property_block_depth {
@@ -1289,7 +1349,10 @@ fn collect_stylesheet_custom_properties(source: &str) -> StylesheetCustomPropert
                     {
                         for name in names {
                             if let Some(init) = &property_initial {
-                                initial_values.insert(name.clone(), init.clone());
+                                declared_values
+                                    .entry(name.clone())
+                                    .or_default()
+                                    .push(init.clone());
                             }
                             typed.insert(
                                 name,
@@ -1313,7 +1376,7 @@ fn collect_stylesheet_custom_properties(source: &str) -> StylesheetCustomPropert
                         in_property_at_rule.is_some() && block_depth == property_block_depth,
                         &mut property_syntax,
                         &mut property_initial,
-                        &mut declared_values,
+                        declared_values,
                     );
                 }
                 i += 1;
@@ -1321,46 +1384,6 @@ fn collect_stylesheet_custom_properties(source: &str) -> StylesheetCustomPropert
             }
             _ => i += 1,
         }
-    }
-    // Merge initial_values before declared_values in source order, then filter & reverse.
-    let mut all_names: FxHashSet<String> = declared_values.keys().cloned().collect();
-    all_names.extend(initial_values.keys().cloned());
-    let mut substitutable: FxHashMap<String, Vec<String>> = FxHashMap::default();
-    for name in all_names {
-        let mut vals = Vec::new();
-        if let Some(init) = initial_values.get(&name) {
-            vals.push(init.clone());
-        }
-        if let Some(decls) = declared_values.get(&name) {
-            vals.extend(decls.iter().cloned());
-        }
-        vals.reverse();
-        if let Some(reg) = typed.get(&name) {
-            vals.retain(|v| matches_registered_syntax(reg, v, None));
-        }
-        if !vals.is_empty()
-            && vals
-                .iter()
-                .all(|v| !v.trim().is_empty() && is_standard_syntax_value(v.trim()))
-        {
-            substitutable.insert(name, vals);
-        }
-    }
-    let mut represented_syntaxes: FxHashMap<String, String> = FxHashMap::default();
-    for (name, reg) in &typed {
-        if substitutable.get(name).is_some_and(|v| !v.is_empty()) {
-            continue;
-        }
-        let rep = get_representative_values(&reg.alternatives);
-        if !rep.is_empty() {
-            substitutable.insert(name.clone(), rep);
-            represented_syntaxes.insert(name.clone(), reg.syntax.clone());
-        }
-    }
-    StylesheetCustomProperties {
-        typed,
-        substitutable,
-        represented_syntaxes,
     }
 }
 
@@ -1764,22 +1787,42 @@ fn check_var_substitutions<'a>(
 
 /// Per-file cache for state that `declaration-property-value-no-unknown` needs
 /// while checking every declaration.
-pub(crate) struct FileState {
+pub(crate) struct FileState<'r> {
     has_at_property: bool,
+    skip_own: bool,
+    references: &'r [String],
     custom_props: Option<StylesheetCustomProperties>,
 }
 
-impl FileState {
-    pub(crate) fn new(source: &str) -> Self {
+impl<'r> FileState<'r> {
+    pub(crate) fn new(
+        references: &'r crate::lint::ReferenceRoots,
+        path: Option<&Path>,
+        source: &str,
+    ) -> Self {
+        let skip_own = path.is_some_and(|path| references.contains_file(path));
+        let has_at_property = (!skip_own && contains_ascii_case_insensitive(source, b"@property"))
+            || references
+                .sources()
+                .any(|source| contains_ascii_case_insensitive(source, b"@property"));
         Self {
-            has_at_property: contains_ascii_case_insensitive(source, b"@property"),
+            has_at_property,
+            skip_own,
+            references: references.source_slices(),
             custom_props: None,
         }
     }
 
     fn custom_properties(&mut self, source: &str) -> &StylesheetCustomProperties {
-        self.custom_props
-            .get_or_insert_with(|| collect_stylesheet_custom_properties(source))
+        let references = self.references;
+        let skip_own = self.skip_own;
+        self.custom_props.get_or_insert_with(|| {
+            let mut sources: Vec<&str> = references.iter().map(String::as_str).collect();
+            if !skip_own {
+                sources.push(source);
+            }
+            collect_custom_properties_from_sources(sources)
+        })
     }
 }
 
@@ -1825,8 +1868,11 @@ impl crate::rules::CssRule for DeclarationPropertyValueNoUnknown {
     }
     fn run_once<'a>(&self, ctx: &mut crate::lint::context::LintContext<'a>) {
         let stylesheet = ctx.stylesheet;
-        self.check_stylesheet(stylesheet, ctx);
-        let mut state = FileState::new(ctx.source);
+        let references = ctx.reference_roots();
+        let path = ctx.path();
+        let source = ctx.source;
+        self.check_stylesheet(stylesheet, references, path, ctx);
+        let mut state = FileState::new(references, path, source);
         let nodes = ctx.nodes();
         for node in nodes.iter() {
             let AstKind::Declaration(decl) = node.kind() else {
@@ -1843,12 +1889,22 @@ impl crate::rules::CssRule for DeclarationPropertyValueNoUnknown {
 crate::impl_rule_runner!(DeclarationPropertyValueNoUnknown, run_once);
 
 impl DeclarationPropertyValueNoUnknown {
-    fn check_stylesheet<'a>(&self, ast: &'a Stylesheet<'a>, ctx: &mut LintContext<'a>) {
-        if !ast.statements.is_empty() || !contains_ascii_case_insensitive(ctx.source, b"@property")
-        {
+    fn check_stylesheet<'a>(
+        &self,
+        ast: &'a Stylesheet<'a>,
+        references: &'a crate::lint::ReferenceRoots,
+        path: Option<&Path>,
+        ctx: &mut LintContext<'a>,
+    ) {
+        if !ast.statements.is_empty() {
             return;
         }
-        let custom_props = collect_stylesheet_custom_properties(ctx.source);
+        let skip_own = path.is_some_and(|path| references.contains_file(path));
+        let mut sources: Vec<&str> = references.sources().collect();
+        if !skip_own {
+            sources.push(ctx.source);
+        }
+        let custom_props = collect_custom_properties_from_sources(sources);
         if custom_props.typed.is_empty() {
             return;
         }
@@ -1919,7 +1975,7 @@ impl DeclarationPropertyValueNoUnknown {
         node: &AstNode<'_>,
         decl: &'a Declaration<'a>,
         prop_override: Option<&str>,
-        state: &mut FileState,
+        state: &mut FileState<'_>,
         ctx: &mut LintContext<'a>,
     ) {
         let prop = match prop_override {
@@ -1948,6 +2004,7 @@ impl DeclarationPropertyValueNoUnknown {
             || value.eq_ignore_ascii_case("-moz-initial")
             || !has_balanced_parens(value)
             || self.is_prop_ignored(prop, value)
+            || ctx.language().is_custom_css_wide_keyword(value.trim())
         {
             return;
         }
@@ -1987,7 +2044,7 @@ impl DeclarationPropertyValueNoUnknown {
                 .or_else(|| language.property_grammar(prop));
             if let Some(grammar) = property_grammar {
                 let extends = grammar.trim_start().starts_with('|');
-                if matches_custom_grammar(
+                if matches_custom_grammar_inner(
                     grammar,
                     value.trim(),
                     &self.types_syntax,

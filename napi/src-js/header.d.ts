@@ -464,6 +464,10 @@ export interface LanguageOptions {
 export interface ReferenceFilesEntry {
   /** Glob or list of globs of files to read reference information from. */
   files: OneOrMany<string>;
+  /** Built-in custom syntax used to parse this entry's files. */
+  customSyntax?: SyntaxName | "postcss-html";
+  /** Loader module used to bundle files imported by this entry's files, for example `"postcss-import"`. */
+  loader?: string;
 }
 
 /**

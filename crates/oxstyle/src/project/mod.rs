@@ -12,6 +12,7 @@ mod execute;
 pub mod file_kind;
 pub(crate) mod fix;
 pub(crate) mod pass;
+mod reference;
 mod run;
 pub mod runner;
 mod safe_parse;
@@ -368,8 +369,36 @@ pub fn lint_source(
     config: &LoadedConfig,
     settings: LintSettings,
 ) -> Linted {
+    try_lint_source(source, path, config, settings).unwrap_or_else(|error| Linted {
+        warnings: vec![StylelintWarning {
+            line: 1,
+            column: 1,
+            end_line: 1,
+            end_column: 1,
+            rule: "configuration",
+            severity: "error",
+            text: error.to_string(),
+            fix: None,
+        }],
+        edit_infos: Vec::new(),
+        fixed: None,
+        autofixed: false,
+        fixed_rules: Vec::new(),
+        rules: Vec::new(),
+        cached: false,
+        rule_timings: Vec::new(),
+    })
+}
+
+pub(crate) fn try_lint_source(
+    source: &str,
+    path: Option<&Path>,
+    config: &LoadedConfig,
+    settings: LintSettings,
+) -> Result<Linted, ProjectError> {
     let kind = path.and_then(FileKind::from_path).unwrap_or(FileKind::Css);
     let resolved = config.resolve(path);
+    reference::load_reference_roots(&resolved)?;
     let quiet = settings.quiet || resolved.options.quiet;
     let fix = settings
         .fix
@@ -403,7 +432,7 @@ pub fn lint_source(
     } else {
         Vec::new()
     };
-    Linted {
+    Ok(Linted {
         rules,
         fixed_rules,
         autofixed: outcome
@@ -415,7 +444,7 @@ pub fn lint_source(
         edit_infos,
         cached: false,
         rule_timings: outcome.rule_timings,
-    }
+    })
 }
 
 /// Reads and lints one file, writing the fixed text back when something was fixed.
@@ -438,7 +467,7 @@ pub fn lint_file(
         return Ok(None);
     }
     let source = SourceText::read(path).map_err(|error| ProjectError::io(path, error))?;
-    let mut linted = lint_source(source.text(), Some(path), config, settings);
+    let mut linted = try_lint_source(source.text(), Some(path), config, settings)?;
     if let Some(fixed) = &linted.fixed
         && linted.autofixed
     {
@@ -491,6 +520,10 @@ pub fn lint_files_cached(
     let mut lint_inputs: Vec<(PathBuf, usize)> = Vec::new();
     for (path, config_index) in inputs {
         let ignored = settings.ignore_config_files && configs[*config_index].is_ignored(path);
+        if !ignored {
+            let resolved = configs[*config_index].resolve(Some(path));
+            reference::load_reference_roots(&resolved)?;
+        }
         // `has_file_changed` only reads `config_key` while establishing the cache's
         // first config hash; later files reuse that hash and ignore the argument.
         let config_key = if !ignored && cache.hash_of_config.is_none() {

@@ -1330,7 +1330,10 @@ mod tests {
         let (config, issues) = Config::from_file_with_basedir(&path, Some(&base)).expect("loads");
         assert!(issues.is_empty(), "{issues:?}");
         assert_eq!(config.base_dir(), base);
-        assert_eq!(config.reference_files, [base.join("tokens.scss")]);
+        assert_eq!(
+            config.reference_files[0].files.clone().unwrap_or_default(),
+            [base.join("tokens.scss")]
+        );
     }
 
     #[test]

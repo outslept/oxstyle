@@ -13,7 +13,10 @@
 use super::media_feature_name_no_unknown::for_each_media_feature;
 use crate::{
     context::LintContext,
-    utils::{ValueTokenKind, at_rule_prelude_span, collect_stylesheet_at_rules},
+    utils::{
+        ValueTokenKind, at_rule_prelude_span, collect_stylesheet_at_rules,
+        for_each_standard_at_rule,
+    },
 };
 use oxc_css_parser::{Span, ast::Stylesheet};
 use rustc_hash::FxHashSet;
@@ -103,7 +106,7 @@ impl NoUnknownCustomMedia {
         let stylesheet = ctx.stylesheet;
         let source = ctx.source;
         let at_rules = collect_stylesheet_at_rules(stylesheet.statements);
-        let mut declared = FxHashSet::default();
+        let mut declared: FxHashSet<String> = FxHashSet::default();
         for at_rule in &at_rules {
             if at_rule
                 .name
@@ -113,8 +116,18 @@ impl NoUnknownCustomMedia {
                 && let Some(sp) = at_rule_prelude_span(source, at_rule)
                 && let Some(name) = parse_custom_media_name(source, sp)
             {
-                declared.insert(name);
+                declared.insert(name.to_owned());
             }
+        }
+        for reference in ctx.reference_roots().source_slices() {
+            let reference = reference.as_str();
+            for_each_standard_at_rule(reference, |at_rule| {
+                if at_rule.name.eq_ignore_ascii_case("custom-media")
+                    && let Some(name) = parse_custom_media_name(reference, at_rule.prelude_span)
+                {
+                    declared.insert(name.to_owned());
+                }
+            });
         }
         for at_rule in at_rules {
             if !at_rule

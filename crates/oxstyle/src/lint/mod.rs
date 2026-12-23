@@ -7,7 +7,8 @@
 pub(crate) mod context;
 pub mod diagnostic;
 pub(crate) mod disable;
-mod options;
+pub(crate) mod options;
+pub(crate) mod reference;
 pub(crate) mod scss_common;
 pub(crate) mod semantic;
 pub(crate) mod standard;
@@ -17,3 +18,4 @@ pub use options::{
     DisableReportSetting, DisableScope, LanguageOptions, LintOptions, LintPatch, RuleOverride,
     RuleOverrideAction,
 };
+pub(crate) use reference::ReferenceRoots;

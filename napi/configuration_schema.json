@@ -371,6 +371,29 @@
               }
             }
           ]
+        },
+        "customSyntax": {
+          "description": "Built-in custom syntax used to parse this entry's files.",
+          "markdownDescription": "Built-in custom syntax used to parse this entry's files.",
+          "type": "string",
+          "enum": [
+            "css",
+            "postcss",
+            "postcss-safe-parser",
+            "scss",
+            "postcss-scss",
+            "sass",
+            "sugarss",
+            "postcss-sass",
+            "less",
+            "postcss-less",
+            "postcss-html"
+          ]
+        },
+        "loader": {
+          "description": "Loader module used to bundle files imported by this entry's files, for example `\"postcss-import\"`.",
+          "markdownDescription": "Loader module used to bundle files imported by this entry's files, for example `\"postcss-import\"`.",
+          "type": "string"
         }
       },
       "required": [

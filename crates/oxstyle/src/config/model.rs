@@ -19,6 +19,21 @@ use crate::{
     rules::{RuleSetting, RuleSettings},
 };
 
+/// One `referenceFiles` entry after configuration parsing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ReferenceFileEntry {
+    /// Glob patterns absolutized against the config directory; `None` for an invalid entry.
+    pub(crate) files: Option<Vec<PathBuf>>,
+    pub(crate) custom_syntax: Option<String>,
+    pub(crate) loader: Option<ReferenceLoader>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum ReferenceLoader {
+    Name(String),
+    Unsupported,
+}
+
 /// A parsed configuration: the enabled rules and the names of the rules set to `null`,
 /// everything already validated and split into fields.
 pub struct Config {
@@ -31,7 +46,7 @@ pub struct Config {
     pub(super) base_dir: PathBuf,
     pub(super) language_options: LanguageOptions,
     pub(super) lint: LintOptions,
-    pub(super) reference_files: Vec<PathBuf>,
+    pub(super) reference_files: Vec<ReferenceFileEntry>,
     /// The `defaultSeverity` of the config; `None` when it sets none.
     pub(super) default_severity: Option<Severity>,
     /// Global Stylelint options that can also come from a config file.
@@ -54,7 +69,7 @@ pub struct Config {
 pub(super) struct ConfigFragment {
     pub(super) rules: IndexMap<String, Option<RuleSetting>>,
     pub(super) language_options: Option<LanguageOptions>,
-    pub(super) reference_files: Option<Vec<PathBuf>>,
+    pub(super) reference_files: Option<Vec<ReferenceFileEntry>>,
     pub(super) lint: LintPatch,
     pub(super) default_severity: Option<Severity>,
 }
@@ -196,7 +211,7 @@ pub(super) struct ConfigOverride {
     /// `None` means the rule is switched off in this override.
     pub(super) rules: IndexMap<String, Option<RuleSetting>>,
     pub(super) language_options: Option<LanguageOptions>,
-    pub(super) reference_files: Option<Vec<PathBuf>>,
+    pub(super) reference_files: Option<Vec<ReferenceFileEntry>>,
     pub(super) lint: LintPatch,
     /// The `defaultSeverity` of this override; `None` when it sets none.
     pub(super) default_severity: Option<Severity>,

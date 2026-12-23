@@ -2108,6 +2108,7 @@ impl Run<'_> {
         .with_quiet(self.quiet)
         .with_compute_edit_info(self.options.compute_edit_info)
         .with_language(&self.options.language)
+        .with_reference_roots(self.options.reference_roots.as_deref())
         .with_embedded(self.options.embedded.as_ref())
         .with_path(path)
         .with_configured_rules(std::sync::Arc::clone(self.rules.configured_rules()))

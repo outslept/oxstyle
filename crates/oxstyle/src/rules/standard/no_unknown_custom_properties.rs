@@ -16,7 +16,9 @@
 
 use crate::{
     context::LintContext,
-    utils::{ValueTokenKind, at_rule_prelude_span, tokenize_value},
+    utils::{
+        ValueTokenKind, at_rule_prelude_span, for_each_declaration_and_at_property, tokenize_value,
+    },
 };
 use oxc_css_parser::ast::{Statement, Stylesheet};
 use rustc_hash::FxHashSet;
@@ -87,15 +89,45 @@ impl NoUnknownCustomProperties {
         let source = ctx.source;
         let mut declared = FxHashSet::default();
         collect_statements(stylesheet.statements, source, &mut declared);
+        for reference in ctx.reference_roots().source_slices() {
+            collect_source_properties(reference, &mut declared);
+        }
         check_statements(stylesheet.statements, &declared, ctx);
     }
+}
+
+fn collect_source_properties(source: &str, declared: &mut FxHashSet<String>) {
+    for_each_declaration_and_at_property(source, |statement| {
+        let crate::utils::scan::CustomPropertyStmt::Declaration { prop, .. } = statement else {
+            let crate::utils::scan::CustomPropertyStmt::AtProperty { params, .. } = statement
+            else {
+                return;
+            };
+            let span = oxc_css_parser::Span {
+                start: 0,
+                end: params.len() as u32,
+            };
+            for tok in crate::utils::value_tokens(params, span) {
+                if tok.kind == ValueTokenKind::Ident
+                    && tok.raw.starts_with("--")
+                    && tok.raw.len() > 2
+                {
+                    declared.insert(tok.raw.to_owned());
+                }
+            }
+            return;
+        };
+        if prop.starts_with("--") && prop.len() > 2 {
+            declared.insert(prop.to_owned());
+        }
+    });
 }
 
 /// Recursively collects all custom property names from declarations and `@property` rules.
 fn collect_statements<'a>(
     statements: &'a [Statement<'a>],
     source: &'a str,
-    declared: &mut FxHashSet<&'a str>,
+    declared: &mut FxHashSet<String>,
 ) {
     for statement in statements {
         match statement {
@@ -103,7 +135,7 @@ fn collect_statements<'a>(
                 let span = decl.name.span();
                 let name = source[span.start as usize..span.end as usize].trim();
                 if name.starts_with("--") && name.len() > 2 {
-                    declared.insert(name);
+                    declared.insert(name.to_owned());
                 }
             }
             Statement::QualifiedRule(rule) => {
@@ -122,7 +154,7 @@ fn collect_statements<'a>(
                             && tok.raw.starts_with("--")
                             && tok.raw.len() > 2
                         {
-                            declared.insert(tok.raw);
+                            declared.insert(tok.raw.to_owned());
                         }
                     }
                 }
@@ -141,7 +173,7 @@ fn collect_statements<'a>(
 /// Recursively checks all `var(...)` calls across declarations in the stylesheet.
 fn check_statements<'a>(
     statements: &'a [Statement<'a>],
-    declared: &FxHashSet<&'a str>,
+    declared: &FxHashSet<String>,
     ctx: &mut LintContext<'a>,
 ) {
     let source = ctx.source;

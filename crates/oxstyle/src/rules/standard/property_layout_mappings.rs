@@ -374,10 +374,8 @@ fn is_in_page_at_rule(ctx: &LintContext<'_>, node: &AstNode<'_>) -> bool {
     })
 }
 
-/// Reads `languageOptions.directionality`; both `block` and `inline` are required.
-///
-/// Stylelint rejects an unknown direction while validating `languageOptions`;
-/// oxstyle does not validate it yet, so an unknown direction counts as unset.
+/// Reads `languageOptions.directionality`; both `block` and `inline` are required and
+/// validated when the config loads.
 fn resolve_directionality(ctx: &LintContext<'_>) -> Option<(DirectionFlow, DirectionFlow)> {
     let directionality = &ctx.language().directionality;
     let block = DirectionFlow::from_str(directionality.block.as_deref()?)?;

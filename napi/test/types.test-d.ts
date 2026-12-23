@@ -134,6 +134,7 @@ const referenceFilesForms: ReferenceFiles[] = [
   "src/tokens.css",
   ["src/a.css", "src/b.css"],
   { files: ["src/**/*.css"] },
+  { files: ["src/tokens.scss"], customSyntax: "postcss-scss", loader: "postcss-import" },
 ];
 void referenceFiles;
 void referenceFilesForms;

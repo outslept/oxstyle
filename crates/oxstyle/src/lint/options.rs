@@ -5,11 +5,13 @@
 //! contains upper-case ASCII.
 
 use std::borrow::Cow;
+use std::sync::Arc;
 
 use cow_utils::CowUtils;
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Deserializer};
 
+use super::reference::ReferenceRoots;
 use crate::{
     diagnostic::Severity,
     utils::{OneOrMany, rule_options::Matcher},
@@ -74,6 +76,8 @@ pub struct LintOptions {
     pub collect_timings: bool,
     /// `languageOptions`, exposed to rules through `LintContext::language`.
     pub language: LanguageOptions,
+    /// Parsed `referenceFiles`, exposed to rules through `LintContext::reference_roots`.
+    pub(crate) reference_roots: Option<Arc<ReferenceRoots>>,
     /// Host placement when this stylesheet is a section of embedded markup.
     pub(crate) embedded: Option<EmbeddedInfo>,
 }

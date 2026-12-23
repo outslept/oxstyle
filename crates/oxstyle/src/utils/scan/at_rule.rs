@@ -258,8 +258,8 @@ pub fn for_each_standard_at_rule<'a>(
 pub struct ScannedAtRuleDescriptor<'a> {
     /// Name of the enclosing descriptor-bearing at-rule (without `@`).
     pub at_rule_name: &'a str,
-    /// Known descriptors table for `at_rule_name`.
-    pub descriptors: &'static [&'static str],
+    /// Built-in descriptors for `at_rule_name`, when the at-rule has a known table.
+    pub descriptors: Option<&'static [&'static str]>,
     /// Name of the immediately enclosing block if it is an at-rule (without `@`).
     pub parent_at_rule: Option<&'a str>,
     /// Declaration property/descriptor name.
@@ -388,12 +388,9 @@ fn emit_descriptor_decl<'a>(
         if in_set_ignore_case(NESTING_SUPPORTED_AT_KEYWORDS, at_rule_name) {
             continue;
         }
-        let Some(descriptors) = at_rule_descriptors(at_rule_name) else {
-            continue;
-        };
         f(ScannedAtRuleDescriptor {
             at_rule_name,
-            descriptors,
+            descriptors: at_rule_descriptors(at_rule_name),
             parent_at_rule,
             prop,
             prop_span,

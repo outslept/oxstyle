@@ -742,7 +742,8 @@ impl PropertyNoUnknown {
 
         let lower = prop.cow_to_ascii_lowercase();
         let lower = lower.as_ref();
-        if KNOWN_PROPERTIES.binary_search(&lower).is_ok()
+        if ctx.language().is_custom_property_name(prop)
+            || KNOWN_PROPERTIES.binary_search(&lower).is_ok()
             || (self.check_prefixed
                 && (KNOWN_PREFIXED_PROPERTIES.contains(&lower)
                     || crate::utils::PREVIOUSLY_KNOWN_PREFIXED_PROPERTIES.contains(&lower)))
@@ -831,6 +832,23 @@ mod tests {
         ];
 
         Tester::new("property-no-unknown", json!([true]), pass, fail).test();
+    }
+
+    #[test]
+    fn custom_properties_from_language_options_are_known() {
+        Tester::new(
+            "property-no-unknown",
+            json!(true),
+            ["a { bar: red; }"],
+            [reject(
+                "a { foo: 10px; }",
+                None,
+                rejected_message("foo"),
+                (1, 5, 1, 8),
+            )],
+        )
+        .with_language_options(json!({ "syntax": { "properties": { "bar": "<color>" } } }))
+        .test();
     }
 
     #[test]

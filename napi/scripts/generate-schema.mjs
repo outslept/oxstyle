@@ -532,6 +532,14 @@ function buildReferenceFilesDefinitions() {
           oneOrMany({ type: "string" }),
           propertyDoc("ReferenceFilesEntry", "files"),
         ),
+        customSyntax: documented(
+          { type: "string", enum: [...SYNTAX_NAMES, "postcss-html"] },
+          propertyDoc("ReferenceFilesEntry", "customSyntax"),
+        ),
+        loader: documented(
+          { type: "string" },
+          propertyDoc("ReferenceFilesEntry", "loader"),
+        ),
       },
       required: ["files"],
       additionalProperties: false,

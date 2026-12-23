@@ -268,9 +268,7 @@ fn rebase_field(value: &mut Value, dir: &Path, root_dir: &Path, ignore_files: bo
         Value::String(_) => rebase_string_or_array(value, dir, root_dir),
         Value::Array(items) => {
             for item in items {
-                if item.is_string() {
-                    rebase_string_or_array(item, dir, root_dir);
-                }
+                rebase_field(item, dir, root_dir, ignore_files);
             }
         }
         Value::Object(object) if !ignore_files => {

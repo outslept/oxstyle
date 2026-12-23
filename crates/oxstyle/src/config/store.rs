@@ -38,7 +38,8 @@ pub struct ResolvedConfig {
     rules: RuleSettings,
     /// Engine options, including `language` (custom units, properties, at-rules).
     pub(crate) options: LintOptions,
-    pub(crate) reference_files: Vec<PathBuf>,
+    pub(crate) reference_files: Vec<crate::config::ReferenceFileEntry>,
+    reference_roots: OnceLock<Arc<crate::lint::ReferenceRoots>>,
     pub(crate) disable_scope: DisableScope,
     cache_key: String,
     rule_set: OnceLock<RuleSet>,
@@ -89,6 +90,14 @@ impl ResolvedConfig {
     #[must_use]
     pub(crate) fn cache_key(&self) -> &str {
         &self.cache_key
+    }
+
+    pub(crate) fn reference_roots(&self) -> Option<Arc<crate::lint::ReferenceRoots>> {
+        self.reference_roots.get().cloned()
+    }
+
+    pub(crate) fn cache_reference_roots(&self, roots: Arc<crate::lint::ReferenceRoots>) {
+        let _ = self.reference_roots.set(roots);
     }
 }
 
@@ -232,6 +241,7 @@ impl ConfigStore {
             rules,
             options,
             reference_files,
+            reference_roots: OnceLock::new(),
             disable_scope,
             cache_key,
             rule_set: OnceLock::new(),
@@ -709,12 +719,18 @@ mod tests {
             }),
             LintPatch::default(),
         );
+        let paths = |entries: &[crate::config::ReferenceFileEntry]| -> Vec<PathBuf> {
+            entries
+                .iter()
+                .flat_map(|entry| entry.files.clone().unwrap_or_default())
+                .collect()
+        };
         assert_eq!(
-            store.resolve(Some(&file("a.css"))).reference_files,
+            paths(&store.resolve(Some(&file("a.css"))).reference_files),
             vec![file("base.scss")]
         );
         assert_eq!(
-            store.resolve(Some(&file("a.scss"))).reference_files,
+            paths(&store.resolve(Some(&file("a.scss"))).reference_files),
             vec![file("over.scss")]
         );
     }

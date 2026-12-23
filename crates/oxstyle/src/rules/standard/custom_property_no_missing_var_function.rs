@@ -189,7 +189,7 @@ fn may_contain_missing_var(value: &str) -> bool {
 fn check_node<'a>(
     node: &ValNode<'a>,
     value_start: usize,
-    known: &FxHashSet<&'a str>,
+    known: &FxHashSet<String>,
     rule_name: &'static str,
     ctx: &mut LintContext<'a>,
 ) {
@@ -272,7 +272,7 @@ impl CssRule for CustomPropertyNoMissingVarFunction {
     }
 
     fn run_once<'a>(&self, ctx: &mut LintContext<'a>) {
-        let mut known_custom_properties: FxHashSet<&'a str> = FxHashSet::default();
+        let mut known_custom_properties: FxHashSet<String> = FxHashSet::default();
         let statements = ctx.custom_property_statements();
         for stmt in statements.iter().copied() {
             match stmt {
@@ -281,16 +281,34 @@ impl CssRule for CustomPropertyNoMissingVarFunction {
                         if let ValNode::Word { value, .. } = node
                             && value.starts_with("--")
                         {
-                            known_custom_properties.insert(value);
+                            known_custom_properties.insert(value.to_owned());
                         }
                     }
                 }
                 CustomPropertyStmt::Declaration { prop, .. } => {
                     if prop.starts_with("--") {
-                        known_custom_properties.insert(prop);
+                        known_custom_properties.insert(prop.to_owned());
                     }
                 }
             }
+        }
+        for reference in ctx.reference_roots().source_slices() {
+            crate::utils::for_each_declaration_and_at_property(reference, |stmt| match stmt {
+                CustomPropertyStmt::AtProperty { params, .. } => {
+                    for node in parse_value_nodes(params, 0) {
+                        if let ValNode::Word { value, .. } = node
+                            && value.starts_with("--")
+                        {
+                            known_custom_properties.insert(value.to_owned());
+                        }
+                    }
+                }
+                CustomPropertyStmt::Declaration { prop, .. } => {
+                    if prop.starts_with("--") {
+                        known_custom_properties.insert(prop.to_owned());
+                    }
+                }
+            });
         }
 
         if known_custom_properties.is_empty() {

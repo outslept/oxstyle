@@ -1,16 +1,18 @@
 use cow_utils::CowUtils;
 
 use oxc_css_parser::{Span, ast::Declaration};
+use rustc_hash::FxHashMap;
 use serde_json::{Map, Value};
 
+use super::declaration_property_value_no_unknown::collect_custom_property_values;
 use crate::{
     context::LintContext,
     lint::{semantic::AstKind, standard::nearest_container_ancestor},
     utils::{
         COLOR_FUNCTIONS, COLOR_PROPERTIES, LENGTH_UNITS, NAMED_COLORS_KEYWORDS, OptionMatcher,
-        ValueTokenKind, ident_name, in_set_ignore_case, is_custom_property,
-        is_standard_syntax_property, is_standard_syntax_value, options_matches,
-        parse_option_matchers, parse_primary_option_matchers,
+        ValNode, ValueTokenKind, contains_ascii_case_insensitive, ident_name, in_set_ignore_case,
+        is_custom_property, is_standard_syntax_property, is_standard_syntax_value, options_matches,
+        parse_option_matchers, parse_primary_option_matchers, parse_value_nodes,
     },
 };
 
@@ -242,8 +244,23 @@ impl ValueTypeCustomPropertyRequiredList {
         let Some(value_span) = ctx.decl_value_span(decl) else {
             return;
         };
-        if !is_standard_syntax_value(ctx.slice(value_span)) {
+        let value = ctx.slice(value_span);
+        if !is_standard_syntax_value(value) {
             return;
+        }
+        if contains_ascii_case_insensitive(value, b"var(") {
+            let references = ctx.reference_roots();
+            let skip_own = ctx
+                .path()
+                .is_some_and(|path| references.contains_file(path));
+            let mut sources: Vec<&str> = references.sources().collect();
+            if !skip_own {
+                sources.push(ctx.source);
+            }
+            let values = collect_custom_property_values(sources);
+            if !var_functions_resolvable(value, &values, &mut Vec::new()) {
+                return;
+            }
         }
         let color_only = in_set_ignore_case(COLOR_PROPERTIES, property);
         let mut functions = Vec::new();
@@ -338,6 +355,65 @@ impl ValueTypeCustomPropertyRequiredList {
             );
         }
     }
+}
+
+fn is_wide_keyword(value: &str) -> bool {
+    ["initial", "inherit", "unset", "revert", "revert-layer"]
+        .iter()
+        .any(|keyword| keyword.eq_ignore_ascii_case(value))
+}
+
+fn var_functions_resolvable(
+    value: &str,
+    values: &FxHashMap<String, Vec<String>>,
+    stack: &mut Vec<String>,
+) -> bool {
+    let nodes = parse_value_nodes(value, 0);
+    nodes_resolvable(&nodes, values, stack)
+}
+
+fn nodes_resolvable(
+    nodes: &[ValNode<'_>],
+    values: &FxHashMap<String, Vec<String>>,
+    stack: &mut Vec<String>,
+) -> bool {
+    for node in nodes {
+        let ValNode::Function { name, args } = node else {
+            continue;
+        };
+        if name.eq_ignore_ascii_case("var") {
+            let Some(ValNode::Word { value, .. }) = args.first() else {
+                return false;
+            };
+            let clean = value.trim_end_matches(';');
+            if !clean.starts_with("--") || stack.iter().any(|name| name == clean) {
+                return false;
+            }
+            let Some(replacements) = values.get(clean) else {
+                return false;
+            };
+            if replacements.is_empty()
+                || replacements
+                    .iter()
+                    .any(|replacement| is_wide_keyword(replacement.trim()))
+            {
+                return false;
+            }
+            stack.push(clean.to_owned());
+            for replacement in replacements {
+                if !var_functions_resolvable(replacement, values, stack) {
+                    stack.pop();
+                    return false;
+                }
+            }
+            stack.pop();
+            continue;
+        }
+        if !nodes_resolvable(args, values, stack) {
+            return false;
+        }
+    }
+    true
 }
 
 #[cfg(test)]

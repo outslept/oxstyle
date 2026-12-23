@@ -50,6 +50,7 @@ pub struct LintContext<'a> {
     /// reporter applies a fix while computing edit info.
     compute_edit_info: bool,
     language: Option<&'a LanguageOptions>,
+    reference_roots: Option<&'a crate::lint::ReferenceRoots>,
     embedded: Option<&'a EmbeddedInfo>,
     path: Option<&'a Path>,
     nodes: Option<&'a AstNodes<'a>>,
@@ -89,6 +90,7 @@ impl<'a> LintContext<'a> {
             quiet: false,
             compute_edit_info: false,
             language: None,
+            reference_roots: None,
             embedded: None,
             path: None,
             nodes: None,
@@ -192,6 +194,16 @@ impl<'a> LintContext<'a> {
     #[must_use]
     pub fn with_language(mut self, language: &'a LanguageOptions) -> Self {
         self.language = Some(language);
+        self
+    }
+
+    /// Attaches parsed reference roots for rules that resolve names across files.
+    #[must_use]
+    pub(crate) fn with_reference_roots(
+        mut self,
+        reference_roots: Option<&'a crate::lint::ReferenceRoots>,
+    ) -> Self {
+        self.reference_roots = reference_roots;
         self
     }
 
@@ -338,6 +350,14 @@ impl<'a> LintContext<'a> {
         static NONE: OnceLock<LanguageOptions> = OnceLock::new();
         self.language
             .unwrap_or_else(|| NONE.get_or_init(LanguageOptions::default))
+    }
+
+    /// `referenceFiles` roots of the resolved config (empty when none were attached).
+    #[inline]
+    pub(crate) fn reference_roots(&self) -> &'a crate::lint::ReferenceRoots {
+        static NONE: OnceLock<crate::lint::ReferenceRoots> = OnceLock::new();
+        self.reference_roots
+            .unwrap_or_else(|| NONE.get_or_init(crate::lint::ReferenceRoots::default))
     }
 
     /// Upstream `isStandardSyntaxDeclaration`, including its parent checks.
@@ -565,6 +585,7 @@ impl<'a> LintContext<'a> {
             quiet: self.quiet,
             compute_edit_info: self.compute_edit_info,
             language: self.language,
+            reference_roots: self.reference_roots,
             embedded: self.embedded,
             path: self.path,
             nodes: self.nodes,

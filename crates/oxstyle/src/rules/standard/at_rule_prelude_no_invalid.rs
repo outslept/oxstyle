@@ -21,12 +21,14 @@
 //! The `ignoreAtRules` secondary option is matched against the name as written
 //! (case-sensitively), exactly like Stylelint's `optionsMatches`.
 
+use cow_utils::CowUtils;
 use memchr::memchr;
 use serde_json::Value;
 
 use crate::{
     context::LintContext,
     rules::CssRule,
+    rules::standard::declaration_property_value_no_unknown::matches_custom_grammar,
     utils::{
         has_interpolation,
         options::{OptionMatcher, options_matches, parse_option_matchers},
@@ -99,19 +101,35 @@ impl CssRule for AtRulePreludeNoInvalid {
     }
 
     fn run_once<'a>(&self, ctx: &mut LintContext<'a>) {
-        for_each_standard_at_rule(ctx.source, |at_rule| {
-            // Most at-rules (`@media`, `@import`, ...) have no grammar here: leave before
-            // allocating anything.
-            let Some(grammar) = grammar_for(at_rule.name) else {
+        let source = ctx.source;
+        for_each_standard_at_rule(source, |at_rule| {
+            let at_key = at_rule.name.cow_to_ascii_lowercase();
+            let custom_prelude = ctx
+                .language()
+                .syntax
+                .at_rules
+                .get(at_key.as_ref())
+                .and_then(|definition| definition.prelude.as_deref());
+            let builtin_grammar = grammar_for(at_rule.name);
+            if custom_prelude.is_none() && builtin_grammar.is_none() {
                 return;
-            };
+            }
             if has_interpolation(at_rule.prelude) {
                 return;
             }
             let cleaned = strip_comments(at_rule.prelude);
             let cleaned = cleaned.trim();
             // An empty prelude never produces a `SyntaxMatchError` in Stylelint.
-            if cleaned.is_empty() || grammar.accepts(cleaned) {
+            if cleaned.is_empty() {
+                return;
+            }
+            let valid = match custom_prelude {
+                Some(grammar) => {
+                    matches_custom_grammar(grammar, cleaned, &ctx.language().syntax.types)
+                }
+                None => builtin_grammar.is_some_and(|grammar| grammar.accepts(cleaned)),
+            };
+            if valid {
                 return;
             }
             // `ignoreAtRules` may run a regex, so it is checked only for an actual error.
@@ -463,6 +481,27 @@ mod tests {
             ),
         ];
         Tester::new(RULE_NAME, json!(true), [], &fail).test();
+    }
+
+    #[test]
+    fn custom_at_rule_preludes_from_language_options() {
+        let language = json!({
+            "syntax": {
+                "atRules": {
+                    "example": { "prelude": "<custom-ident>" }
+                }
+            }
+        });
+        let pass = ["@example custom-ident {}", "@example custom-ident {}"];
+        let fail = [reject(
+            "@example 123 {}",
+            None,
+            rejected_message("@example", "123"),
+            (1, 10, 1, 13),
+        )];
+        Tester::new(RULE_NAME, json!(true), &pass, &fail)
+            .with_language_options(language)
+            .test();
     }
 
     #[test]

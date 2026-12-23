@@ -12,7 +12,7 @@ use serde_json::Value;
 
 use super::{
     FileCache, Ignores, LintError, LintSettings, Linted, ProjectError, UsageError, absolute,
-    error::INVALID_FORMATTER_OPTION_MESSAGE, lint_files_cached, lint_source,
+    error::INVALID_FORMATTER_OPTION_MESSAGE, lint_files_cached, try_lint_source,
 };
 use crate::{
     config::{ConfigPool, LoadedConfig},
@@ -391,7 +391,7 @@ pub fn run(request: RunRequest) -> Result<RunOutput, ProjectError> {
                         .is_some_and(|path| ignores.ignores_path_only(path))
                 {
                     let invalid_option_warnings = invalid_warnings(config, validate);
-                    let linted = lint_source(&text, path.as_deref(), config, settings);
+                    let linted = try_lint_source(&text, path.as_deref(), config, settings)?;
                     fixed_code.clone_from(&linted.fixed);
                     files.push(RunFile {
                         source: label,
@@ -595,6 +595,310 @@ mod tests {
         let linted = file("a.css").linted.as_ref().unwrap();
         assert_eq!(linted.warnings.len(), 1);
         assert_eq!(linted.warnings[0].rule, "color-no-hex");
+    }
+
+    #[test]
+    fn language_options_wire_into_rules() {
+        let dir = TempDir::new("language-options");
+        let config = json!({
+            "languageOptions": {
+                "syntax": {
+                    "atRules": {
+                        "example": {
+                            "comment": "Example at-rule",
+                            "prelude": "<custom-ident>",
+                            "descriptors": { "foo": "<number>", "bar": "<color>" }
+                        }
+                    },
+                    "cssWideKeywords": ["my-global-value"],
+                    "properties": { "top": "| <--foo()>", "bar": "<color>" },
+                    "types": { "--foo()": "--foo( <length-percentage> )" },
+                    "units": { "length": ["--foo"] }
+                }
+            },
+            "rules": {
+                "at-rule-descriptor-no-unknown": true,
+                "at-rule-descriptor-value-no-unknown": true,
+                "at-rule-no-unknown": true,
+                "at-rule-prelude-no-invalid": true,
+                "declaration-property-value-no-unknown": true,
+                "property-no-unknown": true,
+                "unit-no-unknown": true
+            }
+        });
+        let check = |code: &str| {
+            let output = run(request(
+                dir.path(),
+                RunInput::Code {
+                    text: code.into(),
+                    filename: None,
+                },
+                RunConfig::Inline {
+                    value: config.clone(),
+                    basedir: Some(dir.path().to_path_buf()),
+                },
+            ))
+            .unwrap();
+            output.files[0].linted.as_ref().unwrap().warnings.clone()
+        };
+
+        let warnings = check(
+            "@example custom-ident {\n  foo: 10;\n  bar: red;\n}\na { color: my-global-value; bar: red; top: var(--foo); top: --foo(5px); }\na { top: 10--foo; }",
+        );
+        assert!(warnings.is_empty(), "{warnings:?}");
+
+        let rules = |code: &str| -> Vec<&'static str> {
+            check(code).iter().map(|warning| warning.rule).collect()
+        };
+        assert_eq!(rules("@foo { foo: bar; }"), ["at-rule-no-unknown"]);
+        assert_eq!(
+            rules("@example custom-ident { baz: red; }"),
+            ["at-rule-descriptor-no-unknown"]
+        );
+        assert_eq!(
+            rules("@example custom-ident { foo: red; }"),
+            ["at-rule-descriptor-value-no-unknown"]
+        );
+        assert_eq!(rules("@example 123 {}"), ["at-rule-prelude-no-invalid"]);
+        assert!(rules("a { color: foo; }").contains(&"declaration-property-value-no-unknown"));
+        assert!(rules("a { bar: 10px; }").contains(&"declaration-property-value-no-unknown"));
+        assert!(rules("a { top: --foo(red); }").contains(&"declaration-property-value-no-unknown"));
+        assert!(rules("a { foo: 10px; }").contains(&"property-no-unknown"));
+        assert!(rules("a { top: 10--bar; }").contains(&"unit-no-unknown"));
+        assert!(rules("a { top: --foo(red); }").contains(&"declaration-property-value-no-unknown"));
+    }
+
+    #[test]
+    fn reference_files_are_loaded_for_rules_and_follow_overrides() {
+        let dir = TempDir::new("reference-files");
+        fs::write(
+            dir.path().join("tokens.css"),
+            "@keyframes foo {}\n:root { --bar: red; }\n@property --baz { syntax: \"<color>\"; inherits: false; initial-value: red; }\n@custom-media --qux (width > 10em);\n",
+        )
+        .unwrap();
+        fs::write(
+            dir.path().join("tokens.scss"),
+            ".#{$foo} {}\n@keyframes baz {}\n",
+        )
+        .unwrap();
+        fs::write(
+            dir.path().join("document.html"),
+            "<style>@keyframes bar {}</style><style>@keyframes baz {}</style>",
+        )
+        .unwrap();
+        fs::write(
+            dir.path().join("entrypoint.css"),
+            "@import url(\"./tokens/animations.css\");\n",
+        )
+        .unwrap();
+        fs::create_dir_all(dir.path().join("tokens")).unwrap();
+        fs::write(
+            dir.path().join("tokens/animations.css"),
+            "@keyframes bar {}",
+        )
+        .unwrap();
+        fs::write(
+            dir.path().join("entrypoint-ordered.css"),
+            "@import url(\"./ordered/a.css\");\n@import url(\"./ordered/b.css\");\n",
+        )
+        .unwrap();
+        fs::create_dir_all(dir.path().join("ordered")).unwrap();
+        fs::write(
+            dir.path().join("ordered/a.css"),
+            "@property --foo { syntax: \"<color>\"; }\n:root { --foo: red; }\n",
+        )
+        .unwrap();
+        fs::write(
+            dir.path().join("ordered/b.css"),
+            "@property --foo { syntax: \"<number>\"; }\n",
+        )
+        .unwrap();
+
+        let lint = |code: &str, rules: serde_json::Value, reference: serde_json::Value| {
+            let value = json!({ "rules": rules, "referenceFiles": reference });
+            let output = run(request(
+                dir.path(),
+                RunInput::Code {
+                    text: code.into(),
+                    filename: None,
+                },
+                RunConfig::Inline {
+                    value,
+                    basedir: Some(dir.path().to_path_buf()),
+                },
+            ))
+            .unwrap();
+            output
+        };
+
+        for (code, rule) in [
+            ("a { animation-name: foo; }", "no-unknown-animations"),
+            (
+                "@media (--qux) { a { color: red; } }",
+                "no-unknown-custom-media",
+            ),
+            ("a { color: var(--bar); }", "no-unknown-custom-properties"),
+            ("a { color: var(--baz); }", "no-unknown-custom-properties"),
+        ] {
+            let output = lint(
+                code,
+                json!({ rule: true }),
+                json!([{ "files": ["tokens.css"] }]),
+            );
+            let linted = output.files[0].linted.as_ref().unwrap();
+            assert!(
+                linted.warnings.is_empty(),
+                "{rule}: {code}: {:?}",
+                linted.warnings
+            );
+        }
+
+        let output = lint(
+            "a { color: --bar; }",
+            json!({ "custom-property-no-missing-var-function": true }),
+            json!([{ "files": ["tokens.css"] }]),
+        );
+        assert_eq!(
+            output.files[0].linted.as_ref().unwrap().warnings[0].text,
+            "Missing var function for \"--bar\" (custom-property-no-missing-var-function)"
+        );
+        let output = lint(
+            "a { color: --bar; }",
+            json!({ "custom-property-no-missing-var-function": true }),
+            json!([]),
+        );
+        assert!(output.files[0].linted.as_ref().unwrap().warnings.is_empty());
+
+        let output = lint(
+            "a { color: var(--unknown); }",
+            json!({ "no-unknown-custom-properties": true }),
+            json!([{ "files": ["tokens.css"] }]),
+        );
+        assert_eq!(output.files[0].linted.as_ref().unwrap().warnings.len(), 1);
+
+        let output = lint(
+            "a { top: var(--bar); }",
+            json!({ "declaration-property-value-no-unknown": true }),
+            json!([{ "files": ["tokens.css"] }]),
+        );
+        assert_eq!(
+            output.files[0].linted.as_ref().unwrap().warnings[0].text,
+            "Unknown value \"red\" for property \"top\", via \"var(--bar)\" (declaration-property-value-no-unknown)"
+        );
+
+        let output = lint(
+            "a { border: 1px solid var(--bar); }",
+            json!({ "value-type-custom-property-required-list": ["color", "length"] }),
+            json!([{ "files": ["tokens.css"] }]),
+        );
+        assert_eq!(
+            output.files[0].linted.as_ref().unwrap().warnings[0].text,
+            "Expected \"1px\" to be a custom property, as of type \"<length>\" (value-type-custom-property-required-list)"
+        );
+
+        let output = lint(
+            "a { border: 1px solid var(--missing); }",
+            json!({ "value-type-custom-property-required-list": ["color", "length"] }),
+            json!([{ "files": ["tokens.css"] }]),
+        );
+        assert!(output.files[0].linted.as_ref().unwrap().warnings.is_empty());
+
+        let output = lint(
+            "a { animation-name: baz; }",
+            json!({ "no-unknown-animations": true }),
+            json!(["tokens.css", { "files": ["tokens.scss"], "customSyntax": "postcss-scss" }]),
+        );
+        assert!(output.files[0].linted.as_ref().unwrap().warnings.is_empty());
+
+        let output = lint(
+            "a { animation-name: baz; } b { animation-name: bar; }",
+            json!({ "no-unknown-animations": true }),
+            json!([{ "files": ["document.html"], "customSyntax": "postcss-html" }]),
+        );
+        assert!(output.files[0].linted.as_ref().unwrap().warnings.is_empty());
+
+        let output = lint(
+            "a { animation-name: bar; }",
+            json!({ "no-unknown-animations": true }),
+            json!([{ "files": ["entrypoint.css"], "loader": "postcss-import" }]),
+        );
+        assert!(output.files[0].linted.as_ref().unwrap().warnings.is_empty());
+
+        let output = run(request(
+            dir.path(),
+            RunInput::Code {
+                text: "@property --foo { syntax: \"<color>\"; }\n:root { --foo: red; }\n".into(),
+                filename: Some(dir.path().join("ordered/a.css")),
+            },
+            RunConfig::Inline {
+                value: json!({
+                    "rules": { "declaration-property-value-no-unknown": true },
+                    "referenceFiles": [{ "files": ["entrypoint-ordered.css"], "loader": "postcss-import" }]
+                }),
+                basedir: Some(dir.path().to_path_buf()),
+            },
+        ))
+        .unwrap();
+        assert_eq!(
+            output.files[0].linted.as_ref().unwrap().warnings[0].text,
+            "Unknown value \"red\" for property \"--foo\", registered as \"<number>\" (declaration-property-value-no-unknown)"
+        );
+
+        let output = run(request(
+            dir.path(),
+            RunInput::Code {
+                text: "a { animation-name: foo; }".into(),
+                filename: None,
+            },
+            RunConfig::Inline {
+                value: json!({
+                    "rules": { "no-unknown-animations": true },
+                    "referenceFiles": ["tokens.css"],
+                    "overrides": [{
+                        "files": ["*.module.css"],
+                        "referenceFiles": ["entrypoint.css"]
+                    }]
+                }),
+                basedir: Some(dir.path().to_path_buf()),
+            },
+        ))
+        .unwrap();
+        assert!(output.files[0].linted.as_ref().unwrap().warnings.is_empty());
+
+        for reference in [
+            json!(["missing.css"]),
+            json!([{ "files": ["none-*.css"] }]),
+            json!([{}]),
+        ] {
+            let error = run(request(
+                dir.path(),
+                RunInput::Code {
+                    text: "a {}".into(),
+                    filename: None,
+                },
+                RunConfig::Inline {
+                    value: json!({ "referenceFiles": reference }),
+                    basedir: Some(dir.path().to_path_buf()),
+                },
+            ))
+            .unwrap_err();
+            assert_eq!(error.kind(), crate::ErrorKind::Config, "{reference}");
+        }
+
+        fs::write(dir.path().join("malformed.css"), "{").unwrap();
+        let error = run(request(
+            dir.path(),
+            RunInput::Code {
+                text: "a {}".into(),
+                filename: None,
+            },
+            RunConfig::Inline {
+                value: json!({ "referenceFiles": ["malformed.css"] }),
+                basedir: Some(dir.path().to_path_buf()),
+            },
+        ))
+        .unwrap_err();
+        assert_eq!(error.kind(), crate::ErrorKind::Config);
     }
 
     #[test]

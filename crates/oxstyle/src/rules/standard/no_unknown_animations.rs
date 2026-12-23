@@ -20,7 +20,7 @@ use crate::{
     utils::{
         ANIMATION_NAME_KEYWORDS, ANIMATION_SHORTHAND_KEYWORDS, ValueTokenKind,
         at_rule_prelude_span, collect_stylesheet_at_rules, collect_stylesheet_declarations,
-        ident_name, is_standard_syntax_value,
+        for_each_standard_at_rule, ident_name, is_standard_syntax_value,
     },
 };
 use oxc_css_parser::{Span, ast::Stylesheet};
@@ -127,6 +127,14 @@ impl NoUnknownAnimations {
                         .to_string(),
                 );
             }
+        }
+        for reference in ctx.reference_roots().source_slices() {
+            let reference = reference.as_str();
+            for_each_standard_at_rule(reference, |at_rule| {
+                if is_keyframes_at_rule_name(at_rule.name) && !at_rule.prelude.is_empty() {
+                    declared.insert(at_rule.prelude.to_string());
+                }
+            });
         }
         let decls = collect_stylesheet_declarations(stylesheet.statements);
         for decl in decls {

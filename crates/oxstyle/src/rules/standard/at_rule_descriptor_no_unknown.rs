@@ -87,6 +87,11 @@ impl CssRule for AtRuleDescriptorNoUnknown {
     fn run_once<'a>(&self, ctx: &mut LintContext<'a>) {
         let source = ctx.source;
         for_each_at_rule_descriptor_declaration(source, |decl| {
+            let builtin_descriptors = decl.descriptors;
+            let language = ctx.language();
+            if builtin_descriptors.is_none() && !language.is_custom_at_rule(decl.at_rule_name) {
+                return;
+            }
             if is_page_context_property_in_page_at_rule(decl.at_rule_name, decl.prop) {
                 return;
             }
@@ -99,7 +104,10 @@ impl CssRule for AtRuleDescriptorNoUnknown {
             {
                 return;
             }
-            if in_set_ignore_case(decl.descriptors, decl.prop) {
+            if builtin_descriptors
+                .is_some_and(|descriptors| in_set_ignore_case(descriptors, decl.prop))
+                || language.is_custom_at_rule_descriptor(decl.at_rule_name, decl.prop)
+            {
                 return;
             }
             ctx.report(
@@ -285,6 +293,33 @@ mod tests {
             (1, 19, 1, 22),
         )];
         Tester::new(AtRuleDescriptorNoUnknown::NAME, json!(true), [], fail).test();
+    }
+
+    #[test]
+    fn custom_at_rule_descriptors_from_language_options() {
+        let language = json!({
+            "syntax": {
+                "atRules": {
+                    "example": {
+                        "prelude": "<custom-ident>",
+                        "descriptors": { "foo": "<number>", "bar": "<color>" }
+                    }
+                }
+            }
+        });
+        let pass = [
+            "@example custom-ident { foo: 10; bar: red; }",
+            "@unknown custom-ident { baz: red; }",
+        ];
+        let fail = [reject(
+            "@example custom-ident { baz: red; }",
+            None,
+            rejected_message("example", "baz"),
+            (1, 25, 1, 28),
+        )];
+        Tester::new(AtRuleDescriptorNoUnknown::NAME, json!(true), pass, &fail)
+            .with_language_options(language)
+            .test();
     }
 
     #[test]

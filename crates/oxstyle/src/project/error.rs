@@ -90,6 +90,8 @@ pub enum ConfigFailure {
     Inline(ConfigError),
     /// Ignore patterns from a config's `ignoreFiles` could not be compiled.
     IgnoreFiles(String),
+    /// Reference files could not be resolved or parsed.
+    ReferenceFiles(String),
     NoConfig {
         subject: PathBuf,
     },
@@ -101,6 +103,7 @@ impl fmt::Display for ConfigFailure {
             Self::Load { path, error } => write!(f, "{}: {error}", path.display()),
             Self::Inline(error) => error.fmt(f),
             Self::IgnoreFiles(message) => f.write_str(message),
+            Self::ReferenceFiles(message) => f.write_str(message),
             Self::NoConfig { subject } => {
                 write!(f, "No configuration provided for {}", subject.display())
             }
@@ -288,7 +291,11 @@ impl Error for ProjectError {
             Self::Config(ConfigFailure::Load { error, .. }) => Some(error),
             Self::Config(ConfigFailure::Inline(error)) => Some(error),
             Self::Io(error) => Some(error),
-            Self::Config(ConfigFailure::IgnoreFiles(_) | ConfigFailure::NoConfig { .. })
+            Self::Config(
+                ConfigFailure::IgnoreFiles(_)
+                | ConfigFailure::ReferenceFiles(_)
+                | ConfigFailure::NoConfig { .. },
+            )
             | Self::Usage(_)
             | Self::Lint(_) => None,
         }

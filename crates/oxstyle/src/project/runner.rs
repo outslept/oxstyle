@@ -19,6 +19,7 @@ use oxc_css_parser::Syntax;
 use std::{
     panic::{AssertUnwindSafe, catch_unwind},
     path::Path,
+    sync::Arc,
 };
 
 pub const INTERNAL_ERROR_RULE: &str = "oxstyle-internal-error";
@@ -199,13 +200,17 @@ fn lint_unguarded(
     let rules = resolved.rule_set();
     let mut options_owned;
     let rule_compute_edit_info = run.compute_edit_info && run.fix.is_none();
+    let roots = resolved.reference_roots();
     let options = if embedded.is_some()
         || resolved.options.compute_edit_info != rule_compute_edit_info
         || resolved.options.collect_timings != run.collect_timings
+        || resolved.options.reference_roots.as_ref().map(Arc::as_ptr)
+            != roots.as_ref().map(Arc::as_ptr)
     {
         options_owned = resolved.options.clone();
         options_owned.compute_edit_info = rule_compute_edit_info;
         options_owned.collect_timings = run.collect_timings;
+        options_owned.reference_roots = roots;
         if embedded.is_some() {
             options_owned.embedded = embedded;
         }
@@ -593,6 +598,17 @@ fn make_section<'a>(
         inline: false,
         closes_on_host_line,
     })
+}
+
+pub(crate) fn embedded_reference_sections(
+    source: &str,
+    kind: FileKind,
+    default_syntax: Syntax,
+) -> Vec<(&str, Syntax)> {
+    style_sections(source, kind, default_syntax)
+        .into_iter()
+        .map(|section| (section.text, section.syntax))
+        .collect()
 }
 
 fn syntax_for_lang(lang: &str) -> Option<Syntax> {
