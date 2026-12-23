@@ -5,7 +5,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 
 use oxc_css_parser::{
-    Allocator, ParserBuilder, Span, Syntax,
+    Allocator, ParserBuilder, Syntax,
     ast::Stylesheet,
     error::{Error as ParseError, ErrorKind},
     token::Comment,
@@ -368,17 +368,58 @@ fn is_top_level_colon_declaration(input: &str) -> bool {
 
 /// Same-length rewrites for constructs PostCSS accepts but `oxc_css_parser` rejects.
 /// Spans stay valid for the original text; rules keep reading the original source.
+struct SanitizeState<'a> {
+    input: &'a str,
+    syntax: Syntax,
+    bytes: Vec<u8>,
+}
+
+type RejectTransform = fn(&mut SanitizeState<'_>) -> bool;
+
+const REJECT_TRANSFORMS: &[(&str, RejectTransform)] = &[
+    ("string-newlines", rewrite_string_newlines),
+    ("css-interpolation", rewrite_css_interpolation),
+    (
+        "scss-shorthand-interpolation",
+        rewrite_scss_shorthand_interpolation,
+    ),
+    ("unknown-at-rule-names", rewrite_unknown_at_rule_names),
+    ("media-or-query", rewrite_media_or_query),
+    ("inline-comments", rewrite_inline_comments),
+    ("url-arguments", rewrite_url_arguments),
+    ("value-brackets", rewrite_value_brackets),
+    ("less-variables", rewrite_less_variables),
+    ("less-values", rewrite_less_values),
+    ("control-whitespace", rewrite_control_whitespace),
+    ("bang-annotations", rewrite_bang_annotations),
+];
+
 fn sanitize_parser_rejects(input: &str, syntax: Syntax) -> Option<String> {
-    let mut bytes = input.as_bytes().to_vec();
+    let mut state = SanitizeState {
+        input,
+        syntax,
+        bytes: input.as_bytes().to_vec(),
+    };
     let mut changed = false;
+    for &(_, rewrite) in REJECT_TRANSFORMS {
+        changed |= rewrite(&mut state);
+    }
+    changed
+        .then(|| String::from_utf8(state.bytes).ok())
+        .flatten()
+}
+
+fn rewrite_string_newlines(state: &mut SanitizeState<'_>) -> bool {
+    let bytes = state.bytes.as_mut_slice();
     let len = bytes.len();
+    let mut changed = false;
 
     // CSS escapes a newline inside a string with a backslash; the parser keeps
     // reading after CR/LF even when escaped, so replace the escape with spaces.
     let mut i = 0usize;
     while i < len {
         if bytes[i] == b'/' && i + 1 < len && bytes[i + 1] == b'*' {
-            i = skip_string_or_comment(&bytes, i).unwrap_or(len);
+            i = skip_string_or_comment(bytes, i).unwrap_or(len);
             continue;
         }
         if matches!(bytes[i], b'"' | b'\'') {
@@ -416,6 +457,14 @@ fn sanitize_parser_rejects(input: &str, syntax: Syntax) -> Option<String> {
         }
         i += 1;
     }
+    changed
+}
+
+fn rewrite_css_interpolation(state: &mut SanitizeState<'_>) -> bool {
+    let syntax = state.syntax;
+    let bytes = state.bytes.as_mut_slice();
+    let len = bytes.len();
+    let mut changed = false;
 
     // CSS/PostCSS accepts Sass-style `#{...}` interpolation in identifiers and
     // values. Replace it with an identifier of the same byte length in the parse
@@ -423,12 +472,12 @@ fn sanitize_parser_rejects(input: &str, syntax: Syntax) -> Option<String> {
     if syntax == Syntax::Css {
         let mut i = 0usize;
         while i + 1 < len {
-            if let Some(next) = skip_string_or_comment(&bytes, i) {
+            if let Some(next) = skip_string_or_comment(bytes, i) {
                 i = next;
                 continue;
             }
             if bytes[i] == b'#' && bytes[i + 1] == b'{' {
-                let end = skip_interpolation(&bytes, i + 1);
+                let end = skip_interpolation(bytes, i + 1);
                 for byte in &mut bytes[i..end] {
                     *byte = b'x';
                 }
@@ -439,11 +488,18 @@ fn sanitize_parser_rejects(input: &str, syntax: Syntax) -> Option<String> {
             i += 1;
         }
     }
+    changed
+}
+
+fn rewrite_scss_shorthand_interpolation(state: &mut SanitizeState<'_>) -> bool {
+    let bytes = state.bytes.as_mut_slice();
+    let len = bytes.len();
+    let mut changed = false;
 
     // SCSS `#$name` interpolation shorthand is rejected by the parser.
     let mut i = 0usize;
     while i + 1 < len {
-        if let Some(next) = skip_string_or_comment(&bytes, i) {
+        if let Some(next) = skip_string_or_comment(bytes, i) {
             i = next;
             continue;
         }
@@ -456,10 +512,18 @@ fn sanitize_parser_rejects(input: &str, syntax: Syntax) -> Option<String> {
         }
         i += 1;
     }
+    changed
+}
+
+fn rewrite_unknown_at_rule_names(state: &mut SanitizeState<'_>) -> bool {
+    let input = state.input;
+    let bytes = state.bytes.as_mut_slice();
+    let len = bytes.len();
+    let mut changed = false;
 
     let mut i = 0usize;
     while i < len {
-        if let Some(next) = skip_string_or_comment(&bytes, i) {
+        if let Some(next) = skip_string_or_comment(bytes, i) {
             i = next;
         } else if bytes[i] == b'@' {
             let name_start = i + 1;
@@ -508,12 +572,19 @@ fn sanitize_parser_rejects(input: &str, syntax: Syntax) -> Option<String> {
             i += 1;
         }
     }
+    changed
+}
+
+fn rewrite_media_or_query(state: &mut SanitizeState<'_>) -> bool {
+    let bytes = state.bytes.as_mut_slice();
+    let len = bytes.len();
+    let mut changed = false;
 
     // `, or (` inside a media query list: Stylelint's PostCSS parser tolerates
     // the stray `or` keyword, while this parser stops before the next query.
     let mut i = 0usize;
     while i < len {
-        if let Some(next) = skip_string_or_comment(&bytes, i) {
+        if let Some(next) = skip_string_or_comment(bytes, i) {
             i = next;
             continue;
         }
@@ -536,6 +607,14 @@ fn sanitize_parser_rejects(input: &str, syntax: Syntax) -> Option<String> {
         }
         i += 1;
     }
+    changed
+}
+
+fn rewrite_inline_comments(state: &mut SanitizeState<'_>) -> bool {
+    let syntax = state.syntax;
+    let bytes = state.bytes.as_mut_slice();
+    let len = bytes.len();
+    let mut changed = false;
 
     // Blank inline `//` comments. The parser natively understands them for
     // preprocessor syntaxes, but a comment in a place it tokenizes unusually
@@ -543,16 +622,16 @@ fn sanitize_parser_rejects(input: &str, syntax: Syntax) -> Option<String> {
     // not leak comment text into the statement around it on a retry.
     let mut i = 0usize;
     while i + 1 < len {
-        if let Some(next) = skip_string_or_comment(&bytes, i) {
+        if let Some(next) = skip_string_or_comment(bytes, i) {
             i = next;
             continue;
         }
-        if syntax != Syntax::Css && is_interpolation_start(&bytes, i) {
+        if syntax != Syntax::Css && is_interpolation_start(bytes, i) {
             // `//` inside `#{...}` is expression text, not an inline comment.
-            let end = skip_interpolation(&bytes, i + 1);
+            let end = skip_interpolation(bytes, i + 1);
             let mut j = i + 2;
             while j + 1 < end {
-                if let Some(next) = skip_string_or_comment(&bytes, j) {
+                if let Some(next) = skip_string_or_comment(bytes, j) {
                     j = next;
                     continue;
                 }
@@ -570,7 +649,7 @@ fn sanitize_parser_rejects(input: &str, syntax: Syntax) -> Option<String> {
         }
         if bytes[i] == b'/' && bytes[i + 1] == b'/' {
             let previous = i.checked_sub(1).and_then(|at| bytes.get(at)).copied();
-            let in_url = previous == Some(b':') || is_inside_url_call(&bytes, i);
+            let in_url = previous == Some(b':') || is_inside_url_call(bytes, i);
             // Sass reads `$//` as one word, not a comment opener.
             let welded_to_dollar = previous == Some(b'$');
             if syntax == Syntax::Css && !in_url {
@@ -596,6 +675,14 @@ fn sanitize_parser_rejects(input: &str, syntax: Syntax) -> Option<String> {
         }
         i += 1;
     }
+    changed
+}
+
+fn rewrite_url_arguments(state: &mut SanitizeState<'_>) -> bool {
+    let input = state.input;
+    let bytes = state.bytes.as_mut_slice();
+    let len = bytes.len();
+    let mut changed = false;
 
     // Replace the argument of `url(...)` when it carries characters the URL
     // tokenizer rejects (escapes, quotes, brackets, comments, preprocessor
@@ -603,7 +690,7 @@ fn sanitize_parser_rejects(input: &str, syntax: Syntax) -> Option<String> {
     // sanitized copy only needs a valid function call of the same byte length.
     let mut i = 0usize;
     while i < len {
-        if let Some(next) = skip_string_or_comment(&bytes, i) {
+        if let Some(next) = skip_string_or_comment(bytes, i) {
             i = next;
             continue;
         }
@@ -625,7 +712,7 @@ fn sanitize_parser_rejects(input: &str, syntax: Syntax) -> Option<String> {
                 let mut depth = 0usize;
                 let mut cursor = open;
                 while cursor < len {
-                    if let Some(next) = skip_string_or_comment(&bytes, cursor) {
+                    if let Some(next) = skip_string_or_comment(bytes, cursor) {
                         cursor = next;
                         continue;
                     }
@@ -691,6 +778,13 @@ fn sanitize_parser_rejects(input: &str, syntax: Syntax) -> Option<String> {
             i += 1;
         }
     }
+    changed
+}
+
+fn rewrite_value_brackets(state: &mut SanitizeState<'_>) -> bool {
+    let bytes = state.bytes.as_mut_slice();
+    let len = bytes.len();
+    let mut changed = false;
 
     // Balance brackets in declaration values enough for the parser to reach the
     // declaration terminator. Mismatched closers and unmatched openers are
@@ -699,12 +793,12 @@ fn sanitize_parser_rejects(input: &str, syntax: Syntax) -> Option<String> {
     let mut stack: Vec<(u8, usize)> = Vec::new();
     let mut i = 0usize;
     while i < len {
-        if let Some(next) = skip_string_or_comment(&bytes, i) {
+        if let Some(next) = skip_string_or_comment(bytes, i) {
             i = next;
             continue;
         }
-        if seen_colon && is_interpolation_start(&bytes, i) {
-            i = skip_interpolation(&bytes, i + 1);
+        if seen_colon && is_interpolation_start(bytes, i) {
+            i = skip_interpolation(bytes, i + 1);
             continue;
         }
         match bytes[i] {
@@ -771,6 +865,14 @@ fn sanitize_parser_rejects(input: &str, syntax: Syntax) -> Option<String> {
         }
         i += 1;
     }
+    changed
+}
+
+fn rewrite_less_variables(state: &mut SanitizeState<'_>) -> bool {
+    let syntax = state.syntax;
+    let bytes = state.bytes.as_mut_slice();
+    let len = bytes.len();
+    let mut changed = false;
 
     // Less interpolation in a value position (`@{name}`) is rejected by the
     // parser outside a few contexts. Replace it with an identifier of the same
@@ -778,12 +880,12 @@ fn sanitize_parser_rejects(input: &str, syntax: Syntax) -> Option<String> {
     if syntax == Syntax::Less {
         let mut i = 0usize;
         while i + 1 < len {
-            if let Some(next) = skip_string_or_comment(&bytes, i) {
+            if let Some(next) = skip_string_or_comment(bytes, i) {
                 i = next;
                 continue;
             }
             if bytes[i] == b'@' && bytes[i + 1] == b'{' {
-                let end = skip_interpolation(&bytes, i + 1);
+                let end = skip_interpolation(bytes, i + 1);
                 for byte in &mut bytes[i..end] {
                     if !matches!(*byte, b'\n' | b'\r') {
                         *byte = b'x';
@@ -801,7 +903,7 @@ fn sanitize_parser_rejects(input: &str, syntax: Syntax) -> Option<String> {
         // declaration and keeps parsing the following rules.
         let mut i = 0usize;
         while i < len {
-            if let Some(next) = skip_string_or_comment(&bytes, i) {
+            if let Some(next) = skip_string_or_comment(bytes, i) {
                 i = next;
                 continue;
             }
@@ -822,7 +924,7 @@ fn sanitize_parser_rejects(input: &str, syntax: Syntax) -> Option<String> {
                         j += 1;
                     }
                     if bytes.get(j) == Some(&b'{') {
-                        let close = block_end(&bytes, j + 1).saturating_sub(1);
+                        let close = block_end(bytes, j + 1).saturating_sub(1);
                         if close > j && close < len && bytes[close] == b'}' {
                             for byte in &mut bytes[j..=close] {
                                 if !matches!(*byte, b'\n' | b'\r') {
@@ -857,7 +959,7 @@ fn sanitize_parser_rejects(input: &str, syntax: Syntax) -> Option<String> {
         // in the parse copy while the rules still read the original text.
         let mut i = 0usize;
         while i < len {
-            if let Some(next) = skip_string_or_comment(&bytes, i) {
+            if let Some(next) = skip_string_or_comment(bytes, i) {
                 i = next;
                 continue;
             }
@@ -873,7 +975,7 @@ fn sanitize_parser_rejects(input: &str, syntax: Syntax) -> Option<String> {
                     let mut k = j + 1;
                     let mut depth = 1usize;
                     while k < len && depth > 0 {
-                        if let Some(next) = skip_string_or_comment(&bytes, k) {
+                        if let Some(next) = skip_string_or_comment(bytes, k) {
                             k = next;
                             continue;
                         }
@@ -890,7 +992,7 @@ fn sanitize_parser_rejects(input: &str, syntax: Syntax) -> Option<String> {
                             let mut end = k + 1;
                             let mut brackets = 1usize;
                             while end < len && brackets > 0 {
-                                if let Some(next) = skip_string_or_comment(&bytes, end) {
+                                if let Some(next) = skip_string_or_comment(bytes, end) {
                                     end = next;
                                     continue;
                                 }
@@ -922,6 +1024,14 @@ fn sanitize_parser_rejects(input: &str, syntax: Syntax) -> Option<String> {
             i += 1;
         }
     }
+    changed
+}
+
+fn rewrite_less_values(state: &mut SanitizeState<'_>) -> bool {
+    let syntax = state.syntax;
+    let bytes = state.bytes.as_mut_slice();
+    let len = bytes.len();
+    let mut changed = false;
 
     if syntax == Syntax::Less {
         // `10PX!important` without a space trips a debug assertion in the Less
@@ -929,7 +1039,7 @@ fn sanitize_parser_rejects(input: &str, syntax: Syntax) -> Option<String> {
         let word = b"important";
         let mut i = 0usize;
         while i + 1 + word.len() <= len {
-            if let Some(next) = skip_string_or_comment(&bytes, i) {
+            if let Some(next) = skip_string_or_comment(bytes, i) {
                 i = next;
                 continue;
             }
@@ -960,7 +1070,7 @@ fn sanitize_parser_rejects(input: &str, syntax: Syntax) -> Option<String> {
         let important = b"!important";
         let mut i = 0usize;
         while i < len {
-            if let Some(next) = skip_string_or_comment(&bytes, i) {
+            if let Some(next) = skip_string_or_comment(bytes, i) {
                 i = next;
                 continue;
             }
@@ -995,11 +1105,11 @@ fn sanitize_parser_rejects(input: &str, syntax: Syntax) -> Option<String> {
         // Blank the operator in the parse copy; the value span stays original.
         let mut i = 0usize;
         while i < len {
-            if let Some(next) = skip_string_or_comment(&bytes, i) {
+            if let Some(next) = skip_string_or_comment(bytes, i) {
                 i = next;
                 continue;
             }
-            if bytes[i] == b'/' && !is_inside_url_call(&bytes, i) {
+            if bytes[i] == b'/' && !is_inside_url_call(bytes, i) {
                 bytes[i] = b' ';
                 changed = true;
             }
@@ -1010,7 +1120,7 @@ fn sanitize_parser_rejects(input: &str, syntax: Syntax) -> Option<String> {
         // standard property token.
         let mut i = 0usize;
         while i < len {
-            if let Some(next) = skip_string_or_comment(&bytes, i) {
+            if let Some(next) = skip_string_or_comment(bytes, i) {
                 i = next;
                 continue;
             }
@@ -1023,7 +1133,7 @@ fn sanitize_parser_rejects(input: &str, syntax: Syntax) -> Option<String> {
         // `&:extend(%placeholder);` has no CSS equivalent; blank the statement.
         let mut i = 0usize;
         while i + 8 <= len {
-            if let Some(next) = skip_string_or_comment(&bytes, i) {
+            if let Some(next) = skip_string_or_comment(bytes, i) {
                 i = next;
                 continue;
             }
@@ -1031,7 +1141,7 @@ fn sanitize_parser_rejects(input: &str, syntax: Syntax) -> Option<String> {
                 let mut depth = 1usize;
                 let mut j = i + 8;
                 while j < len && depth > 0 {
-                    if let Some(next) = skip_string_or_comment(&bytes, j) {
+                    if let Some(next) = skip_string_or_comment(bytes, j) {
                         j = next;
                         continue;
                     }
@@ -1066,15 +1176,29 @@ fn sanitize_parser_rejects(input: &str, syntax: Syntax) -> Option<String> {
             i += 1;
         }
     }
+    changed
+}
+
+fn rewrite_control_whitespace(state: &mut SanitizeState<'_>) -> bool {
+    let bytes = state.bytes.as_mut_slice();
+    let mut changed = false;
 
     // Vertical tab and form feed are whitespace to PostCSS but not to every
     // tokenizer path here; replace them in the parse-only copy.
-    for byte in &mut bytes {
+    for byte in bytes {
         if matches!(*byte, 0x0b | 0x0c) {
             *byte = b' ';
             changed = true;
         }
     }
+    changed
+}
+
+fn rewrite_bang_annotations(state: &mut SanitizeState<'_>) -> bool {
+    let input = state.input;
+    let bytes = state.bytes.as_mut_slice();
+    let len = bytes.len();
+    let mut changed = false;
 
     // `!` followed by something other than a known annotation (SCSS tests use
     // `1!url(...)` and `1! url(...)`) makes the parser demand `!important`.
@@ -1082,7 +1206,7 @@ fn sanitize_parser_rejects(input: &str, syntax: Syntax) -> Option<String> {
     // the original source.
     let mut i = 0usize;
     while i < len {
-        if let Some(next) = skip_string_or_comment(&bytes, i) {
+        if let Some(next) = skip_string_or_comment(bytes, i) {
             i = next;
             continue;
         }
@@ -1111,8 +1235,7 @@ fn sanitize_parser_rejects(input: &str, syntax: Syntax) -> Option<String> {
         }
         i += 1;
     }
-
-    changed.then(|| String::from_utf8(bytes).ok()).flatten()
+    changed
 }
 
 /// Writes a valid CSS identifier of exactly `slice.len()` bytes into `slice`.
@@ -2614,5 +2737,142 @@ mod tests {
             .expect("interpolated call detected");
         assert_eq!(patched.len(), source.len());
         assert!(!patched.contains("$sel"));
+    }
+
+    fn rewrite_once(rewrite: RejectTransform, source: &str, syntax: Syntax) -> (bool, String) {
+        let mut state = SanitizeState {
+            input: source,
+            syntax,
+            bytes: source.as_bytes().to_vec(),
+        };
+        let changed = rewrite(&mut state);
+        let out = String::from_utf8(state.bytes).expect("rewrites preserve UTF-8");
+        assert_eq!(out.len(), source.len());
+        (changed, out)
+    }
+
+    #[test]
+    fn each_named_parser_reject_rewrite_changes_only_its_construct() {
+        let (changed, out) = rewrite_once(
+            rewrite_string_newlines,
+            "a { content: \"one\\\ntwo\"; }",
+            Syntax::Css,
+        );
+        assert!(changed);
+        assert_eq!(out, "a { content: \"one  two\"; }");
+
+        let (changed, out) =
+            rewrite_once(rewrite_css_interpolation, "a { #{sel}: red; }", Syntax::Css);
+        assert!(changed);
+        assert_eq!(out, "a { xxxxxx: red; }");
+
+        let (changed, out) = rewrite_once(
+            rewrite_scss_shorthand_interpolation,
+            "a { color: #$var; }",
+            Syntax::Scss,
+        );
+        assert!(changed);
+        assert_eq!(out, "a { color: xxvar; }");
+
+        let (changed, out) = rewrite_once(
+            rewrite_unknown_at_rule_names,
+            "@media screen { a {} }\n@layer x { a {} }",
+            Syntax::Css,
+        );
+        assert!(changed);
+        assert!(out.contains("@medix"));
+        assert!(out.contains("@layex"));
+
+        let (changed, out) =
+            rewrite_once(rewrite_media_or_query, "@media (a), or (b) {}", Syntax::Css);
+        assert!(changed);
+        assert!(!out.contains("or"));
+        assert_eq!(out, "@media (a),    (b) {}");
+
+        let (changed, out) = rewrite_once(
+            rewrite_inline_comments,
+            "a { color: red; // bad\n}",
+            Syntax::Css,
+        );
+        assert!(changed);
+        assert_eq!(out, "a { color: red;    bad\n}");
+
+        let (changed, out) = rewrite_once(
+            rewrite_inline_comments,
+            "a { color: red; // bad\n}",
+            Syntax::Scss,
+        );
+        assert!(changed);
+        assert!(!out.contains("bad"));
+
+        let (changed, out) = rewrite_once(
+            rewrite_url_arguments,
+            "a { background: url(\"x y\"); }",
+            Syntax::Css,
+        );
+        assert!(changed);
+        assert_eq!(out, "a { background: url(xxxxx); }");
+
+        let (changed, out) = rewrite_once(
+            rewrite_value_brackets,
+            "a { width: calc(1px; }",
+            Syntax::Css,
+        );
+        assert!(changed);
+        assert_eq!(out, "a { width: calcx1px; }");
+
+        let (changed, out) = rewrite_once(
+            rewrite_less_variables,
+            "a { width: @{size}; }",
+            Syntax::Less,
+        );
+        assert!(changed);
+        assert_eq!(out, "a { width: xxxxxxx; }");
+
+        let (changed, out) = rewrite_once(
+            rewrite_less_values,
+            "a { color: red !default; }",
+            Syntax::Less,
+        );
+        assert!(changed);
+        assert_eq!(out, "a { color: re!important; }");
+
+        let (changed, out) = rewrite_once(
+            rewrite_control_whitespace,
+            "a {\u{0b}color: red;\u{0c}}",
+            Syntax::Css,
+        );
+        assert!(changed);
+        assert_eq!(out, "a { color: red; }");
+
+        let (changed, out) = rewrite_once(
+            rewrite_bang_annotations,
+            "a { width: 1!url(x); }",
+            Syntax::Css,
+        );
+        assert!(changed);
+        assert_eq!(out, "a { width: 1 url(x); }");
+    }
+
+    #[test]
+    fn parser_reject_transforms_are_named_and_ordered() {
+        let names: Vec<_> = REJECT_TRANSFORMS.iter().map(|&(name, _)| name).collect();
+        assert_eq!(
+            names,
+            [
+                "string-newlines",
+                "css-interpolation",
+                "scss-shorthand-interpolation",
+                "unknown-at-rule-names",
+                "media-or-query",
+                "inline-comments",
+                "url-arguments",
+                "value-brackets",
+                "less-variables",
+                "less-values",
+                "control-whitespace",
+                "bang-annotations",
+            ]
+        );
     }
 }
