@@ -8,8 +8,6 @@ use std::path::{Path, PathBuf};
 
 use memchr::memchr;
 use oxstyle::diagnostic::LineIndex;
-#[cfg(test)]
-use oxstyle_report::Warning;
 use tower_lsp_server::gen_lsp_types::{Position, Range, TextDocumentContentChangeEvent, Uri};
 
 /// Converts a file URI to a local path.
@@ -125,29 +123,6 @@ pub(crate) fn position_from_utf16_offset(source: &str, index: &LineIndex, target
         units = next;
     }
     position_of_byte(source, index, byte)
-}
-
-/// Converts a warning to an LSP range.
-///
-/// `source` is the BOM-less text the warning positions belong to. `bom_units` is
-/// `1` when the LSP document text starts with a byte order mark, so first-line
-/// columns move past it.
-#[cfg(test)]
-pub(crate) fn range_of_warning(
-    source: &str,
-    index: &LineIndex,
-    warning: &Warning,
-    bom_units: u32,
-) -> Range {
-    range_from_line_cols(
-        source,
-        index,
-        warning.line.unwrap_or(1),
-        warning.column.unwrap_or(1),
-        warning.end_line.unwrap_or(1),
-        warning.end_column.unwrap_or(1),
-        bom_units,
-    )
 }
 
 /// Converts 1-based warning coordinates to an LSP range, applying a BOM shift
@@ -345,38 +320,33 @@ mod tests {
             )],
         );
         assert_eq!(unicode, "😀b");
+
+        let mut reversed = "abc".to_owned();
+        apply_content_changes(
+            &mut reversed,
+            &[partial(
+                Range::new(Position::new(0, 3), Position::new(0, 0)),
+                "x",
+            )],
+        );
+        assert_eq!(reversed, "x");
     }
 
     #[test]
-    fn bom_shifts_first_line_warning_ranges_only() {
+    fn bom_shifts_first_line_warning_ranges_and_clamps_reversed_ends() {
         let source = "a {}\nb {}";
         let index = LineIndex::new(source);
-        let warning = Warning {
-            line: Some(1),
-            column: Some(1),
-            end_line: Some(2),
-            end_column: Some(2),
-            rule: Some("block-no-empty".into()),
-            ..Warning::default()
-        };
-        let range = range_of_warning(source, &index, &warning, 1);
+        let range = range_from_line_cols(source, &index, 1, 1, 2, 2, 1);
         assert_eq!(range.start, Position::new(0, 1));
         assert_eq!(range.end, Position::new(1, 1));
+
+        let source = "a {}";
+        let index = LineIndex::new(source);
+        let range = range_from_line_cols(source, &index, 1, 2, 1, 1, 1);
+        assert_eq!(range.start, Position::new(0, 2));
+        assert_eq!(range.end, range.start);
     }
 
-    #[test]
-    fn utf16_offsets_become_byte_positions() {
-        let source = "😀a\nb";
-        let index = LineIndex::new(source);
-        assert_eq!(
-            position_from_utf16_offset(source, &index, 2),
-            Position::new(0, 2)
-        );
-        assert_eq!(
-            position_from_utf16_offset(source, &index, 4),
-            Position::new(1, 0)
-        );
-    }
     #[test]
     fn positions_clamp_out_of_range_lines_columns_and_utf16_offsets() {
         let source = "a\r\nb\n";
@@ -416,32 +386,15 @@ mod tests {
             position_of_byte("\u{1F600}a", &LineIndex::new("\u{1F600}a"), 99),
             Position::new(0, 3)
         );
-    }
-
-    #[test]
-    fn apply_content_changes_swaps_a_reversed_range() {
-        let mut text = "abc".to_owned();
-        apply_content_changes(
-            &mut text,
-            &[partial(
-                Range::new(Position::new(0, 3), Position::new(0, 0)),
-                "x",
-            )],
+        let across_lines = "😀a\nb";
+        let index = LineIndex::new(across_lines);
+        assert_eq!(
+            position_from_utf16_offset(across_lines, &index, 2),
+            Position::new(0, 2)
         );
-        assert_eq!(text, "x");
-    }
-
-    #[test]
-    fn range_of_warning_keeps_a_missing_end_at_the_start() {
-        let source = "a {}";
-        let index = LineIndex::new(source);
-        let warning = Warning {
-            line: Some(1),
-            column: Some(2),
-            ..Warning::default()
-        };
-        let range = range_of_warning(source, &index, &warning, 1);
-        assert_eq!(range.start, Position::new(0, 2));
-        assert_eq!(range.end, range.start);
+        assert_eq!(
+            position_from_utf16_offset(across_lines, &index, 4),
+            Position::new(1, 0)
+        );
     }
 }

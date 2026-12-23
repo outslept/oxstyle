@@ -252,6 +252,11 @@ mod tests {
         let bare = Settings::from_json(&json!({ "validate": ["less"] })).unwrap();
         assert!(bare.validates("less"));
         assert!(!bare.validates("css"));
+
+        assert!(Settings::from_json(&json!({ "run": 5 })).is_err());
+        assert!(Settings::from_json(&json!({ "rules": { "customizations": [{}] } })).is_err());
+        let null = Settings::from_json(&json!({ "oxstyle": null })).unwrap();
+        assert_eq!(null.run_mode(), RunMode::OnType);
     }
 
     #[test]
@@ -274,7 +279,10 @@ mod tests {
             "rules": { "customizations": [
                 { "rule": "color-*", "severity": "warn" },
                 { "rule": "!color-hex-*", "severity": "info" },
-                { "rule": "color-named", "severity": "off" }
+                { "rule": "color-named", "severity": "off" },
+                { "rule": "downgrade-error", "severity": "downgrade" },
+                { "rule": "downgrade-warning", "severity": "downgrade" },
+                { "rule": "upgrade-warning", "severity": "upgrade" }
             ] }
         }))
         .unwrap();
@@ -294,47 +302,18 @@ mod tests {
             settings.customize_severity("color-test", DiagnosticSeverity::Error),
             Some(DiagnosticSeverity::Information)
         );
-    }
-
-    #[test]
-    fn downgrade_and_upgrade_work_like_the_extension() {
-        let settings = Settings::from_json(&json!({
-            "rules": { "customizations": [
-                { "rule": "a", "severity": "downgrade" },
-                { "rule": "b", "severity": "downgrade" },
-                { "rule": "c", "severity": "upgrade" }
-            ] }
-        }))
-        .unwrap();
         assert_eq!(
-            settings.customize_severity("a", DiagnosticSeverity::Error),
+            settings.customize_severity("downgrade-error", DiagnosticSeverity::Error),
             Some(DiagnosticSeverity::Warning)
         );
         assert_eq!(
-            settings.customize_severity("b", DiagnosticSeverity::Warning),
+            settings.customize_severity("downgrade-warning", DiagnosticSeverity::Warning),
             Some(DiagnosticSeverity::Information)
         );
         assert_eq!(
-            settings.customize_severity("c", DiagnosticSeverity::Warning),
+            settings.customize_severity("upgrade-warning", DiagnosticSeverity::Warning),
             Some(DiagnosticSeverity::Error)
         );
-    }
-
-    #[test]
-    fn wildcard_matching_handles_stars_and_edges() {
-        assert!(wildcard_match("*", "anything"));
-        assert!(wildcard_match("color-*", "color-hex-length"));
-        assert!(wildcard_match("*-no-*", "property-no-unknown"));
-        assert!(!wildcard_match("color-*", "block-no-empty"));
-        assert!(!wildcard_match("a*b", "a"));
-        assert!(wildcard_match("", ""));
-    }
-    #[test]
-    fn malformed_settings_are_errors_and_null_yields_defaults() {
-        assert!(Settings::from_json(&json!({ "run": 5 })).is_err());
-        assert!(Settings::from_json(&json!({ "rules": { "customizations": [{}] } })).is_err());
-        let null = Settings::from_json(&json!({ "oxstyle": null })).unwrap();
-        assert_eq!(null.run_mode(), RunMode::OnType);
     }
 
     #[test]
@@ -346,5 +325,13 @@ mod tests {
         assert!(!wildcard_match("color-*-*", "color-hex"));
         assert!(wildcard_match("literal", "literal"));
         assert!(!wildcard_match("literal", "literals"));
+
+        assert!(wildcard_match("*", "anything"));
+        assert!(wildcard_match("color-*", "color-hex-length"));
+        assert!(wildcard_match("*-no-*", "property-no-unknown"));
+        assert!(!wildcard_match("color-*", "block-no-empty"));
+        assert!(!wildcard_match("a*b", "a"));
+        assert!(wildcard_match("", ""));
+        assert!(!wildcard_match("", "a"));
     }
 }

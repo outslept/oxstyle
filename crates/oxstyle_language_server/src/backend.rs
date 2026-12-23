@@ -2610,15 +2610,107 @@ mod tests {
 
     #[test]
     fn disable_completion_recognizes_oxstyle_and_stylelint_comments() {
+        for (before, after, expected) in [
+            (
+                "/* oxstyle-disable-next-line ",
+                "*/",
+                Some("oxstyle-disable-next-line"),
+            ),
+            (
+                "/* oxstyle-disable-line ",
+                "*/",
+                Some("oxstyle-disable-line"),
+            ),
+            ("/* oxstyle-disable ", "*/", Some("oxstyle-disable")),
+            (
+                "/* stylelint-disable-next-line ",
+                "*/",
+                Some("stylelint-disable-next-line"),
+            ),
+            (
+                "/* stylelint-disable-line ",
+                "*/",
+                Some("stylelint-disable-line"),
+            ),
+            ("/* stylelint-disable ", "*/", Some("stylelint-disable")),
+            (
+                "/*  oxstyle-disable-line ",
+                "*/",
+                Some("oxstyle-disable-line"),
+            ),
+            (
+                "/* oxstyle-disable-line ",
+                "a*/",
+                Some("oxstyle-disable-line"),
+            ),
+            ("/* oxstyle-disabled ", "*/", None),
+            ("/* oxstyle-disable-linex ", "*/", None),
+            ("/* unknown-disable ", "*/", None),
+            ("/* oxstyle-disable-line ", "Bad*/", None),
+            ("/* oxstyle-disable-line ", "", None),
+            ("/* comment */", "", None),
+            ("oxstyle-disable-line ", "*/", None),
+        ] {
+            assert_eq!(
+                get_disable_type(before, after),
+                expected,
+                "before={before:?} after={after:?}"
+            );
+        }
+
+        let line = disable_completion_item("oxstyle-disable-line", "a");
+        assert_eq!(line.label, "oxstyle-disable-line");
         assert_eq!(
-            get_disable_type("/* oxstyle-disable-next-line ", "*/"),
-            Some("oxstyle-disable-next-line")
+            line.insert_text.as_deref(),
+            Some("/* oxstyle-disable-line ${0:a} */")
         );
+        assert_eq!(line.kind, Some(CompletionItemKind::Snippet));
+        assert_eq!(line.insert_text_format, Some(InsertTextFormat::Snippet));
+        let detail = line.detail.as_deref().expect("detail");
+        assert!(detail.contains("individual lines only"), "{detail}");
+        assert!(detail.contains("(oxstyle)"), "{detail}");
+        match line.documentation.as_ref() {
+            Some(Documentation::MarkupContent(MarkupContent { kind, value })) => {
+                assert_eq!(*kind, MarkupKind::Markdown);
+                assert!(value.contains("/* oxstyle-disable-line a */"), "{value}");
+            }
+            _ => panic!("expected markdown documentation"),
+        }
+
+        let next = disable_completion_item("oxstyle-disable-next-line", "a");
+        assert_eq!(next.label, "oxstyle-disable-next-line");
         assert_eq!(
-            get_disable_type("/* stylelint-disable-line ", "*/"),
-            Some("stylelint-disable-line")
+            next.insert_text.as_deref(),
+            Some("/* oxstyle-disable-next-line ${0:a} */")
         );
-        assert_eq!(get_disable_type("/* comment */", ""), None);
+        assert!(
+            next.detail
+                .as_deref()
+                .is_some_and(|detail| detail.contains("next line only")),
+            "{:?}",
+            next.detail
+        );
+
+        let file = disable_completion_item("oxstyle-disable", "");
+        assert_eq!(file.label, "oxstyle-disable");
+        assert_eq!(
+            file.insert_text.as_deref(),
+            Some("/* oxstyle-disable ${0:rule} */\n/* oxstyle-enable ${0:rule} */")
+        );
+        assert!(
+            file.detail
+                .as_deref()
+                .is_some_and(|detail| detail.contains("all oxstyle or individual rules")),
+            "{:?}",
+            file.detail
+        );
+        match file.documentation.as_ref() {
+            Some(Documentation::MarkupContent(MarkupContent { value, .. })) => {
+                assert!(value.contains("/* oxstyle-disable rule */"), "{value}");
+                assert!(value.contains("/* oxstyle-enable rule */"), "{value}");
+            }
+            _ => panic!("expected markdown documentation"),
+        }
     }
 
     #[test]

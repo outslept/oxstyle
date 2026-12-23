@@ -220,13 +220,9 @@ mod tests {
             format_document(text, options(true, 2, Some(true), Some(true))),
             "\u{feff}a {\r\n  content: \"{\"; /* } */\r\n  // }\r\n  color: red;\r\n}\r\n",
         );
-    }
-
-    #[test]
-    fn block_comments_keep_tracking_across_lines() {
-        let text = "a {\n/* {\n} still comment\n*/\ncolor: red;\n}\n";
+        let multiline = "a {\n/* {\n} still comment\n*/\ncolor: red;\n}\n";
         assert_eq!(
-            format_document(text, options(true, 2, Some(true), Some(true))),
+            format_document(multiline, options(true, 2, Some(true), Some(true))),
             "a {\n  /* {\n  } still comment\n  */\n  color: red;\n}\n",
         );
     }
