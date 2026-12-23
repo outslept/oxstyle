@@ -6,7 +6,7 @@ use std::{
 
 use super::output::{has_output, max_warnings_exceeded_text, write_output_file};
 use super::{CacheChoice, Cli, FixMode, checked_formatter, lint_settings};
-use clap::Parser;
+use oxstyle::RuleOverrideAction;
 use oxstyle::{LintPatch, LoadedConfig};
 use oxstyle_report::{
     ColorChoice, Fixable, Formatter, LintResult, Report, Severity, Terminal, Warning,
@@ -633,6 +633,88 @@ fn custom_syntax_overrides_the_extension() {
     );
 }
 
+#[test]
+fn rule_filters_preserve_order_and_override_rules() {
+    let cli = Cli::try_parse_from([
+        "oxstyle",
+        "-A",
+        "all",
+        "-D",
+        "block-no-empty",
+        "-W",
+        "color-hex-length",
+        "--allow",
+        "suspicious",
+    ])
+    .unwrap();
+    let filters: Vec<_> = cli
+        .rule_filters
+        .iter()
+        .map(|filter| (filter.action, filter.target.as_str()))
+        .collect();
+    assert_eq!(
+        filters,
+        [
+            (RuleOverrideAction::Allow, "all"),
+            (RuleOverrideAction::Deny, "block-no-empty"),
+            (RuleOverrideAction::Warn, "color-hex-length"),
+            (RuleOverrideAction::Allow, "suspicious"),
+        ]
+    );
+
+    let cli = Cli::try_parse_from(["oxstyle", "-A", "all", "-D", "block-no-empty"]).unwrap();
+    let config = loaded_with(
+        json!({"rules": {"color-no-invalid-hex": true}}),
+        super::cli_patch(&cli),
+    );
+    let (report, _) = lint_source("a { color: #12; } b {}", None, &config, &cli);
+    let warnings = &report.results[0].warnings;
+    assert!(
+        warnings
+            .iter()
+            .all(|warning| warning.rule.as_deref() != Some("color-no-invalid-hex")),
+        "{warnings:?}"
+    );
+    assert!(
+        warnings
+            .iter()
+            .any(|warning| warning.rule.as_deref() == Some("block-no-empty")
+                && warning.severity == Some(Severity::Error)),
+        "{warnings:?}"
+    );
+
+    let cli =
+        Cli::try_parse_from(["oxstyle", "-D", "block-no-empty", "-A", "block-no-empty"]).unwrap();
+    let config = loaded_with(json!({}), super::cli_patch(&cli));
+    let (report, _) = lint_source("a {}", None, &config, &cli);
+    assert!(report.results[0].warnings.is_empty());
+
+    let cli = Cli::try_parse_from(["oxstyle", "-W", "block-no-empty"]).unwrap();
+    let config = loaded_with(json!({}), super::cli_patch(&cli));
+    let (report, _) = lint_source("a {}", None, &config, &cli);
+    assert_eq!(
+        report.results[0].warnings[0].severity,
+        Some(Severity::Warning)
+    );
+}
+
+#[test]
+fn no_ignore_kinds_and_warning_flags_parse() {
+    let cli = Cli::try_parse_from(["oxstyle", "--no-ignore", "a.css"]).unwrap();
+    assert_eq!(cli.no_ignore, [super::IgnoreKind::All]);
+    assert_eq!(cli.paths, [PathBuf::from("a.css")]);
+    let cli = Cli::try_parse_from(["oxstyle", "--no-ignore=cli,config"]).unwrap();
+    assert_eq!(
+        cli.no_ignore,
+        [super::IgnoreKind::Cli, super::IgnoreKind::Config]
+    );
+    let cli =
+        Cli::try_parse_from(["oxstyle", "--threads", "2", "--silent", "--deny-warnings"]).unwrap();
+    assert_eq!(cli.threads, Some(2));
+    assert!(cli.silent);
+    assert!(cli.deny_warnings);
+}
+
 struct TempDir(PathBuf);
 
 static TEMP_COUNTER: AtomicUsize = AtomicUsize::new(0);
@@ -811,4 +893,14 @@ fn debug_files_lists_resolved_paths_after_ignores_and_config_ignores() {
     let cli = Cli::try_parse_from(["oxstyle", "--debug=files", "*.nope"]).unwrap();
     let files = super::debug_file_paths(&cli, dir.path()).unwrap();
     assert!(files.is_empty());
+
+    let cli = Cli::try_parse_from(["oxstyle", "--debug=files", "--no-ignore=config", "."]).unwrap();
+    let files = super::debug_file_paths(&cli, dir.path()).unwrap();
+    let output = super::debug_files_output(dir.path(), &files);
+    assert!(output.contains("config-ignored.css\n"), "{output}");
+
+    let cli = Cli::try_parse_from(["oxstyle", "--debug=files", "--no-ignore=cli", "."]).unwrap();
+    let files = super::debug_file_paths(&cli, dir.path()).unwrap();
+    let output = super::debug_files_output(dir.path(), &files);
+    assert!(output.contains("ignored.css\n"), "{output}");
 }

@@ -952,6 +952,7 @@ dependencies = [
  "oxstyle",
  "oxstyle_language_server",
  "oxstyle_report",
+ "rayon",
  "serde_json",
 ]
 

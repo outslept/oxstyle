@@ -17,12 +17,12 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use clap::{CommandFactory, Parser, ValueEnum};
+use clap::{CommandFactory, FromArgMatches, Parser, ValueEnum};
 
 use oxstyle::{
     CONFIG_FILE_NAMES, ConfigPool, Ignores, LintFlags, LintPatch, LintSettings, ProjectError,
-    RunCache, RunConfig, RunConfigIssue, RunIgnores, RunInput, RunOutput, RunOverrides, RunRequest,
-    SourceText, UsageError, absolute,
+    RuleOverride, RuleOverrideAction, RuleTiming, RunCache, RunConfig, RunConfigIssue, RunFile,
+    RunIgnores, RunInput, RunOutput, RunOverrides, RunRequest, SourceText, UsageError, absolute,
     file_kind::syntax_from_name,
     rules::{RuleCategory, all_rules},
     runner::FixMode,
@@ -87,6 +87,22 @@ impl From<FixArg> for FixMode {
 enum DebugOption {
     /// Print the files that will be linted, then exit.
     Files,
+    /// Collect per-rule execution timings.
+    Timings,
+}
+
+/// Values accepted by `--no-ignore[=<KINDS>]`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+enum IgnoreKind {
+    /// VCS ignore files (accepted; oxstyle does not read `.gitignore`).
+    Vcs,
+    /// Command-line ignore files and patterns (`.oxstyleignore`/`.stylelintignore`,
+    /// `--ignore-path`, `--ignore-pattern`).
+    Cli,
+    /// Config `ignoreFiles`.
+    Config,
+    /// All ignore sources.
+    All,
 }
 
 #[derive(Parser)]
@@ -230,9 +246,20 @@ struct Cli {
         long,
         value_name = "OPTIONS",
         value_delimiter = ',',
-        help = "Debug output option: files prints the files that will be linted, then exits"
+        help = "Debug output options: files (print files, then exit) and timings (per-rule timings)"
     )]
     debug: Vec<DebugOption>,
+
+    #[arg(
+        long,
+        value_name = "KINDS",
+        value_delimiter = ',',
+        num_args = 0..=1,
+        require_equals = true,
+        default_missing_value = "all",
+        help = "Ignore no files, or only disable cli, config, vcs or all (comma-separated)"
+    )]
+    no_ignore: Vec<IgnoreKind>,
 
     #[arg(
         short = 'i',
@@ -249,6 +276,46 @@ struct Cli {
 
     #[arg(long, help = "Fail when the number of warnings exceeds this limit")]
     max_warnings: Option<usize>,
+
+    #[arg(long, help = "Ensure warnings produce a non-zero exit code")]
+    deny_warnings: bool,
+
+    #[arg(long, help = "Do not display any diagnostics")]
+    silent: bool,
+
+    #[arg(
+        long,
+        value_name = "INT",
+        help = "Number of threads to use (0 uses the default)"
+    )]
+    threads: Option<usize>,
+
+    #[arg(
+        short = 'A',
+        long = "allow",
+        value_name = "NAME",
+        help = "Disable a rule or category (repeatable, applied left to right)"
+    )]
+    allow: Vec<String>,
+
+    #[arg(
+        short = 'W',
+        long = "warn",
+        value_name = "NAME",
+        help = "Enable a rule or category as a warning (repeatable, applied left to right)"
+    )]
+    warn: Vec<String>,
+
+    #[arg(
+        short = 'D',
+        long = "deny",
+        value_name = "NAME",
+        help = "Enable a rule or category as an error (repeatable, applied left to right)"
+    )]
+    deny: Vec<String>,
+
+    #[arg(skip)]
+    rule_filters: Vec<RuleOverride>,
 
     #[arg(long, help = "Ignore oxstyle-disable and stylelint-disable comments")]
     ignore_disables: bool,
@@ -289,9 +356,26 @@ struct Cli {
 }
 
 impl Cli {
+    fn try_parse_from<I, T>(args: I) -> Result<Self, clap::Error>
+    where
+        I: IntoIterator<Item = T>,
+        T: Into<OsString> + Clone,
+    {
+        let matches = <Self as CommandFactory>::command().try_get_matches_from(args)?;
+        let mut cli = <Self as FromArgMatches>::from_arg_matches(&matches)?;
+        cli.rule_filters = collect_rule_filters(&matches);
+        Ok(cli)
+    }
+
     // `--validate` and `--no-validate` are overrides; validation defaults on.
     fn validate(&self) -> bool {
         self.validate || !self.no_validate
+    }
+
+    fn no_ignore(&self, kind: IgnoreKind) -> bool {
+        self.no_ignore
+            .iter()
+            .any(|selected| matches!(selected, IgnoreKind::All) || *selected == kind)
     }
 
     fn color_flag(&self) -> ColorChoice {
@@ -332,10 +416,37 @@ enum CacheChoice {
     Disabled,
 }
 
+fn collect_rule_filters(matches: &clap::ArgMatches) -> Vec<RuleOverride> {
+    let mut filters = Vec::new();
+    for (id, action) in [
+        ("allow", RuleOverrideAction::Allow),
+        ("warn", RuleOverrideAction::Warn),
+        ("deny", RuleOverrideAction::Deny),
+    ] {
+        let Some(indices) = matches.indices_of(id) else {
+            continue;
+        };
+        let Some(values) = matches.get_many::<String>(id) else {
+            continue;
+        };
+        for (index, value) in indices.zip(values) {
+            filters.push((
+                index,
+                RuleOverride {
+                    action,
+                    target: value.clone(),
+                },
+            ));
+        }
+    }
+    filters.sort_by_key(|(index, _)| *index);
+    filters.into_iter().map(|(_, filter)| filter).collect()
+}
+
 /// CLI flags that beat the config file (CLI > override > config > default).
 /// A flag that is absent leaves the config's value alone.
 fn cli_patch(cli: &Cli) -> LintPatch {
-    LintFlags {
+    let mut patch = LintFlags {
         ignore_disables: cli.ignore_disables.then_some(true),
         report_needless_disables: cli.report_needless_disables.then_some(true),
         report_invalid_scope_disables: cli.report_invalid_scope_disables.then_some(true),
@@ -343,7 +454,9 @@ fn cli_patch(cli: &Cli) -> LintPatch {
         report_unscoped_disables: cli.report_unscoped_disables.then_some(true),
         compute_edit_info: cli.compute_edit_info.then_some(true),
     }
-    .patch()
+    .patch();
+    patch.rule_overrides.clone_from(&cli.rule_filters);
+    patch
 }
 
 fn lint_settings(cli: &Cli) -> LintSettings {
@@ -352,6 +465,8 @@ fn lint_settings(cli: &Cli) -> LintSettings {
         quiet: cli.quiet,
         fix: cli.fix_mode(),
         compute_edit_info: cli.compute_edit_info,
+        ignore_config_files: !cli.no_ignore(IgnoreKind::Config),
+        collect_timings: cli.debug.contains(&DebugOption::Timings),
     }
 }
 
@@ -394,6 +509,7 @@ fn finish(
     code_printed: bool,
     formatter: Formatter,
     max_warnings: Option<usize>,
+    rule_timings: &[RuleTiming],
 ) -> CliResult<Exit> {
     let warnings = report.warning_count();
 
@@ -402,28 +518,113 @@ fn finish(
     let terminal = Terminal::detect();
     let text = report.render(formatter, cwd, terminal, cli.color_flag());
 
-    io::stderr()
-        .lock()
-        .write_all(text.as_bytes())
-        .map_err(CliError::io)?;
-    // The output file is written once there is a report or printed code.
-    if let Some(path) = &cli.output_file
-        && has_output(&text, code_printed)
-    {
-        write_output_file(path, &text)?;
+    if !cli.silent {
+        io::stderr()
+            .lock()
+            .write_all(text.as_bytes())
+            .map_err(CliError::io)?;
+        // The output file is written once there is a report or printed code.
+        if let Some(path) = &cli.output_file
+            && has_output(&text, code_printed)
+        {
+            write_output_file(path, &text)?;
+        }
+    }
+    if !rule_timings.is_empty() {
+        io::stderr()
+            .lock()
+            .write_all(rule_timings_text(rule_timings).as_bytes())
+            .map_err(CliError::io)?;
     }
 
-    if report.errored() {
+    if report.errored() || (cli.deny_warnings && warnings > 0) {
         Ok(Exit::Lint)
     } else if let Some(max) = max_warnings
         && warnings > max
     {
-        let colored = color_enabled(cli.color_flag(), &terminal);
-        let notice = max_warnings_exceeded_text(warnings, max, colored, LINE_ENDING);
-        let _ = io::stderr().write_all(notice.as_bytes());
+        if !cli.silent {
+            let colored = color_enabled(cli.color_flag(), &terminal);
+            let notice = max_warnings_exceeded_text(warnings, max, colored, LINE_ENDING);
+            let _ = io::stderr().write_all(notice.as_bytes());
+        }
         Ok(Exit::Lint)
     } else {
         Ok(Exit::Ok)
+    }
+}
+
+fn rule_timings_text(timings: &[RuleTiming]) -> String {
+    let mut output = String::from("\nRule timings:\n");
+    let total: u128 = timings
+        .iter()
+        .map(|timing| timing.duration.as_nanos())
+        .sum();
+    let rule_width = timings
+        .iter()
+        .map(|timing| timing.rule.len())
+        .max()
+        .unwrap_or("Rule".len())
+        .max("Rule".len());
+    let _ = writeln!(
+        output,
+        "{:<rule_width$}  {:>10}  {:>8}  {:>5}",
+        "Rule", "Time (ms)", "Relative", "Calls"
+    );
+    let _ = writeln!(
+        output,
+        "{:-<rule_width$}  {:-<10}  {:-<8}  {:-<5}",
+        "", "", "", ""
+    );
+    for timing in timings {
+        let millis = timing.duration.as_secs_f64() * 1000.0;
+        let relative = if total > 0 {
+            (timing.duration.as_nanos() as f64 / total as f64) * 100.0
+        } else {
+            0.0
+        };
+        let _ = writeln!(
+            output,
+            "{:<rule_width$}  {:>10.3}  {:>7.1}%  {:>5}",
+            timing.rule, millis, relative, timing.calls
+        );
+    }
+    output
+}
+
+fn collect_rule_timings(files: &[RunFile]) -> Vec<RuleTiming> {
+    let mut merged: Vec<RuleTiming> = Vec::new();
+    for file in files {
+        let Some(linted) = &file.linted else {
+            continue;
+        };
+        for timing in &linted.rule_timings {
+            if let Some(existing) = merged.iter_mut().find(|entry| entry.rule == timing.rule) {
+                existing.duration += timing.duration;
+                existing.calls += timing.calls;
+            } else {
+                merged.push(timing.clone());
+            }
+        }
+    }
+    merged.sort_by(|left, right| {
+        right
+            .duration
+            .cmp(&left.duration)
+            .then_with(|| left.rule.cmp(&right.rule))
+    });
+    merged
+}
+
+fn run_with_threads(cli: &Cli, request: RunRequest) -> CliResult<RunOutput> {
+    if let Some(threads) = cli.threads.filter(|threads| *threads > 0) {
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .build()
+            .map_err(CliError::failure)?;
+        pool.install(|| oxstyle::run(request))
+            .map_err(CliError::from)
+    } else {
+        oxstyle::run(request).map_err(CliError::from)
     }
 }
 
@@ -588,12 +789,17 @@ fn rules_table() -> String {
 }
 
 fn debug_file_paths(cli: &Cli, cwd: &Path) -> CliResult<Vec<PathBuf>> {
-    let ignores = Ignores::new(
-        cwd,
-        &cli.ignore_path,
-        &cli.ignore_pattern,
-        !cli.disable_default_ignores,
-    )?;
+    let ignore_cli = cli.no_ignore(IgnoreKind::Cli);
+    let ignores = if ignore_cli {
+        Ignores::without_ignore_files(cwd, &[], !cli.disable_default_ignores)?
+    } else {
+        Ignores::new(
+            cwd,
+            &cli.ignore_path,
+            &cli.ignore_pattern,
+            !cli.disable_default_ignores,
+        )?
+    };
     let inputs: Vec<PathBuf> = if cli.paths.is_empty() {
         vec![PathBuf::from(".")]
     } else {
@@ -607,10 +813,12 @@ fn debug_file_paths(cli: &Cli, cwd: &Path) -> CliResult<Vec<PathBuf>> {
         cli_patch(cli),
         config_basedir.as_deref(),
     );
+    let ignore_config = !cli.no_ignore(IgnoreKind::Config);
     let mut files = Vec::with_capacity(matched.len());
     for path in matched {
         let directory = path.parent().unwrap_or(cwd);
         if let Some(index) = pool.maybe_config_index(directory, &path)?
+            && ignore_config
             && pool.configs()[index].is_ignored(&path)
         {
             continue;
@@ -671,6 +879,11 @@ fn print_config(cli: &Cli) -> CliResult<Exit> {
 }
 
 fn lint(mut cli: Cli) -> CliResult<Exit> {
+    if cli.debug.contains(&DebugOption::Files) && cli.debug.contains(&DebugOption::Timings) {
+        return Err(CliError::usage(
+            "debug option 'files' cannot be combined with other debug options",
+        ));
+    }
     if cli.init {
         let cwd = std::env::current_dir().map_err(CliError::io)?;
         return init_config(&cwd);
@@ -735,15 +948,8 @@ fn lint(mut cli: Cli) -> CliResult<Exit> {
         },
         validate: Some(validate),
     };
-    let RunOutput {
-        cwd,
-        formatter,
-        files,
-        fixed_code,
-        config_issues,
-        config_error_path,
-        ..
-    } = oxstyle::run(RunRequest {
+    let ignore_cli = cli.no_ignore(IgnoreKind::Cli);
+    let request = RunRequest {
         cwd,
         input,
         config: RunConfig::File {
@@ -755,16 +961,34 @@ fn lint(mut cli: Cli) -> CliResult<Exit> {
         overrides,
         default_formatter: Formatter::String,
         ignores: RunIgnores {
-            paths: std::mem::take(&mut cli.ignore_path),
-            patterns: std::mem::take(&mut cli.ignore_pattern),
+            paths: if ignore_cli {
+                Vec::new()
+            } else {
+                std::mem::take(&mut cli.ignore_path)
+            },
+            patterns: if ignore_cli {
+                Vec::new()
+            } else {
+                std::mem::take(&mut cli.ignore_pattern)
+            },
             default_ignores: !cli.disable_default_ignores,
+            ignore_files: !ignore_cli,
         },
         cache: RunCache {
             location: cli.cache_location.take(),
             strategy: cli.cache_strategy.take(),
         },
         abort_on_config_error: true,
-    })?;
+    };
+    let RunOutput {
+        cwd,
+        formatter,
+        files,
+        fixed_code,
+        config_issues,
+        config_error_path,
+        ..
+    } = run_with_threads(&cli, request)?;
     report_config_issues(&config_issues, config_error_path.as_deref())?;
     let mut code_printed = false;
     if let Some(fixed) = fixed_code {
@@ -778,6 +1002,11 @@ fn lint(mut cli: Cli) -> CliResult<Exit> {
         // The `code` of Stylelint counts only when it is not empty.
         code_printed = !fixed.is_empty();
     }
+    let rule_timings = if cli.debug.contains(&DebugOption::Timings) {
+        collect_rule_timings(&files)
+    } else {
+        Vec::new()
+    };
     let report = Report::from_run_files_without_config_issues(files);
     // Stylelint's CLI only prints the notice and exits 2 when `--max-warnings` was
     // passed; a `maxWarnings` in the config still fills `maxWarningsExceeded` in the
@@ -789,6 +1018,7 @@ fn lint(mut cli: Cli) -> CliResult<Exit> {
         code_printed,
         formatter,
         cli.max_warnings,
+        &rule_timings,
     )
 }
 

@@ -26,6 +26,11 @@ impl CliError {
         Self::new(ErrorKind::Lint, error)
     }
 
+    /// Bad command line usage (exit 64).
+    pub(super) fn usage(error: impl fmt::Display) -> Self {
+        Self::new(ErrorKind::Usage, error)
+    }
+
     pub(super) fn config(error: impl fmt::Display) -> Self {
         Self::new(ErrorKind::Config, error)
     }

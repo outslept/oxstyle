@@ -5,7 +5,7 @@ use std::path::Path;
 use oxstyle::{absolute, file_kind::syntax_from_name};
 
 use super::{
-    Cli, Exit,
+    Cli, Exit, IgnoreKind,
     error::{CliError, CliResult},
 };
 
@@ -24,11 +24,20 @@ fn options(cli: &Cli, cwd: &Path) -> oxstyle_language_server::Options {
         .config_basedir
         .as_deref()
         .map(|path| absolute(cwd, path));
-    let ignore_path = cli
-        .ignore_path
-        .iter()
-        .map(|path| absolute(cwd, path))
-        .collect();
+    let ignore_cli = cli.no_ignore(IgnoreKind::Cli);
+    let ignore_path = if ignore_cli {
+        Vec::new()
+    } else {
+        cli.ignore_path
+            .iter()
+            .map(|path| absolute(cwd, path))
+            .collect()
+    };
+    let ignore_pattern = if ignore_cli {
+        Vec::new()
+    } else {
+        cli.ignore_pattern.clone()
+    };
     oxstyle_language_server::Options {
         cwd: cwd.to_path_buf(),
         config,
@@ -38,7 +47,9 @@ fn options(cli: &Cli, cwd: &Path) -> oxstyle_language_server::Options {
         quiet: cli.quiet,
         validate: cli.validate(),
         ignore_path,
-        ignore_pattern: cli.ignore_pattern.clone(),
+        ignore_pattern,
         default_ignores: !cli.disable_default_ignores,
+        ignore_files: !ignore_cli,
+        config_ignores: !cli.no_ignore(IgnoreKind::Config),
     }
 }
