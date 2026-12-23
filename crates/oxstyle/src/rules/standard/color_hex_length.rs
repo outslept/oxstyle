@@ -96,12 +96,14 @@ impl CssRule for ColorHexLength {
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &mut LintContext<'a>) {
         let source = ctx.source;
-        let span = match node.kind() {
-            AstKind::Declaration(decl) => ctx.decl_value_span(decl),
-            AstKind::SassVariableDeclaration(decl) => sass_variable_value_span(source, decl),
-            _ => None,
+        let (value_span, decl_span) = match node.kind() {
+            AstKind::Declaration(decl) => (ctx.decl_value_span(decl), decl.span),
+            AstKind::SassVariableDeclaration(decl) => {
+                (sass_variable_value_span(source, decl), decl.span)
+            }
+            _ => return,
         };
-        let Some(value_span) = span else { return };
+        let Some(value_span) = value_span else { return };
         let value = &source[value_span.start as usize..value_span.end as usize];
         if !may_include_hex_color(value) {
             return;
@@ -132,7 +134,7 @@ impl CssRule for ColorHexLength {
                     Self::NAME,
                     span,
                     message,
-                    Some(Fix::single(original_span, replacement)),
+                    Some(Fix::single(original_span, replacement).with_node(decl_span)),
                 );
                 true
             }

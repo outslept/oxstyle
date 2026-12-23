@@ -184,6 +184,11 @@ pub(crate) fn render_summary_snapshot(
     let _ = writeln!(
         out,
         "{}",
+        syntax_table_row("css-in-js", &by_syntax.css_in_js)
+    );
+    let _ = writeln!(
+        out,
+        "{}",
         syntax_table_row("other (skip)", &by_syntax.unsupported)
     );
     let _ = writeln!(out, "{}", "-".repeat(80));

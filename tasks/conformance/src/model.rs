@@ -329,17 +329,23 @@ impl FailureKind {
 pub(crate) enum SyntaxSlot {
     Supported(Syntax),
     Html,
+    CssInJs,
+    HeadWithoutARun,
+    DeclarationsWithoutARun,
     Unsupported,
 }
 
 impl SyntaxSlot {
     pub(crate) fn as_str(self) -> &'static str {
         match self {
-            Self::Supported(Syntax::Css) => "css",
+            Self::Supported(Syntax::Css)
+            | Self::HeadWithoutARun
+            | Self::DeclarationsWithoutARun => "css",
             Self::Supported(Syntax::Scss) => "scss",
             Self::Supported(Syntax::Sass) => "sass",
             Self::Supported(Syntax::Less) => "less",
             Self::Html => "html",
+            Self::CssInJs => "css-in-js",
             Self::Unsupported => "other",
         }
     }
@@ -434,17 +440,21 @@ pub(crate) struct BySyntax {
     pub(crate) sass: Tally,
     pub(crate) less: Tally,
     pub(crate) html: Tally,
+    pub(crate) css_in_js: Tally,
     pub(crate) unsupported: Tally,
 }
 
 impl BySyntax {
     pub(crate) fn slot_mut(&mut self, slot: SyntaxSlot) -> &mut Tally {
         match slot {
-            SyntaxSlot::Supported(Syntax::Css) => &mut self.css,
+            SyntaxSlot::Supported(Syntax::Css)
+            | SyntaxSlot::HeadWithoutARun
+            | SyntaxSlot::DeclarationsWithoutARun => &mut self.css,
             SyntaxSlot::Supported(Syntax::Scss) => &mut self.scss,
             SyntaxSlot::Supported(Syntax::Sass) => &mut self.sass,
             SyntaxSlot::Supported(Syntax::Less) => &mut self.less,
             SyntaxSlot::Html => &mut self.html,
+            SyntaxSlot::CssInJs => &mut self.css_in_js,
             SyntaxSlot::Unsupported => &mut self.unsupported,
         }
     }
@@ -455,6 +465,7 @@ impl BySyntax {
         self.sass.add(&other.sass);
         self.less.add(&other.less);
         self.html.add(&other.html);
+        self.css_in_js.add(&other.css_in_js);
         self.unsupported.add(&other.unsupported);
     }
 
@@ -465,6 +476,7 @@ impl BySyntax {
         sum.add(&self.sass);
         sum.add(&self.less);
         sum.add(&self.html);
+        sum.add(&self.css_in_js);
         sum.add(&self.unsupported);
         sum
     }

@@ -211,8 +211,13 @@ fn has_empty_line(raw_before: &str) -> bool {
 
 /// Mirrors Stylelint's `isFirstNested(decl)`.
 #[must_use]
-fn is_first_nested(source: &str, block: &BlockState, decl_start: usize) -> bool {
-    if block.is_root {
+fn is_first_nested(
+    source: &str,
+    block: &BlockState,
+    decl_start: usize,
+    inline_style_root: bool,
+) -> bool {
+    if block.is_root && !inline_style_root {
         return false;
     }
     for item in &block.items {
@@ -426,7 +431,7 @@ impl CustomPropertyEmptyLineBefore {
         if self.options.ignore_inside_single_line_block && block.is_single_line {
             return;
         }
-        let first_nested = is_first_nested(source, block, decl_start);
+        let first_nested = is_first_nested(source, block, decl_start, ctx.inline_style_root());
         let prev_kind = get_previous_non_shared_line_comment_node(source, block, decl_start);
         let after_comment = prev_kind == Some(ChildKind::Comment);
         let after_block = prev_kind == Some(ChildKind::Block);

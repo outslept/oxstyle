@@ -486,7 +486,7 @@ Module.registerHooks({
       return {
         shortCircuit: true,
         format: 'commonjs',
-        source: 'module.exports = { parse() {}, stringify() {} };',
+        source: "module.exports = { parse() {}, stringify() {}, __oxstyleSyntax: 'postcss-naive-css-in-js' };",
       };
     }
 
@@ -725,6 +725,26 @@ function normReject(testCase, groupSkip, groupAutoStrip, suiteName) {
   };
 }
 
+function normCustomSyntax(value) {
+  if (!value) return null;
+  if (typeof value === 'string') return value;
+  if (value.__oxstyleSyntax) return value.__oxstyleSyntax;
+
+  let parseSource = '';
+  try {
+    parseSource = String(value.parse ?? '');
+  } catch {
+    // fall through to the generic marker
+  }
+  if (parseSource.includes('delete statement.first.raws.before')) {
+    return 'custom-syntax-head-without-a-run';
+  }
+  if (parseSource.includes('delete decl.raws.before')) {
+    return 'custom-syntax-declarations-without-a-run';
+  }
+  return 'custom-syntax-object';
+}
+
 function normGroup(schema, fallbackRuleName, suiteName) {
   const groupAutoStrip = schema.autoStripIndent ?? true;
 
@@ -732,14 +752,9 @@ function normGroup(schema, fallbackRuleName, suiteName) {
     ruleName: schema.ruleName ?? fallbackRuleName,
     config: normValue(schema.config ?? null),
     languageOptions: schema.languageOptions ? normValue(schema.languageOptions) : null,
-    // Syntax objects cannot cross the JSON boundary; mark them without
-    // evaluating the object.
-    customSyntax:
-      typeof schema.customSyntax === 'string'
-        ? schema.customSyntax
-        : schema.customSyntax
-          ? 'custom-syntax-object'
-          : null,
+    // Syntax objects cannot cross the JSON boundary; name known parser shapes
+    // explicitly and mark the rest without evaluating them.
+    customSyntax: normCustomSyntax(schema.customSyntax),
     fix: suiteName === 'stylistic' ? true : Boolean(schema.fix),
     computeEditInfo: Boolean(schema.computeEditInfo),
     extraRules:

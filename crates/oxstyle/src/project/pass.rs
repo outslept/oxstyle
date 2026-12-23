@@ -1168,8 +1168,9 @@ fn is_interpolation_start(bytes: &[u8], at: usize) -> bool {
         && bytes.get(at + 1) == Some(&b'{')
 }
 
-/// Replaces template `{...}` expressions in an inline `style` attribute with a
-/// same-length word token, like postcss-html's template tokenizer.
+/// Replaces template interpolation or `{{...}}` expressions in an inline
+/// style attribute with a same-length word token, like postcss-html's template
+/// tokenizer. CSS blocks (`a {}`) are left for the parser.
 fn sanitize_inline_template(input: &str) -> Option<String> {
     if !input.contains('{') || !input.contains('}') {
         return None;
@@ -1184,6 +1185,12 @@ fn sanitize_inline_template(input: &str) -> Option<String> {
             continue;
         }
         if bytes[i] != b'{' {
+            i += 1;
+            continue;
+        }
+        let starts_template = bytes.get(i + 1) == Some(&b'{')
+            || (i > 0 && matches!(bytes[i - 1], b'#' | b'@' | b'$'));
+        if !starts_template {
             i += 1;
             continue;
         }
@@ -2505,6 +2512,11 @@ mod tests {
         assert!(!masked.contains('}'));
         assert_eq!(sanitize_inline_template("color: red;"), None);
         assert_eq!(sanitize_inline_template("content: '{' \"}\""), None);
+        assert_eq!(sanitize_inline_template("a { color: red; }"), None);
+        let interpolated =
+            sanitize_inline_template("color: #{ $side }; top: 0").expect("interpolation masked");
+        assert!(!interpolated.contains('{'));
+        assert!(!interpolated.contains('}'));
     }
 
     #[test]
