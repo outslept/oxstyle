@@ -216,8 +216,9 @@ jobs:
         include:
           - runner: windows-2025
             target: x86_64-pc-windows-msvc
-          - runner: macos-15
-            target: aarch64-apple-darwin
+          # Intel runners are more available than arm64 ones; run the host test suite on macOS x64.
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
     defaults:
       run:
         shell: bash
@@ -400,12 +401,14 @@ jobs:
           - runner: ubuntu-22.04-arm
             target: aarch64-unknown-linux-musl
             run_tests: false
-          - runner: macos-15
+          # Build both macOS targets on Intel runners: arm64 runners queue for long
+          # stretches, and arm64 binaries cannot be executed there for tests.
+          - runner: macos-15-intel
             target: aarch64-apple-darwin
-            run_tests: true
-          - runner: macos-15
-            target: x86_64-apple-darwin
             run_tests: false
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
+            run_tests: true
           - runner: windows-2025
             target: x86_64-pc-windows-msvc
             run_tests: true
