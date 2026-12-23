@@ -122,16 +122,15 @@ Compare rule findings, positions and fixes. For supported rules, behavior follow
 | Third-party JavaScript plugins | Not executed. Built-in plugin namespaces work; other `plugins` entries warn and are ignored. |
 | JavaScript custom syntax modules | Not loaded. Built-in syntaxes are available through `--custom-syntax`, `customSyntax` and `lang`. |
 | Processors | Ignored with a config warning. |
-| Out-of-order disable directives | All disable directives in the file are currently dropped instead of reporting a syntax error. |
 
 ## Node API differences
 
 The `oxstyle` package exposes a Stylelint-compatible ESM API with `lint`, `resolveConfig`, `defineConfig` and `formatters` as named exports and a default export object. Import from `"oxstyle"` instead of `"stylelint"`:
 
 ```js
-import stylelint from "oxstyle";
+import oxstyle from "oxstyle";
 
-const result = await stylelint.lint({
+const result = await oxstyle.lint({
   code: "a { color: #ffffff; }",
   config: { rules: { "color-hex-length": "short" } },
   fix: true,

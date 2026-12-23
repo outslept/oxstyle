@@ -1,6 +1,3 @@
-// Custom VitePress theme: wrap the default layout with the landing sections and
-// register components used by generated rule pages.
-
 import type { Theme } from 'vitepress'
 import { h } from 'vue'
 import DefaultTheme from 'vitepress/theme'
@@ -12,6 +9,8 @@ import RuleExplorer from './components/RuleExplorer.vue'
 import RuleHeader from './components/RuleHeader.vue'
 import RuleOptions from './components/RuleOptions.vue'
 
+import '@fontsource-variable/hanken-grotesk'
+import '@fontsource-variable/jetbrains-mono'
 import './tokens.css'
 import './base.css'
 import './layout.css'

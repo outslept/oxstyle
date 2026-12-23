@@ -226,10 +226,10 @@ onUnmounted(() => {
               <article class="ox-integration">
                 <img
                   class="ox-integration-icon"
-                  src="/icons/integrations/zed.png"
+                  src="/icons/integrations/zed.webp"
                   alt=""
-                  width="1646"
-                  height="1646"
+                  width="102"
+                  height="102"
                   loading="lazy"
                   decoding="async"
                 />
@@ -886,7 +886,7 @@ onUnmounted(() => {
   background-color: var(--vp-c-black);
   background-image:
     linear-gradient(180deg, oklch(14.9% 0.020 299.4deg / 28%) 0%, oklch(14.9% 0.020 299.4deg / 46%) 100%),
-    url('/bg.jpg');
+    url('/bg.avif');
   background-position: center;
   background-size: cover;
   color: var(--vp-c-white);

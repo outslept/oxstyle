@@ -1,28 +1,29 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://oxstyle.vercel.app/logo-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="https://oxstyle.vercel.app/logo-light.svg">
+    <img src="https://oxstyle.vercel.app/logo-light.svg" alt="Oxstyle" width="360">
+  </picture>
+</p>
+
 # Oxstyle for Neovim
 
-CSS, SCSS, Sass and Less linting for Neovim, powered by the native
-[Oxstyle](https://github.com/outslept/oxstyle) language server.
+CSS, SCSS, Sass and Less linting for Neovim, powered by the native Oxstyle language server. See [Editor setup](https://oxstyle.vercel.app/guide/editors) for shared settings and other integrations.
 
-See the [Editor setup](https://oxstyle.vercel.app/guide/editors) page for the shared settings
-and other integrations.
-
-Requires Neovim 0.11 or newer (uses `vim.lsp.config` and `vim.lsp.enable`).
+Requires Neovim 0.11 or newer because the plugin uses `vim.lsp.config` and `vim.lsp.enable`.
 
 ## Features
 
 - Inline diagnostics with rule codes and documentation links.
-- Quick fixes, disable-comment code actions and generated `oxstyle-disable` / `oxstyle-enable`
-  comments (`stylelint-disable` directives are also recognized).
-- Fix all problems with `:OxstyleFixAll` or the `source.fixAll.oxstyle` code action.
-- Document formatting and disable-comment completion snippets through the language server.
+- Quick fixes and actions that insert `oxstyle-disable` comments.
+- Fix all auto-fixable problems with `:OxstyleFixAll` or `source.fixAll.oxstyle`.
+- Document formatting and disable-comment completion snippets.
 - Commands to restart the server, lint the workspace and clear problems.
-- Configuration discovery using `.oxstylerc.json`, `.oxstylerc.jsonc`, `oxstyle.config.ts`,
-  `oxstyle.config.mts` and `.oxstyleignore`.
+- Configuration discovery using `.oxstylerc.json`, `.oxstylerc.jsonc`, `oxstyle.config.ts`, `oxstyle.config.mts` and `.oxstyleignore`. Directive comments also recognize `stylelint-disable*`.
 
-## Installation
+## Install
 
-Add this plugin directory to Neovim's runtimepath with your plugin manager. For example, with
-[lazy.nvim](https://github.com/folke/lazy.nvim):
+Add `editors/nvim` to Neovim's runtimepath. With [lazy.nvim](https://github.com/folke/lazy.nvim):
 
 ```lua
 {
@@ -33,17 +34,9 @@ Add this plugin directory to Neovim's runtimepath with your plugin manager. For 
 }
 ```
 
-Alternatively, download `oxstyle-nvim-v<version>.tar.gz` from the
-[Oxstyle releases](https://github.com/outslept/oxstyle/releases) and unpack `oxstyle.nvim` into a
-Neovim package directory on `runtimepath`:
+The release archive `oxstyle-nvim-v<version>.tar.gz` contains an `oxstyle.nvim` package you can unpack into a package directory on `runtimepath`.
 
-```sh
-mkdir -p ~/.local/share/nvim/site/pack/oxstyle/start
-tar -xzf oxstyle-nvim-v0.0.3.tar.gz -C ~/.local/share/nvim/site/pack/oxstyle/start
-```
-
-Then call `require('oxstyle').setup()` from your Neovim configuration. The extension needs an
-`oxstyle` executable on `PATH`, or an explicit `cmd` in `setup()`:
+The plugin needs an `oxstyle` executable on `PATH`, or `cmd` in `setup()`:
 
 ```lua
 require('oxstyle').setup({
@@ -51,11 +44,9 @@ require('oxstyle').setup({
 })
 ```
 
-## Setup and settings
+## Configure
 
-Call `require('oxstyle').setup()` to register Oxstyle with Neovim's built-in LSP client and enable
-it for CSS, SCSS, Less, Sass, PostCSS and SugarSS filetypes. Pass `settings` using the Oxstyle
-language server fields directly:
+`setup()` registers Oxstyle with Neovim's built-in LSP client for CSS, SCSS, Less, Sass, PostCSS and SugarSS. Pass language server settings through `settings`:
 
 ```lua
 require('oxstyle').setup({
@@ -72,22 +63,14 @@ require('oxstyle').setup({
     reportDescriptionlessDisables = false,
     snippet = { 'css', 'postcss' },
     codeAction = {
-      disableRuleComment = {
-        location = 'separateLine',
-      },
+      disableRuleComment = { location = 'separateLine' },
     },
-    rules = {
-      customizations = {},
-    },
+    rules = { customizations = {} },
   },
 })
 ```
 
-Configuration files use `.oxstylerc.json`, `.oxstylerc.jsonc`, `oxstyle.config.ts` and
-`oxstyle.config.mts`, plus `.oxstyleignore`. Directive comments use `oxstyle-disable*`;
-existing `stylelint-disable*` comments are recognized too.
-
-You can also use Neovim's built-in LSP configuration directly:
+You can also configure the built-in client directly:
 
 ```lua
 vim.lsp.config('oxstyle', {
@@ -97,15 +80,16 @@ vim.lsp.config('oxstyle', {
 vim.lsp.enable('oxstyle')
 ```
 
+See [LSP config](https://oxstyle.vercel.app/guide/lsp-config) for all settings.
+
 ## Commands
 
-- `:OxstyleFixAll` — apply all auto-fixable problems in the current buffer using the
-  `source.fixAll.oxstyle` code action.
-- `:OxstyleRestart` — restart Oxstyle language server clients.
-- `:OxstyleLintWorkspace` — ask Oxstyle to lint all files in the workspace.
-- `:OxstyleClearProblems` — clear diagnostics published by Oxstyle.
+- `:OxstyleFixAll` applies `source.fixAll.oxstyle` in the current buffer.
+- `:OxstyleRestart` restarts Oxstyle language server clients.
+- `:OxstyleLintWorkspace` lints all files in the workspace.
+- `:OxstyleClearProblems` clears published diagnostics.
 
-Formatting and code actions are also available through Neovim's standard LSP commands:
+Formatting and code actions use Neovim's standard commands:
 
 ```lua
 vim.lsp.buf.code_action()
@@ -114,11 +98,10 @@ vim.lsp.buf.format({ async = true })
 
 ## Development
 
-Run the headless test suite from `editors/nvim`. It uses the checkout build at
-`target/debug/oxstyle` (or set `OXSTYLE_BIN` to another executable):
+Run the headless tests from `editors/nvim`:
 
 ```sh
 nvim --headless -u NONE -l test/run.lua
 ```
 
-See `:help oxstyle` after installation for the in-editor documentation.
+The tests look for `target/debug/oxstyle` or `target/release/oxstyle` in the checkout, then `oxstyle` on `PATH`. Set `OXSTYLE_BIN` to use another executable. See `:help oxstyle` for the in-editor help.

@@ -446,6 +446,12 @@ pub struct LinterResult {
 }
 
 #[allow(unsafe_code)]
+fn napi_object_value(env: sys::napi_env, object: &Object<'_>) -> Result<sys::napi_value> {
+    // SAFETY: `object` is a valid N-API object created for this `env`.
+    unsafe { <&Object<'_> as ToNapiValue>::to_napi_value(env, object) }
+}
+
+#[allow(unsafe_code)]
 impl ToNapiValue for Warning {
     unsafe fn to_napi_value(env: sys::napi_env, val: Self) -> Result<sys::napi_value> {
         let napi_env = Env::from(env);
@@ -470,7 +476,7 @@ impl ToNapiValue for Warning {
         if let Some(value) = val.stylelint_type {
             object.set("stylelintType", value)?;
         }
-        unsafe { <&Object<'_> as ToNapiValue>::to_napi_value(env, &object) }
+        napi_object_value(env, &object)
     }
 }
 
@@ -493,7 +499,7 @@ impl ToNapiValue for LintResult {
         if let Some(value) = val.autofixed {
             object.set("autofixed", value)?;
         }
-        unsafe { <&Object<'_> as ToNapiValue>::to_napi_value(env, &object) }
+        napi_object_value(env, &object)
     }
 }
 
@@ -517,7 +523,7 @@ impl ToNapiValue for LinterResult {
         if let Some(value) = val.code {
             object.set("code", value)?;
         }
-        unsafe { <&Object<'_> as ToNapiValue>::to_napi_value(env, &object) }
+        napi_object_value(env, &object)
     }
 }
 

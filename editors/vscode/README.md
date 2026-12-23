@@ -1,75 +1,43 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://oxstyle.vercel.app/logo-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="https://oxstyle.vercel.app/logo-light.svg">
+    <img src="https://oxstyle.vercel.app/logo-light.svg" alt="Oxstyle" width="360">
+  </picture>
+</p>
+
 # Oxstyle for Visual Studio Code
 
-CSS, SCSS, Sass, Less and Stylelint-compatible linting for VS Code, powered by the native
-[Oxstyle](https://github.com/outslept/oxstyle) language server.
-
-See the [Editor setup](https://oxstyle.vercel.app/guide/editors) page for the shared settings
-and other integrations.
+CSS, SCSS, Sass and Less linting for VS Code, powered by the native Oxstyle language server. See [Editor setup](https://oxstyle.vercel.app/guide/editors) for shared settings and other integrations.
 
 ## Features
 
 - Inline diagnostics with rule codes and documentation links.
-- Quick fixes for auto-fixable problems and generated `oxstyle-disable` / `oxstyle-enable`
-  comments (`stylelint-disable` directives are also recognized).
-- Fix all problems on save with `source.fixAll.oxstyle` in `editor.codeActionsOnSave`.
-- Document formatting through the Oxstyle formatter service.
+- Quick fixes for fixable problems and actions that insert `oxstyle-disable` comments.
+- Fix all auto-fixable problems on save with `source.fixAll.oxstyle`.
+- Document formatting.
 - Completion snippets for `oxstyle-disable*` comments.
-- Commands for linting the workspace, linting all files matching a glob, clearing diagnostics,
-  restarting the server, showing the output channel and applying autofixes.
-- Works without a config file using the built-in recommended preset; a discovered config
-  replaces it.
-- Configuration discovery using `.oxstylerc.json`, `.oxstylerc.jsonc`, `oxstyle.config.ts`,
-  `oxstyle.config.mts` and `.oxstyleignore`.
+- Workspace commands for linting, clearing diagnostics, restarting the server and showing the output channel.
+- Problem matchers for tasks.
+- Configuration discovery using `.oxstylerc.json`, `.oxstylerc.jsonc`, `oxstyle.config.ts`, `oxstyle.config.mts` and `.oxstyleignore`. Without a config, the built-in recommended preset applies.
 
-## Requirements
+## Install
 
-The extension needs an Oxstyle language server. It resolves one in this order:
+Install the extension from the VS Code Marketplace or Open VSX.
 
-1. `oxstyle.serverPath` (an executable, or a JavaScript CLI module if you want to run a
-   workspace-installed npm package).
-2. A workspace-installed `oxstyle` npm package (`node_modules/oxstyle/src-js/cli.js`).
-3. A platform binary bundled at `bin/<platform>-<arch>/oxstyle` (release packaging).
-4. A checkout build at `target/release/oxstyle` or `target/debug/oxstyle` relative to the
-   repository root (useful while developing the extension).
+The extension starts a server in this order:
+
+1. `oxstyle.serverPath`, with `${workspaceFolder}` expanded.
+2. A workspace-installed `oxstyle` package at `node_modules/oxstyle/src-js/cli.js`.
+3. A bundled binary at `bin/<platform>-<arch>/oxstyle`.
+4. A checkout build at `target/release/oxstyle` or `target/debug/oxstyle`.
 5. `oxstyle` on `PATH`.
 
-When using the workspace npm package, `oxstyle.runtime` selects a custom Node.js binary and
-`oxstyle.execArgv` passes extra Node.js arguments. The native binary does not need Node.js.
+For the workspace package, `oxstyle.runtime` selects the Node.js binary and `oxstyle.execArgv` adds Node.js arguments. Native executables do not need Node.js.
 
-## Settings
+## Configure
 
-Settings live under the `oxstyle.*` namespace. They are translated into the language server's
-configuration request, so the same options are available as in the standalone CLI.
-The most commonly used settings are:
-
-| Setting | Default | Description |
-| --- | --- | --- |
-| `oxstyle.enable` | `true` | Enable or disable the extension. |
-| `oxstyle.run` | `"onType"` | Lint on each change (`onType`) or only on save (`onSave`). |
-| `oxstyle.validate` | `["css", "postcss"]` | Language identifiers to lint. Add `scss`, `less`, `sass`, etc. as needed. |
-| `oxstyle.snippet` | `["css", "postcss"]` | Language identifiers that receive disable-comment completions. |
-| `oxstyle.serverPath` | `""` | Path to an Oxstyle executable or JavaScript CLI module. Supports `${workspaceFolder}`. |
-| `oxstyle.runtime` | `null` | Node.js binary used only when launching the workspace npm package. |
-| `oxstyle.execArgv` | `null` | Extra Node.js arguments used only when launching the workspace npm package. |
-| `oxstyle.logLevel` | `"info"` | Log level for the extension and server. |
-| `oxstyle.config` | `null` | Inline configuration object; when set, config-file lookup is skipped. |
-| `oxstyle.configFile` | `""` | Explicit configuration file path. |
-| `oxstyle.configBasedir` | `""` | Base directory for relative `extends` and `plugins` paths. |
-| `oxstyle.customSyntax` | `""` | Built-in syntax name (`css`, `scss`, `sass`, `less`, and their aliases). |
-| `oxstyle.ignorePath` | `""` | Path to an ignore file replacing `.oxstyleignore` discovery (`.stylelintignore` is used as fallback). |
-| `oxstyle.ignoreDisables` | `false` | Ignore disable comments and report the problems they suppress. |
-| `oxstyle.reportNeedlessDisables` | `false` | Report disable comments that suppress nothing. |
-| `oxstyle.reportInvalidScopeDisables` | `false` | Report disable comments for rules not in the configuration. |
-| `oxstyle.reportDescriptionlessDisables` | `false` | Report disable comments without a description. |
-| `oxstyle.codeAction.disableRuleComment.location` | `"separateLine"` | Add disable comments on a separate line or the same line. |
-| `oxstyle.rules.customizations` | `[]` | Override diagnostic severities by rule name or wildcard. |
-| `oxstyle.lintFiles.glob` | `"**/*.css"` | Glob used by **Lint All Files** and **Lint Workspace Folder**. |
-
-All extension settings use the `oxstyle.*` namespace. Oxstyle reads `.oxstylerc.json`,
-`.oxstylerc.jsonc`, `oxstyle.config.ts` and `oxstyle.config.mts`. Directive comments use
-`oxstyle-disable*`; existing `stylelint-disable*` comments are recognized too.
-
-For example, to lint SCSS as well:
+Settings use the `oxstyle.*` namespace. For example, enable SCSS and lint both extensions:
 
 ```json
 {
@@ -78,16 +46,7 @@ For example, to lint SCSS as well:
 }
 ```
 
-## Commands
-
-- **Oxstyle: Fix All Auto-fixable Problems** (`oxstyle.executeAutofix`)
-- **Oxstyle: Lint All Files** (`oxstyle.lintAllFiles`)
-- **Oxstyle: Lint Workspace Folder** (`oxstyle.lintWorkspaceFolder`)
-- **Oxstyle: Clear All Problems** (`oxstyle.clearAllProblems`)
-- **Oxstyle: Restart Oxstyle Server** (`oxstyle.restart`)
-- **Oxstyle: Show Output Channel** (`oxstyle.showOutputChannel`)
-
-## Auto-fix on save
+Fix all auto-fixable problems on save:
 
 ```json
 {
@@ -97,22 +56,18 @@ For example, to lint SCSS as well:
 }
 ```
 
-Disable it for specific languages if needed:
+All language server settings are available under `oxstyle.*`, including `oxstyle.config`, `oxstyle.configFile`, `oxstyle.customSyntax`, `oxstyle.ignorePath`, `oxstyle.ignoreDisables`, `oxstyle.reportNeedlessDisables`, `oxstyle.reportInvalidScopeDisables`, `oxstyle.reportDescriptionlessDisables` and `oxstyle.rules.customizations`. See [Editor setup](https://oxstyle.vercel.app/guide/editors) and [LSP config](https://oxstyle.vercel.app/guide/lsp-config) for the full reference.
 
-```json
-{
-  "[html]": {
-    "editor.codeActionsOnSave": {
-      "source.fixAll.oxstyle": "never"
-    }
-  }
-}
-```
+Configuration files use `.oxstylerc.json`, `.oxstylerc.jsonc`, `oxstyle.config.ts` and `oxstyle.config.mts`. Directive comments use `oxstyle-disable*`; `stylelint-disable*` is also recognized.
 
-## Problem matchers
+## Commands
 
-Tasks can turn Oxstyle formatter output into the Problems panel using the contributed
-`$oxstyle-compact` and `$oxstyle-unix` problem matchers.
+- `oxstyle.executeAutofix`: Fix all auto-fixable problems.
+- `oxstyle.lintAllFiles`: Lint files matched by `oxstyle.lintFiles.glob`.
+- `oxstyle.lintWorkspaceFolder`: Lint one workspace folder.
+- `oxstyle.clearAllProblems`: Clear published diagnostics.
+- `oxstyle.restart`: Restart the server.
+- `oxstyle.showOutputChannel`: Show the Oxstyle output channel.
 
 ## Development
 
@@ -123,33 +78,16 @@ pnpm --dir editors/vscode test
 pnpm --dir editors/vscode run build
 ```
 
-For local manual testing, build the Rust server and stage it into the extension, then open this
-directory in VS Code and press `F5`:
+For local testing, build and stage the Rust server, then press `F5` in VS Code:
 
 ```sh
 cargo build --release --bin oxstyle
 pnpm --dir editors/vscode run stage-server
 ```
 
-You can also point `oxstyle.serverPath` at `target/debug/oxstyle` (or `oxstyle.exe` on Windows)
-without staging.
+You can also point `oxstyle.serverPath` at `target/debug/oxstyle` (or `oxstyle.exe` on Windows) without staging. Release packaging uses `scripts/stage-server.ts` and the targets in `.github/workflows/publish-vscode.yml`.
 
-To package a platform-specific VSIX after building and staging the matching server binary:
-
-```sh
-node scripts/stage-server.ts --from /path/to/oxstyle --platform linux --arch x64
-pnpm exec vsce package --no-dependencies --target linux-x64 \
-  --out dist-vsix/oxstyle-vscode-0.0.3-linux-x64.vsix
-```
-
-Supported VS Code targets are `linux-x64`, `linux-arm64`, `alpine-x64`, `alpine-arm64`,
-`darwin-x64`, `darwin-arm64`, `win32-x64` and `win32-arm64`. The release pipeline packages
-these targets and publishes them to the VS Code Marketplace and Open VSX through
-`.github/workflows/publish-vscode.yml`.
-
-The extension currently uses the same native language server as `oxstyle --lsp`. JavaScript or
-TypeScript configuration files, JavaScript plugins and custom syntax modules are part of the
-Oxstyle roadmap; the native server reads JSON configuration files and built-in syntaxes.
+The extension uses the same native server as `oxstyle --lsp`. JavaScript and TypeScript configuration files are evaluated through Node.js when available. JavaScript plugins, custom syntax modules and processors are not executed.
 
 ## License
 
