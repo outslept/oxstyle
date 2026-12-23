@@ -110,6 +110,51 @@ fn syntax_error_warning(input: &str, err: &ParseError) -> StylelintWarning {
     )
 }
 
+#[derive(Debug, Clone)]
+enum ParseFailure {
+    Parser(ParseError),
+    Panicked,
+}
+
+impl ParseFailure {
+    fn error(&self) -> Option<&ParseError> {
+        match self {
+            Self::Parser(error) => Some(error),
+            Self::Panicked => None,
+        }
+    }
+
+    fn error_start(&self) -> Option<usize> {
+        self.error().map(|error| error.span.start as usize)
+    }
+
+    fn warning(&self, input: &str) -> StylelintWarning {
+        match self {
+            Self::Parser(error) => syntax_error_warning(input, error),
+            Self::Panicked => {
+                let source = input.strip_prefix('\u{feff}').unwrap_or(input);
+                let index = LineIndex::new(source);
+                warning_at(
+                    source,
+                    &index,
+                    (0, 0),
+                    "CssSyntaxError",
+                    "error",
+                    "syntax error (CssSyntaxError)".to_owned(),
+                )
+            }
+        }
+    }
+}
+
+fn parser_attempt<T>(parse: impl FnOnce() -> Result<T, ParseError>) -> Result<T, ParseFailure> {
+    match catch_unwind(AssertUnwindSafe(parse)) {
+        Ok(Ok(value)) => Ok(value),
+        Ok(Err(error)) => Err(ParseFailure::Parser(error)),
+        Err(_) => Err(ParseFailure::Panicked),
+    }
+}
+
 /// Recoverable parser errors that PostCSS reports as fatal.
 fn recoverable_syntax_error(
     source: &str,
@@ -1684,25 +1729,13 @@ impl Run<'_> {
         input: &'a str,
         parse_source: &str,
         path: Option<&'a Path>,
-    ) -> Result<LintPass, ParseError> {
+    ) -> Result<LintPass, ParseFailure> {
         let allocator = Allocator::default();
         let mut parser = ParserBuilder::new(&allocator, parse_source)
             .syntax(self.syntax)
             .comments()
             .build();
-        // A few malformed Less/SCSS token sequences hit a debug assertion in
-        // `oxc_css_parser` instead of returning an error. Turn that into a
-        // normal parse failure so the same-length retry fallbacks can recover.
-        let parsed = catch_unwind(AssertUnwindSafe(|| parser.parse::<Stylesheet>()));
-        let stylesheet = match parsed {
-            Ok(result) => result?,
-            Err(_) => {
-                return Err(ParseError {
-                    kind: ErrorKind::TryParseError,
-                    span: Span { start: 0, end: 0 },
-                });
-            }
-        };
+        let stylesheet = parser_attempt(|| parser.parse::<Stylesheet>())?;
         Ok(self.lint(
             input,
             &stylesheet,
@@ -1933,9 +1966,10 @@ fn lint_once_with_path_mode<'a>(
     let mut raw_candidate = input.to_owned();
     let mut raw_error = err.clone();
     for _ in 0..32 {
-        let Some(patched) =
-            neutralize_interpolated_at_rule_call(&raw_candidate, raw_error.span.start as usize)
-        else {
+        let Some(start) = raw_error.error_start() else {
+            break;
+        };
+        let Some(patched) = neutralize_interpolated_at_rule_call(&raw_candidate, start) else {
             break;
         };
         match run.parse_and_lint(input, &patched, path) {
@@ -1948,8 +1982,9 @@ fn lint_once_with_path_mode<'a>(
     }
     // Retry direct repairs for malformed at-rule preludes and declaration
     // properties before the broader sanitizer renames known at-rules.
-    if let Some(patched) = neutralize_media_prelude(input, err.span.start as usize)
-        .or_else(|| neutralize_bad_property(input, err.span.start as usize))
+    if let Some(start) = err.error_start()
+        && let Some(patched) =
+            neutralize_media_prelude(input, start).or_else(|| neutralize_bad_property(input, start))
         && let Ok(pass) = run.parse_and_lint(input, &patched, path)
     {
         return pass;
@@ -1987,7 +2022,10 @@ fn lint_once_with_path_mode<'a>(
     // Keep patching the next fatal error (such as a missing semicolon before the
     // statement the parser stopped at) until the file parses or no patch applies.
     for _ in 0..32 {
-        let Some(patched) = patch_parse_error(&candidate, &current_error) else {
+        let Some(error) = current_error.error() else {
+            break;
+        };
+        let Some(patched) = patch_parse_error(&candidate, error) else {
             break;
         };
         match run.parse_and_lint(input, &patched, path) {
@@ -2003,7 +2041,10 @@ fn lint_once_with_path_mode<'a>(
         let mut fallback_error = current_error;
         let max_attempts = input.len().saturating_add(1).min(4096);
         for attempt in 1..=max_attempts {
-            let Some(next) = lax_mask_parse_error(&masked, &fallback_error) else {
+            let Some(error) = fallback_error.error() else {
+                break;
+            };
+            let Some(next) = lax_mask_parse_error(&masked, error) else {
                 break;
             };
             match run.parse_and_lint(input, &next, path) {
@@ -2021,7 +2062,7 @@ fn lint_once_with_path_mode<'a>(
     // No retry helped: run the rules over an empty tree and the full text, so that rules
     // scanning the raw text still report, then attach the syntax error (D10).
     let mut pass = run.parse_and_lint(input, "", path).unwrap_or_default();
-    pass.parse_error = Some(syntax_error_warning(input, &err));
+    pass.parse_error = Some(err.warning(input));
     pass
 }
 
@@ -2070,6 +2111,25 @@ mod tests {
             .iter()
             .map(|w| (w.line, w.column, w.end_line, w.end_column, w.rule))
             .collect()
+    }
+
+    #[test]
+    fn parser_panics_are_explicit_failures_with_the_stable_syntax_warning() {
+        let failure = parser_attempt::<()>(|| panic!("parser debug assertion")).unwrap_err();
+        assert!(matches!(failure, ParseFailure::Panicked));
+        assert!(failure.error().is_none());
+        let warning = failure.warning("a {}");
+        assert_eq!(warning.rule, "CssSyntaxError");
+        assert_eq!(warning.text, "syntax error (CssSyntaxError)");
+        assert_eq!(
+            (
+                warning.line,
+                warning.column,
+                warning.end_line,
+                warning.end_column
+            ),
+            (1, 1, 1, 1)
+        );
     }
 
     // ---- disable comments ------------------------------------------------------------
