@@ -61,6 +61,7 @@ const guideSidebar = [
 export default defineConfig({
   title: 'Oxstyle',
   description: 'CSS, SCSS, Sass and Less linter written in Rust',
+  cleanUrls: true,
   head: [
     ['link', { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }],
     ['link', { rel: 'icon', type: 'image/x-icon', href: '/favicon.ico' }],
