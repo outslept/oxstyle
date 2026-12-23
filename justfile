@@ -70,7 +70,7 @@ benchmark *args:
 # Check that the publishable crates can be packaged.
 package:
     cargo package --locked -p oxstyle
-    cargo package --locked --no-verify -p oxstyle_report -p oxstyle_language_server -p oxstyle_cli
+    cargo package --locked --no-verify -p oxstyle -p oxstyle_report -p oxstyle_language_server -p oxstyle_cli
 
 # Build docs and deny rustdoc warnings.
 [env('RUSTDOCFLAGS', '-D warnings')]
