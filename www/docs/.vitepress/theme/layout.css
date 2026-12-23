@@ -1,5 +1,3 @@
-/* VitePress layout shell: header, rails, sidebar, docs frame, footer. */
-
 .Layout .VPNav .VPNavBar .divider,
 .Layout .VPNav .VPNavBar.has-sidebar .divider {
   display: none;
