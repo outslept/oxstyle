@@ -5,29 +5,53 @@ import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(root, '..', '..')
-const args = process.argv.slice(2)
 
-const valueAfter = (flag: string): string | undefined => {
-  const index = args.indexOf(flag)
-  return index === -1 ? undefined : args[index + 1]
+interface StageArgs {
+  from?: string
+  platform?: string
+  arch?: string
+  optional: boolean
+  positional?: string
 }
 
-const fromFlag = valueAfter('--from')
-const platformFlag = valueAfter('--platform')
-const archFlag = valueAfter('--arch')
-const optional = args.includes('--optional')
+const VALUE_FLAGS = {
+  '--from': 'from',
+  '--platform': 'platform',
+  '--arch': 'arch',
+} as const
 
-let source = process.env.OXSTYLE_SERVER_BINARY ?? fromFlag
-if (!source) {
-  const valueFlags = new Set(['--from', '--platform', '--arch'])
-  const positionalIndex = args.findIndex(
-    (arg, index) => !arg.startsWith('--') && !valueFlags.has(args[index - 1] ?? ''),
-  )
-  if (positionalIndex !== -1) source = args[positionalIndex]
+function parseArgs(argv: readonly string[]): StageArgs {
+  const parsed: StageArgs = { optional: false }
+  for (let index = 0; index < argv.length; index += 1) {
+    const token = argv[index]
+    if (token === undefined) continue
+    if (token === '--optional') {
+      parsed.optional = true
+      continue
+    }
+    const key = VALUE_FLAGS[token as keyof typeof VALUE_FLAGS]
+    if (key) {
+      const value = argv[index + 1]
+      if (value === undefined) {
+        console.error(`Missing value for ${token}`)
+        process.exit(2)
+      }
+      parsed[key] = value
+      index += 1
+      continue
+    }
+    if (!token.startsWith('--') && parsed.positional === undefined) {
+      parsed.positional = token
+    }
+  }
+  return parsed
 }
 
-const targetPlatform = platformFlag ?? process.env.OXSTYLE_TARGET_PLATFORM ?? process.platform
-const targetArch = archFlag ?? process.env.OXSTYLE_TARGET_ARCH ?? process.arch
+const args = parseArgs(process.argv.slice(2))
+const source = process.env.OXSTYLE_SERVER_BINARY || args.from || args.positional
+
+const targetPlatform = args.platform ?? process.env.OXSTYLE_TARGET_PLATFORM ?? process.platform
+const targetArch = args.arch ?? process.env.OXSTYLE_TARGET_ARCH ?? process.arch
 const supportedPlatforms = new Set(['win32', 'linux', 'darwin'])
 const supportedArches = new Set(['x64', 'arm64'])
 if (!supportedPlatforms.has(targetPlatform)) {
@@ -52,7 +76,7 @@ const binary = candidates.find(
 )
 if (!binary) {
   const message = `oxstyle server binary not found in:\n  ${candidates.join('\n  ')}\nBuild it with \`cargo build --release --bin oxstyle\` or pass --from <path>.`
-  if (optional) {
+  if (args.optional) {
     console.warn(message)
     process.exit(0)
   }

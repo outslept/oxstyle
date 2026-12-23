@@ -7,6 +7,17 @@ import type { Executable } from 'vscode-languageclient/node'
 /** Arguments every launched server executable or module receives. */
 export const SERVER_ARGS = ['--lsp']
 
+export const SERVER_LOG_LEVELS = ['error', 'warn', 'info', 'debug'] as const
+
+export type ServerLogLevel = (typeof SERVER_LOG_LEVELS)[number]
+
+export function parseLogLevel(value: unknown): ServerLogLevel | undefined {
+  return typeof value === 'string' &&
+    (SERVER_LOG_LEVELS as readonly string[]).includes(value)
+    ? (value as ServerLogLevel)
+    : undefined
+}
+
 export interface ServerLaunchOptions {
   env: NodeJS.ProcessEnv
   cwd?: string
@@ -44,7 +55,7 @@ export interface ResolveServerInput {
   serverPath?: string | null
   runtime?: string | null
   execArgv?: readonly string[] | null
-  logLevel?: string | null
+  logLevel?: ServerLogLevel | null
   env?: NodeJS.ProcessEnv
   platform?: NodeJS.Platform
   arch?: string
@@ -179,7 +190,7 @@ function normalizeString(value: unknown): string {
 
 function baseEnv(input: ResolveServerInput): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...(input.env ?? process.env) }
-  if (typeof input.logLevel === 'string' && input.logLevel.length > 0) {
+  if (input.logLevel) {
     env.OXSTYLE_LOG_LEVEL = input.logLevel
   }
   return env
@@ -225,6 +236,48 @@ function nodeLaunch(
   }
 }
 
+type ConfiguredTarget =
+  | { kind: 'command'; name: string }
+  | { kind: 'module'; path: string }
+  | { kind: 'executable'; path: string }
+  | { kind: 'missing'; configured: string }
+
+function classifyConfiguredTarget(
+  expanded: string,
+  folder: string,
+  exists: (candidate: string) => boolean,
+): ConfiguredTarget {
+  const resolved = path.resolve(folder, expanded)
+  const isBareCommand = !/[\\/]/.test(expanded) && !path.isAbsolute(expanded)
+  if (isBareCommand && !exists(resolved)) {
+    return { kind: 'command', name: expanded }
+  }
+  if (!exists(resolved)) {
+    return { kind: 'missing', configured: expanded }
+  }
+  if (/\.(?:c|m)?js$/i.test(resolved)) {
+    return { kind: 'module', path: resolved }
+  }
+  return { kind: 'executable', path: resolved }
+}
+
+function launchConfiguredTarget(
+  target: ConfiguredTarget,
+  input: ResolveServerInput,
+  cwd: string | undefined,
+): ServerResolution {
+  switch (target.kind) {
+    case 'command':
+      return executableLaunch(target.name, input, cwd)
+    case 'module':
+      return nodeLaunch(target.path, input, cwd)
+    case 'executable':
+      return executableLaunch(target.path, input, cwd)
+    case 'missing':
+      return { error: `Configured oxstyle.serverPath does not exist: ${target.configured}` }
+  }
+}
+
 function configuredLaunch(
   configuredPath: string,
   input: ResolveServerInput,
@@ -234,20 +287,8 @@ function configuredLaunch(
 ): ServerResolution {
   const folder = workspaceFolders[0] ?? cwd ?? process.cwd()
   const expanded = expandWorkspaceFolder(configuredPath, folder)
-  const resolved = path.resolve(folder, expanded)
-  const hasSeparator = /[\\/]/.test(expanded) || path.isAbsolute(expanded)
-  if (!hasSeparator && !exists(resolved)) {
-    return executableLaunch(expanded, input, cwd)
-  }
-  if (!exists(resolved)) {
-    return {
-      error: `Configured oxstyle.serverPath does not exist: ${expanded}`,
-    }
-  }
-  if (/\.(?:c|m)?js$/i.test(resolved)) {
-    return nodeLaunch(resolved, input, cwd)
-  }
-  return executableLaunch(resolved, input, cwd)
+  const target = classifyConfiguredTarget(expanded, folder, exists)
+  return launchConfiguredTarget(target, input, cwd)
 }
 
 /**

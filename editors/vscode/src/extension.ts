@@ -17,7 +17,28 @@ import {
   languageSelector,
   statusSeverity,
 } from './config.ts'
-import { isServerError, resolveServer, toLanguageClientServerOptions } from './server.ts'
+import {
+  isServerError,
+  parseLogLevel,
+  resolveServer,
+  toLanguageClientServerOptions,
+  type ServerLogLevel,
+} from './server.ts'
+
+type ClientPhase = 'idle' | 'stopped' | 'starting' | 'running' | 'start-failed'
+type RecreateReason = 'settings' | 'failed-start'
+
+interface ClientLifecycle {
+  phase: ClientPhase
+  recreateFor: RecreateReason | null
+}
+
+interface RestartSettings {
+  runtime: string | null
+  execArgv: string[] | null
+  serverPath: string
+  logLevel: ServerLogLevel | undefined
+}
 
 const OUTPUT_NAME = 'oxstyle'
 const SETTINGS_SECTION = 'oxstyle'
@@ -32,12 +53,11 @@ let client: LanguageClient | undefined
 let outputChannel: vscode.LogOutputChannel | undefined
 let statusItem: vscode.LanguageStatusItem | undefined
 let extensionContext: vscode.ExtensionContext | undefined
-let clientState: State | undefined
+let lifecycle: ClientLifecycle = { phase: 'idle', recreateFor: null }
 let activated = false
-let needsRecreate = false
 const documentStatuses = new Map<string, number>()
 const disposables: vscode.Disposable[] = []
-let restartSnapshot: string | undefined
+let restartSnapshot: RestartSettings | undefined
 
 function configuration(scope?: vscode.ConfigurationScope | null): vscode.WorkspaceConfiguration {
   return vscode.workspace.getConfiguration(SETTINGS_SECTION, scope)
@@ -81,7 +101,7 @@ function createClient(): LanguageClient {
     serverPath: settings.get<string>('serverPath', ''),
     runtime: settings.get<string | null>('runtime', null),
     execArgv: settings.get<string[] | null>('execArgv', null),
-    logLevel: settings.get<string>('logLevel', 'info'),
+    logLevel: parseLogLevel(settings.get('logLevel', 'info')),
     env: process.env,
     platform: process.platform,
     arch: process.arch,
@@ -104,15 +124,16 @@ function createClient(): LanguageClient {
   return new LanguageClient(CLIENT_NAME, serverOptions, clientOptions)
 }
 
+function clientPhaseFromState(state: State): ClientPhase {
+  if (state === State.Running) return 'running'
+  if (state === State.Stopped) return 'stopped'
+  if (state === State.StartFailed) return 'start-failed'
+  return 'starting'
+}
+
 function registerClientHandlers(current: LanguageClient): void {
   current.onDidChangeState((event) => {
-    if (event.newState === State.Running) {
-      clientState = State.Running
-    } else if (event.newState === State.Stopped) {
-      clientState = State.Stopped
-    } else {
-      clientState = State.Starting
-    }
+    lifecycle = { ...lifecycle, phase: clientPhaseFromState(event.newState) }
     updateLanguageStatus()
   })
 
@@ -132,9 +153,9 @@ function registerClientHandlers(current: LanguageClient): void {
 
 async function startClient(): Promise<void> {
   if (!isEnabled()) return
-  if (needsRecreate) {
+  if (lifecycle.recreateFor) {
     await disposeClient()
-    needsRecreate = false
+    lifecycle = { phase: 'idle', recreateFor: null }
   }
   if (!client) {
     client = createClient()
@@ -142,13 +163,15 @@ async function startClient(): Promise<void> {
   }
   try {
     await client.start()
+    lifecycle = { phase: 'running', recreateFor: null }
   } catch (error) {
     const failed = client
     client = undefined
-    needsRecreate = true
+    lifecycle = { phase: 'start-failed', recreateFor: 'failed-start' }
     try {
       await failed?.dispose()
-    } catch {
+    } catch (cleanupError) {
+      logError(cleanupError)
     }
     updateLanguageStatus()
     throw error
@@ -162,6 +185,7 @@ async function stopClient(): Promise<void> {
   } catch (error) {
     if (!isInactiveClientError(error)) throw error
   }
+  lifecycle = { ...lifecycle, phase: 'stopped' }
   updateLanguageStatus()
 }
 
@@ -179,6 +203,7 @@ async function disposeClient(): Promise<void> {
   } catch (error) {
     if (!isInactiveClientError(error)) throw error
   }
+  lifecycle = { phase: 'stopped', recreateFor: lifecycle.recreateFor }
   updateLanguageStatus()
 }
 
@@ -268,7 +293,7 @@ async function restartClient(): Promise<void> {
     }
   }
   documentStatuses.clear()
-  needsRecreate = false
+  lifecycle = { ...lifecycle, recreateFor: null }
   updateLanguageStatus()
   if (isEnabled()) {
     try {
@@ -279,15 +304,19 @@ async function restartClient(): Promise<void> {
   }
 }
 
-function createLanguageStatusItem(): void {
-  statusItem = vscode.languages.createLanguageStatusItem('oxstyle.languageStatus', languageSelector(validateLanguages()))
-  statusItem.name = 'oxstyle'
-  statusItem.text = 'oxstyle'
-  statusItem.command = {
+function createLanguageStatusItem(): vscode.LanguageStatusItem {
+  const item = vscode.languages.createLanguageStatusItem(
+    'oxstyle.languageStatus',
+    languageSelector(validateLanguages()),
+  )
+  item.name = 'oxstyle'
+  item.text = 'oxstyle'
+  item.command = {
     title: 'Show oxstyle Output Channel',
     command: COMMAND_SHOW_OUTPUT,
   }
-  statusItem.severity = vscode.LanguageStatusSeverity.Information
+  item.severity = vscode.LanguageStatusSeverity.Information
+  return item
 }
 
 function updateLanguageStatus(): void {
@@ -297,12 +326,17 @@ function updateLanguageStatus(): void {
     statusItem.detail = 'Disabled'
     return
   }
-  if (clientState === State.Stopped) {
+  if (lifecycle.phase === 'start-failed') {
+    statusItem.severity = vscode.LanguageStatusSeverity.Error
+    statusItem.detail = 'Server failed to start'
+    return
+  }
+  if (lifecycle.phase === 'stopped') {
     statusItem.severity = vscode.LanguageStatusSeverity.Error
     statusItem.detail = 'Server stopped'
     return
   }
-  if (clientState === State.Starting) {
+  if (lifecycle.phase === 'starting') {
     statusItem.severity = vscode.LanguageStatusSeverity.Information
     statusItem.detail = 'Server starting…'
     return
@@ -318,44 +352,92 @@ function updateLanguageStatus(): void {
   statusItem.detail = undefined
 }
 
-function nextRestartSnapshot(): string {
+function nextRestartSettings(): RestartSettings {
   const settings = configuration()
-  return JSON.stringify({
+  return {
     runtime: settings.get<string | null>('runtime', null),
     execArgv: settings.get<string[] | null>('execArgv', null),
     serverPath: settings.get<string>('serverPath', ''),
-    logLevel: settings.get<string>('logLevel', 'info'),
-  })
+    logLevel: parseLogLevel(settings.get('logLevel', 'info')),
+  }
+}
+
+function sameRestartSettings(left: RestartSettings, right: RestartSettings): boolean {
+  const leftArgv = left.execArgv
+  const rightArgv = right.execArgv
+  return (
+    left.runtime === right.runtime &&
+    left.serverPath === right.serverPath &&
+    left.logLevel === right.logLevel &&
+    (leftArgv === rightArgv ||
+      (leftArgv !== null &&
+        rightArgv !== null &&
+        leftArgv.length === rightArgv.length &&
+        leftArgv.every((value, index) => value === rightArgv[index])))
+  )
+}
+
+async function applyEnableChange(): Promise<void> {
+  if (isEnabled()) {
+    try {
+      if (lifecycle.recreateFor) {
+        await disposeClient()
+        lifecycle = { phase: 'idle', recreateFor: null }
+      }
+      await startClient()
+    } catch (error) {
+      showServerError(error)
+    }
+  } else {
+    try {
+      await stopClient()
+    } catch (error) {
+      if (!isInactiveClientError(error)) showServerError(error)
+    }
+  }
+  updateLanguageStatus()
+}
+
+function restartSettingsAffected(event: vscode.ConfigurationChangeEvent): boolean {
+  return (
+    event.affectsConfiguration(`${SETTINGS_SECTION}.runtime`) ||
+    event.affectsConfiguration(`${SETTINGS_SECTION}.execArgv`) ||
+    event.affectsConfiguration(`${SETTINGS_SECTION}.serverPath`) ||
+    event.affectsConfiguration(`${SETTINGS_SECTION}.logLevel`)
+  )
+}
+
+async function applyRestartSettingsChange(): Promise<void> {
+  const next = nextRestartSettings()
+  const previous = restartSnapshot
+  restartSnapshot = next
+  if (previous === undefined || sameRestartSettings(previous, next)) return
+  lifecycle = { ...lifecycle, recreateFor: 'settings' }
+  if (!isEnabled()) return
+  const choice = await vscode.window.showInformationMessage(
+    'oxstyle server settings have changed. Restart the oxstyle server for the change to take effect.',
+    'Restart oxstyle Server',
+  )
+  if (choice === 'Restart oxstyle Server') {
+    await vscode.commands.executeCommand(COMMAND_RESTART)
+  }
 }
 
 function registerConfigurationHandlers(): void {
-  restartSnapshot = nextRestartSnapshot()
+  restartSnapshot = nextRestartSettings()
 
   disposables.push(
     vscode.workspace.onDidChangeConfiguration(async (event) => {
       if (event.affectsConfiguration(`${SETTINGS_SECTION}.enable`)) {
-        const enabled = isEnabled()
-        if (enabled) {
-          try {
-            if (needsRecreate) {
-              needsRecreate = false
-              await disposeClient()
-            }
-            await startClient()
-          } catch (error) {
-            needsRecreate = true
-            showServerError(error)
-          }
-        } else {
-          try {
-            await stopClient()
-          } catch (error) {
-            if (!isInactiveClientError(error)) showServerError(error)
-          }
-        }
-        updateLanguageStatus()
+        await applyEnableChange()
       }
-
+    }),
+    vscode.workspace.onDidChangeConfiguration(async (event) => {
+      if (restartSettingsAffected(event)) {
+        await applyRestartSettingsChange()
+      }
+    }),
+    vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration(SETTINGS_SECTION) && client) {
         // Ask the server to clear caches and re-pull workspace/configuration;
         // the notification itself carries no settings values.
@@ -371,32 +453,6 @@ function registerConfigurationHandlers(): void {
         event.affectsConfiguration(`${SETTINGS_SECTION}.snippet`)
       ) {
         if (statusItem) statusItem.selector = languageSelector(validateLanguages())
-      }
-
-      if (
-        event.affectsConfiguration(`${SETTINGS_SECTION}.runtime`) ||
-        event.affectsConfiguration(`${SETTINGS_SECTION}.execArgv`) ||
-        event.affectsConfiguration(`${SETTINGS_SECTION}.serverPath`) ||
-        event.affectsConfiguration(`${SETTINGS_SECTION}.logLevel`)
-      ) {
-        const next = nextRestartSnapshot()
-        const previous = restartSnapshot
-        restartSnapshot = next
-        if (previous !== undefined && previous !== next) {
-          needsRecreate = true
-          if (
-            isEnabled() &&
-            !event.affectsConfiguration(`${SETTINGS_SECTION}.enable`)
-          ) {
-            const choice = await vscode.window.showInformationMessage(
-              'oxstyle server settings have changed. Restart the oxstyle server for the change to take effect.',
-              'Restart oxstyle Server',
-            )
-            if (choice === 'Restart oxstyle Server') {
-              await vscode.commands.executeCommand(COMMAND_RESTART)
-            }
-          }
-        }
       }
     }),
     vscode.window.onDidChangeActiveTextEditor(() => {
@@ -417,26 +473,37 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   context.subscriptions.push(outputChannel)
 
   registerCommands()
-  createLanguageStatusItem()
+  statusItem = createLanguageStatusItem()
+  disposables.push(statusItem)
   registerConfigurationHandlers()
   context.subscriptions.push(...disposables)
-  context.subscriptions.push({
-    dispose() {
-      statusItem?.dispose()
-      statusItem = undefined
-    },
-  })
 
   if (isEnabled()) {
     try {
       await startClient()
     } catch (error) {
-      needsRecreate = true
       showServerError(error)
     }
   } else {
     updateLanguageStatus()
   }
+}
+
+function disposeResources(): void {
+  for (const disposable of disposables) {
+    try {
+      disposable.dispose()
+    } catch (error) {
+      logError(error)
+    }
+  }
+  disposables.length = 0
+  statusItem = undefined
+  outputChannel = undefined
+  extensionContext = undefined
+  documentStatuses.clear()
+  lifecycle = { phase: 'idle', recreateFor: null }
+  restartSnapshot = undefined
 }
 
 export async function deactivate(): Promise<void> {
@@ -447,22 +514,5 @@ export async function deactivate(): Promise<void> {
   } catch (error) {
     if (!isInactiveClientError(error)) showServerError(error)
   }
-  for (const disposable of disposables) {
-    try {
-      disposable.dispose()
-    } catch {
-    }
-  }
-  disposables.length = 0
-  try {
-    statusItem?.dispose()
-  } catch {
-  }
-  statusItem = undefined
-  outputChannel = undefined
-  extensionContext = undefined
-  documentStatuses.clear()
-  clientState = undefined
-  needsRecreate = false
-  restartSnapshot = undefined
+  disposeResources()
 }

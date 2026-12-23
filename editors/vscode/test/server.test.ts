@@ -86,6 +86,19 @@ test('reports a missing configured server path', () => {
   assert.match(result.error, /does not exist/)
 })
 
+test('omits OXSTYLE_LOG_LEVEL when inherited env has none configured', () => {
+  const result = resolveServer({
+    extensionPath: path.resolve('extension'),
+    workspaceFolders: [],
+    platform: hostPlatform,
+    arch: 'x64',
+    env: { OXSTYLE_LOG_LEVEL: 'warn' },
+    exists: () => false,
+  })
+  assert.ok(!isServerError(result))
+  assert.equal(result.options.env.OXSTYLE_LOG_LEVEL, 'warn')
+})
+
 test('prefers a workspace-installed oxstyle package over a bundled server', () => {
   const folder = path.resolve('workspace')
   const cli = path.join(folder, 'node_modules', 'oxstyle', 'src-js', 'cli.js')
