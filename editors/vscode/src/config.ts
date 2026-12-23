@@ -1,5 +1,3 @@
-// Shared extension configuration and protocol constants.
-
 export const CLIENT_NAME = 'oxstyle'
 
 export const COMMAND_APPLY_AUTOFIX = 'oxstyle.applyAutoFix'

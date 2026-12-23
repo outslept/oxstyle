@@ -1,6 +1,3 @@
-// resolveServer takes injectable `exists` and platform inputs, so these tests
-// exercise lookup order without touching the host filesystem or requiring a binary.
-
 import assert from 'node:assert/strict'
 import * as path from 'node:path'
 import process from 'node:process'
@@ -107,7 +104,6 @@ test('prefers a workspace-installed oxstyle package over a bundled server', () =
   assert.equal(result.command, '/node')
   assert.deepEqual(result.args, [cli, '--lsp'])
   assert.equal(result.options.cwd, folder)
-  // No runtime is configured, so the launch expects Electron to act as Node.
   assert.equal(result.options.env.ELECTRON_RUN_AS_NODE, '1')
 })
 

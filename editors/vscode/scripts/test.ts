@@ -1,8 +1,3 @@
-// Bundle the VS Code TypeScript tests with esbuild and run them through
-// `node --test`.
-//
-// Output goes to `test-dist/` and is removed before and after each run.
-
 import * as esbuild from 'esbuild'
 import { spawnSync } from 'node:child_process'
 import { readdirSync, rmSync } from 'node:fs'
@@ -46,6 +41,5 @@ const result = spawnSync(process.execPath, ['--test', ...outputs], {
   stdio: 'inherit',
 })
 
-// Remove compiled tests even when the runner fails or exits non-zero.
 rmSync(outDir, { recursive: true, force: true })
 process.exit(result.status ?? 1)

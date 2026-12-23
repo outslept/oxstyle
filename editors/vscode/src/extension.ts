@@ -1,9 +1,3 @@
-// VS Code client for the oxstyle language server.
-//
-// Settings, commands and actions live under the oxstyle namespace. The client
-// launches the native oxstyle language server, or a workspace-installed oxstyle
-// Node wrapper when one is available.
-
 import * as vscode from 'vscode'
 import { LanguageClient, State } from 'vscode-languageclient/node'
 import type { LanguageClientOptions } from 'vscode-languageclient/node'
@@ -40,13 +34,9 @@ let statusItem: vscode.LanguageStatusItem | undefined
 let extensionContext: vscode.ExtensionContext | undefined
 let clientState: State | undefined
 let activated = false
-// Set when launch settings changed or a start failed: the next start must
-// dispose the existing client before creating a fresh one.
 let needsRecreate = false
-// Latest `oxstyle/status` state per document URI.
 const documentStatuses = new Map<string, number>()
 const disposables: vscode.Disposable[] = []
-// JSON snapshot of settings that only take effect when the server process starts.
 let restartSnapshot: string | undefined
 
 function configuration(scope?: vscode.ConfigurationScope | null): vscode.WorkspaceConfiguration {
@@ -121,14 +111,12 @@ function registerClientHandlers(current: LanguageClient): void {
     } else if (event.newState === State.Stopped) {
       clientState = State.Stopped
     } else {
-      // Transitional states (Starting) all display as starting.
       clientState = State.Starting
     }
     updateLanguageStatus()
   })
 
   current.onNotification('oxstyle/status', (params: unknown) => {
-    // Notification params arrive as JSON, so check both fields before caching.
     if (
       params !== null &&
       typeof params === 'object' &&
@@ -158,11 +146,9 @@ async function startClient(): Promise<void> {
     const failed = client
     client = undefined
     needsRecreate = true
-    // Preserve the original start error even if disposal also fails.
     try {
       await failed?.dispose()
     } catch {
-      // Ignore cleanup failure after a failed start.
     }
     updateLanguageStatus()
     throw error
@@ -206,12 +192,6 @@ function isInactiveClientError(error: unknown): boolean {
   )
 }
 
-/**
- * Sends a workspace/executeCommand request when a client exists.
- *
- * Optional `errorMessage` lets background commands surface failures to the user;
- * command handlers that run without a client stay silent when it is omitted.
- */
 async function executeServerCommand(
   command: string,
   args: unknown[],
@@ -287,7 +267,6 @@ async function restartClient(): Promise<void> {
       return
     }
   }
-  // Cached document states belong to the old server process.
   documentStatuses.clear()
   needsRecreate = false
   updateLanguageStatus()
@@ -334,15 +313,11 @@ function updateLanguageStatus(): void {
     statusItem.detail = undefined
     return
   }
-  // The server reports 1 for clean, 2 for warnings, and 3 for errors; an
-  // unseen document defaults to clean until the first status arrives.
   const state = documentStatuses.get(activeUri) ?? 1
   statusItem.severity = statusSeverity(state, vscode.LanguageStatusSeverity)
   statusItem.detail = undefined
 }
 
-// Only these settings are read when launching the server process, so changes
-// to them require a restart. A JSON snapshot gives simple equality.
 function nextRestartSnapshot(): string {
   const settings = configuration()
   return JSON.stringify({
@@ -413,8 +388,6 @@ function registerConfigurationHandlers(): void {
             isEnabled() &&
             !event.affectsConfiguration(`${SETTINGS_SECTION}.enable`)
           ) {
-            // If enable changed too, its branch already handles starting or
-            // stopping the client (or keeps needsRecreate set while disabled).
             const choice = await vscode.window.showInformationMessage(
               'oxstyle server settings have changed. Restart the oxstyle server for the change to take effect.',
               'Restart oxstyle Server',
@@ -437,7 +410,6 @@ function registerConfigurationHandlers(): void {
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
-  // Activation is idempotent; a second call must not register duplicate handlers.
   if (activated) return
   activated = true
   extensionContext = context
@@ -479,20 +451,16 @@ export async function deactivate(): Promise<void> {
     try {
       disposable.dispose()
     } catch {
-      // Best-effort cleanup.
     }
   }
   disposables.length = 0
-  // The language status item is not in `disposables`; dispose it separately.
   try {
     statusItem?.dispose()
   } catch {
-    // Best-effort cleanup.
   }
   statusItem = undefined
   outputChannel = undefined
   extensionContext = undefined
-  // Reset module state so a later activation starts from scratch.
   documentStatuses.clear()
   clientState = undefined
   needsRecreate = false

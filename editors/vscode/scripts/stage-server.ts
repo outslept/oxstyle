@@ -1,10 +1,3 @@
-// Copy a built oxstyle server binary into `bin/<platform>-<arch>/` for the
-// packaged extension.
-//
-// The source can come from OXSTYLE_SERVER_BINARY, `--from`, or a positional
-// path; otherwise the host's release and debug cargo outputs are tried. Target
-// flags allow cross-packaging with a host-built binary.
-
 import { chmodSync, copyFileSync, existsSync, mkdirSync, statSync } from 'node:fs'
 import * as path from 'node:path'
 import process from 'node:process'
@@ -27,7 +20,6 @@ const optional = args.includes('--optional')
 let source = process.env.OXSTYLE_SERVER_BINARY ?? fromFlag
 if (!source) {
   const valueFlags = new Set(['--from', '--platform', '--arch'])
-  // First positional argument that is not the value of a flag.
   const positionalIndex = args.findIndex(
     (arg, index) => !arg.startsWith('--') && !valueFlags.has(args[index - 1] ?? ''),
   )
@@ -36,7 +28,6 @@ if (!source) {
 
 const targetPlatform = platformFlag ?? process.env.OXSTYLE_TARGET_PLATFORM ?? process.platform
 const targetArch = archFlag ?? process.env.OXSTYLE_TARGET_ARCH ?? process.arch
-// The packaged extension only ships these platform/architecture pairs.
 const supportedPlatforms = new Set(['win32', 'linux', 'darwin'])
 const supportedArches = new Set(['x64', 'arm64'])
 if (!supportedPlatforms.has(targetPlatform)) {
@@ -61,7 +52,6 @@ const binary = candidates.find(
 )
 if (!binary) {
   const message = `oxstyle server binary not found in:\n  ${candidates.join('\n  ')}\nBuild it with \`cargo build --release --bin oxstyle\` or pass --from <path>.`
-  // Packaging can opt out of failing when the target binary was not built.
   if (optional) {
     console.warn(message)
     process.exit(0)

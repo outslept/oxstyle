@@ -1,10 +1,3 @@
-// Resolve which oxstyle language server the extension should launch.
-//
-// The extension prefers a server configured by the user, then an oxstyle
-// package installed in the workspace, then a server bundled with the
-// extension, then a checkout build (useful when developing oxstyle itself),
-// and finally `oxstyle` on PATH.
-
 import { existsSync } from 'node:fs'
 import * as path from 'node:path'
 import process from 'node:process'
@@ -14,13 +7,11 @@ import type { Executable } from 'vscode-languageclient/node'
 /** Arguments every launched server executable or module receives. */
 export const SERVER_ARGS = ['--lsp']
 
-/** Environment and working directory passed to the spawned server. */
 export interface ServerLaunchOptions {
   env: NodeJS.ProcessEnv
   cwd?: string
 }
 
-/** Resolved command, arguments and environment for launching the server. */
 export interface ServerLaunch {
   kind: 'executable' | 'node'
   command: string
@@ -187,9 +178,7 @@ function normalizeString(value: unknown): string {
 }
 
 function baseEnv(input: ResolveServerInput): NodeJS.ProcessEnv {
-  // Copy the environment so launch mutations never leak back to the caller.
   const env: NodeJS.ProcessEnv = { ...(input.env ?? process.env) }
-  // An empty setting leaves an inherited OXSTYLE_LOG_LEVEL in place.
   if (typeof input.logLevel === 'string' && input.logLevel.length > 0) {
     env.OXSTYLE_LOG_LEVEL = input.logLevel
   }
@@ -213,12 +202,6 @@ function executableLaunch(
   }
 }
 
-/**
- * Launches a JavaScript CLI module through Node.
- *
- * A configured `runtime` wins over `nodePath`, which in turn defaults to the
- * current process executable.
- */
 function nodeLaunch(
   script: string,
   input: ResolveServerInput,
@@ -242,13 +225,6 @@ function nodeLaunch(
   }
 }
 
-/**
- * Resolves an explicit `oxstyle.serverPath` setting.
- *
- * Bare names without a path separator are treated as executables on PATH when
- * no matching workspace-relative file exists. Paths containing a separator must
- * exist. JavaScript modules launch through Node; all other files run directly.
- */
 function configuredLaunch(
   configuredPath: string,
   input: ResolveServerInput,
@@ -256,8 +232,6 @@ function configuredLaunch(
   workspaceFolders: readonly string[],
   exists: (candidate: string) => boolean,
 ): ServerResolution {
-  // Relative paths resolve from the first workspace folder; cwd and
-  // process.cwd() cover windows with no folder open.
   const folder = workspaceFolders[0] ?? cwd ?? process.cwd()
   const expanded = expandWorkspaceFolder(configuredPath, folder)
   const resolved = path.resolve(folder, expanded)
