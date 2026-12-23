@@ -212,6 +212,8 @@ jobs:
       - name: Publish VSIX packages
         working-directory: editors/vscode
         shell: bash
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
         run: |
           set -euo pipefail
           for file in "$GITHUB_WORKSPACE"/vsix/*.vsix; do
