@@ -134,7 +134,7 @@ struct Cli {
         short,
         long,
         visible_alias = "format",
-        help = "Report format (written to stderr): agent, compact, github, gitlab, json, string, tap, unix or verbose"
+        help = "Report format (written to stderr): agent, checkstyle, compact, github, gitlab, json, junit, sarif, string, tap, unix or verbose"
     )]
     formatter: Option<String>,
 

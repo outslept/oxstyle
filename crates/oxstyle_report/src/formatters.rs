@@ -1,9 +1,11 @@
 //! Implementations of the report formatters.
 
 use std::borrow::Cow;
+use std::fmt::Write as _;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Component, Path, PathBuf};
 
+use oxstyle::rules::all_rules;
 use serde::Serialize;
 
 use crate::format::Context;
@@ -1022,6 +1024,376 @@ pub(super) fn gitlab_report(entries: &[LintResult], ctx: &Context<'_>) -> String
         }
     }
     serde_json::to_string_pretty(&issues).expect("a GitLab report is always serializable")
+}
+
+fn xml_escape(value: &str) -> String {
+    let mut escaped = String::with_capacity(value.len());
+    for character in value.chars() {
+        match character {
+            '&' => escaped.push_str("&amp;"),
+            '<' => escaped.push_str("&lt;"),
+            '>' => escaped.push_str("&gt;"),
+            '"' => escaped.push_str("&quot;"),
+            '\'' => escaped.push_str("&apos;"),
+            '\t' | '\n' | '\r' => escaped.push(character),
+            character if character.is_control() => escaped.push(' '),
+            character => escaped.push(character),
+        }
+    }
+    escaped
+}
+
+fn xml_severity(severity: &Severity) -> &'static str {
+    match severity {
+        Severity::Error => "error",
+        Severity::Warning => "warning",
+        Severity::Info | Severity::Success | Severity::Unknown(_) => "info",
+    }
+}
+
+/// Outputs a Checkstyle XML report.
+pub(super) fn checkstyle_report(entries: &[LintResult], ctx: &Context<'_>) -> String {
+    let mut output =
+        String::from("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<checkstyle version=\"4.3\">\n");
+    let mut prepared = Vec::new();
+    for entry in entries {
+        prepared.clear();
+        append_preprocessed(entry, &mut prepared);
+        if prepared.is_empty() {
+            continue;
+        }
+        let source = display_source(entry.source.as_deref(), ctx);
+        let _ = writeln!(output, "  <file name=\"{}\">", xml_escape(&source));
+        for warning in &prepared {
+            let line = warning.line.unwrap_or(0);
+            let column = warning.column.unwrap_or(0);
+            let severity = xml_severity(warning.severity);
+            let message = generic_warning_message(warning.rule, warning.text.as_ref());
+            let rule = warning.rule.unwrap_or("");
+            let _ = writeln!(
+                output,
+                "    <error line=\"{line}\" column=\"{column}\" severity=\"{severity}\" message=\"{}\" source=\"{}\" />",
+                xml_escape(message),
+                xml_escape(rule)
+            );
+        }
+        output.push_str("  </file>\n");
+    }
+    output.push_str("</checkstyle>\n");
+    output
+}
+
+/// Outputs a JUnit XML report.
+pub(super) fn junit_report(entries: &[LintResult], ctx: &Context<'_>) -> String {
+    let mut suites = String::new();
+    let mut total_errors = 0usize;
+    let mut total_failures = 0usize;
+    let mut prepared = Vec::new();
+    for entry in entries {
+        prepared.clear();
+        append_preprocessed(entry, &mut prepared);
+        if prepared.is_empty() {
+            continue;
+        }
+        let source = display_source(entry.source.as_deref(), ctx);
+        let mut cases = String::new();
+        let mut errors = 0usize;
+        let mut failures = 0usize;
+        for warning in &prepared {
+            let is_error = matches!(warning.severity, Severity::Error);
+            if is_error {
+                errors += 1;
+            } else {
+                failures += 1;
+            }
+            let tag = if is_error { "error" } else { "failure" };
+            let rule = xml_escape(warning.rule.unwrap_or(""));
+            let message = generic_warning_message(warning.rule, warning.text.as_ref());
+            let escaped_message = xml_escape(message);
+            let line = warning.line.unwrap_or(0);
+            let column = warning.column.unwrap_or(0);
+            let _ = write!(
+                cases,
+                "\n    <testcase name=\"{rule}\">\n      <{tag} message=\"{escaped_message}\">line {line}, column {column}, {escaped_message}</{tag}>\n    </testcase>",
+            );
+        }
+        total_errors += errors;
+        total_failures += failures;
+        let _ = writeln!(
+            suites,
+            "  <testsuite name=\"{}\" tests=\"{}\" disabled=\"0\" errors=\"{errors}\" failures=\"{failures}\">{cases}\n  </testsuite>",
+            xml_escape(&source),
+            prepared.len()
+        );
+    }
+    let tests = total_errors + total_failures;
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"Oxstyle\" tests=\"{tests}\" failures=\"{total_failures}\" errors=\"{total_errors}\">\n{suites}</testsuites>\n"
+    )
+}
+
+const SARIF_VERSION: &str = "2.1.0";
+const SARIF_SCHEMA: &str =
+    "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json";
+
+#[derive(Serialize)]
+struct SarifLog {
+    version: &'static str,
+    #[serde(rename = "$schema")]
+    schema: &'static str,
+    runs: Vec<SarifRun>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SarifRun {
+    tool: SarifTool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    artifacts: Vec<SarifArtifact>,
+    results: Vec<SarifResult>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    column_kind: Option<&'static str>,
+}
+
+#[derive(Serialize)]
+struct SarifTool {
+    driver: SarifToolComponent,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SarifToolComponent {
+    name: &'static str,
+    version: &'static str,
+    information_uri: &'static str,
+    rules: Vec<SarifReportingDescriptor>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SarifReportingDescriptor {
+    id: String,
+    name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    short_description: Option<SarifMessage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    help_uri: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    properties: Option<SarifRuleProperties>,
+}
+
+#[derive(Serialize)]
+struct SarifRuleProperties {
+    category: &'static str,
+    fix: &'static str,
+}
+
+#[derive(Serialize)]
+struct SarifMessage {
+    text: String,
+}
+
+#[derive(Serialize)]
+struct SarifArtifact {
+    location: SarifArtifactLocation,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SarifArtifactLocation {
+    uri: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    index: Option<usize>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SarifResult {
+    rule_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rule_index: Option<usize>,
+    level: &'static str,
+    message: SarifMessage,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    locations: Vec<SarifLocation>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SarifLocation {
+    physical_location: SarifPhysicalLocation,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SarifPhysicalLocation {
+    artifact_location: SarifArtifactLocation,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    region: Option<SarifRegion>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SarifRegion {
+    start_line: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    start_column: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    end_line: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    end_column: Option<usize>,
+}
+
+#[derive(Default)]
+struct SarifArtifacts {
+    artifacts: Vec<SarifArtifact>,
+    indices: rustc_hash::FxHashMap<String, usize>,
+}
+
+impl SarifArtifacts {
+    fn get_or_insert(&mut self, uri: String) -> usize {
+        if let Some(&index) = self.indices.get(&uri) {
+            return index;
+        }
+        let index = self.artifacts.len();
+        self.indices.insert(uri.clone(), index);
+        self.artifacts.push(SarifArtifact {
+            location: SarifArtifactLocation { uri, index: None },
+        });
+        index
+    }
+}
+
+struct SarifBuilder {
+    artifacts: SarifArtifacts,
+    rule_indices: rustc_hash::FxHashMap<String, usize>,
+    rules: Vec<SarifReportingDescriptor>,
+    results: Vec<SarifResult>,
+    has_columns: bool,
+}
+
+impl SarifBuilder {
+    fn new() -> Self {
+        Self {
+            artifacts: SarifArtifacts::default(),
+            rule_indices: rustc_hash::FxHashMap::default(),
+            rules: Vec::new(),
+            results: Vec::new(),
+            has_columns: false,
+        }
+    }
+
+    fn get_rule_index(&mut self, rule_id: &str, ctx: &Context<'_>) -> usize {
+        if let Some(&index) = self.rule_indices.get(rule_id) {
+            return index;
+        }
+        let metadata = ctx.rule_metadata.get(rule_id);
+        let info = all_rules().iter().find(|rule| rule.name == rule_id);
+        let descriptor = SarifReportingDescriptor {
+            id: rule_id.to_owned(),
+            name: rule_id.to_owned(),
+            short_description: info
+                .filter(|rule| !rule.description.is_empty())
+                .map(|rule| SarifMessage {
+                    text: rule.description.to_owned(),
+                }),
+            help_uri: metadata.and_then(|metadata| metadata.url.clone()),
+            properties: info.map(|rule| SarifRuleProperties {
+                category: rule.category.as_str(),
+                fix: rule.fix.as_str(),
+            }),
+        };
+        let index = self.rules.len();
+        self.rules.push(descriptor);
+        self.rule_indices.insert(rule_id.to_owned(), index);
+        index
+    }
+
+    fn location(&mut self, source: &str, warning: &PreparedWarning<'_>) -> Option<SarifLocation> {
+        if source.is_empty() {
+            return None;
+        }
+        let uri = source.replace('\\', "/");
+        let index = self.artifacts.get_or_insert(uri.clone());
+        if warning.column.is_some() {
+            self.has_columns = true;
+        }
+        let region = warning
+            .line
+            .filter(|line| *line != 0)
+            .map(|start_line| SarifRegion {
+                start_line,
+                start_column: warning.column.filter(|column| *column != 0),
+                end_line: warning.end_line.filter(|line| *line != 0),
+                end_column: warning.end_column.filter(|column| *column != 0),
+            });
+        Some(SarifLocation {
+            physical_location: SarifPhysicalLocation {
+                artifact_location: SarifArtifactLocation {
+                    uri,
+                    index: Some(index),
+                },
+                region,
+            },
+        })
+    }
+
+    fn add_warning(&mut self, warning: &PreparedWarning<'_>, source: &str, ctx: &Context<'_>) {
+        let rule = warning
+            .rule
+            .filter(|rule| !rule.is_empty())
+            .unwrap_or("oxstyle");
+        let rule_index = self.get_rule_index(rule, ctx);
+        let location = self.location(source, warning);
+        self.results.push(SarifResult {
+            rule_id: rule.to_owned(),
+            rule_index: Some(rule_index),
+            level: match warning.severity {
+                Severity::Error => "error",
+                Severity::Warning => "warning",
+                Severity::Info | Severity::Success | Severity::Unknown(_) => "note",
+            },
+            message: SarifMessage {
+                text: generic_warning_message(warning.rule, warning.text.as_ref()).to_owned(),
+            },
+            locations: location.into_iter().collect(),
+        });
+    }
+
+    fn finish(self) -> SarifLog {
+        SarifLog {
+            version: SARIF_VERSION,
+            schema: SARIF_SCHEMA,
+            runs: vec![SarifRun {
+                tool: SarifTool {
+                    driver: SarifToolComponent {
+                        name: "oxstyle",
+                        version: env!("CARGO_PKG_VERSION"),
+                        information_uri: "https://oxstyle.vercel.app/",
+                        rules: self.rules,
+                    },
+                },
+                artifacts: self.artifacts.artifacts,
+                results: self.results,
+                column_kind: self.has_columns.then_some("utf16CodeUnits"),
+            }],
+        }
+    }
+}
+
+/// Outputs a SARIF 2.1.0 report.
+pub(super) fn sarif_report(entries: &[LintResult], ctx: &Context<'_>) -> String {
+    let mut builder = SarifBuilder::new();
+    let mut prepared = Vec::new();
+    for entry in entries {
+        let source = display_source(entry.source.as_deref(), ctx);
+        prepared.clear();
+        append_preprocessed(entry, &mut prepared);
+        for warning in &prepared {
+            builder.add_warning(warning, &source, ctx);
+        }
+    }
+    serde_json::to_string_pretty(&builder.finish()).expect("a SARIF report is always serializable")
 }
 
 pub(super) fn tap_report(entries: &[LintResult]) -> String {

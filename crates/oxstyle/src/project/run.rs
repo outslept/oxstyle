@@ -27,10 +27,13 @@ const DEFAULT_CODE_LABEL: &str = "<input css 1>";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Formatter {
     Agent,
+    Checkstyle,
     Compact,
     Github,
     Gitlab,
     Json,
+    Junit,
+    Sarif,
     String,
     Tap,
     Unix,
@@ -43,10 +46,13 @@ impl Formatter {
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
             "agent" => Some(Self::Agent),
+            "checkstyle" => Some(Self::Checkstyle),
             "compact" => Some(Self::Compact),
             "github" => Some(Self::Github),
             "gitlab" => Some(Self::Gitlab),
             "json" => Some(Self::Json),
+            "junit" => Some(Self::Junit),
+            "sarif" => Some(Self::Sarif),
             "string" => Some(Self::String),
             "tap" => Some(Self::Tap),
             "unix" => Some(Self::Unix),

@@ -1,8 +1,9 @@
 //! Byte-compatible ports of the Stylelint formatters.
 //!
-//! The module implements `agent`, `compact`, `github`, `gitlab`, `json`, `string`,
-//! `tap`, `unix` and `verbose`. The Stylelint formatters are byte-compatible with
-//! Stylelint's output.
+//! The module implements `agent`, `checkstyle`, `compact`, `github`, `gitlab`, `json`,
+//! `junit`, `sarif`, `string`, `tap`, `unix` and `verbose`. The Stylelint formatters are
+//! byte-compatible with Stylelint's output; `checkstyle`, `junit` and `sarif` are
+//! oxlint-style CI formats built on the same result model.
 //!
 //! Terminal probes follow Stylelint's TTY and environment behavior.
 //!
@@ -23,8 +24,9 @@ use std::path::Path;
 
 use crate::Formatter;
 use crate::formatters::{
-    Style, agent_report, compact_report, github_report, gitlab_report, json_report, string_report,
-    tap_report, unix_report, verbose_report,
+    Style, agent_report, checkstyle_report, compact_report, github_report, gitlab_report,
+    json_report, junit_report, sarif_report, string_report, tap_report, unix_report,
+    verbose_report,
 };
 use crate::presentation::use_color;
 use crate::presentation::{ColorChoice, Terminal};
@@ -86,10 +88,13 @@ impl<'a> Context<'a> {
 pub(crate) fn render(formatter: Formatter, entries: &[LintResult], ctx: &Context<'_>) -> String {
     match formatter {
         Formatter::Agent => agent_report(entries, ctx),
+        Formatter::Checkstyle => checkstyle_report(entries, ctx),
         Formatter::Compact => compact_report(entries),
         Formatter::Github => github_report(entries, ctx),
         Formatter::Gitlab => gitlab_report(entries, ctx),
         Formatter::Json => json_report(entries),
+        Formatter::Junit => junit_report(entries, ctx),
+        Formatter::Sarif => sarif_report(entries, ctx),
         Formatter::String => string_report(entries, ctx),
         Formatter::Tap => tap_report(entries),
         Formatter::Unix => unix_report(entries),
@@ -168,14 +173,20 @@ mod tests {
     }
 
     #[test]
-    fn agent_github_and_gitlab_formatters_are_accepted_differs_from_stylelint() {
+    fn extra_formatters_are_accepted_differs_from_stylelint() {
         assert_eq!(Formatter::from_name("agent"), Some(Formatter::Agent));
+        assert_eq!(
+            Formatter::from_name("checkstyle"),
+            Some(Formatter::Checkstyle)
+        );
         assert_eq!(Formatter::from_name("github"), Some(Formatter::Github));
         assert_eq!(Formatter::from_name("gitlab"), Some(Formatter::Gitlab));
-        assert_eq!(Formatter::from_name("sarif"), None);
+        assert_eq!(Formatter::from_name("junit"), Some(Formatter::Junit));
+        assert_eq!(Formatter::from_name("sarif"), Some(Formatter::Sarif));
+        assert_eq!(Formatter::from_name("nope"), None);
         assert_eq!(
             Formatter::invalid_option_message(),
-            "You must use a valid formatter option: \"agent\", \"compact\", \"github\", \"gitlab\", \"json\", \"string\", \"tap\", \"unix\", \"verbose\" or a function"
+            "You must use a valid formatter option: \"agent\", \"checkstyle\", \"compact\", \"github\", \"gitlab\", \"json\", \"junit\", \"sarif\", \"string\", \"tap\", \"unix\", \"verbose\" or a function"
         );
     }
 
@@ -375,6 +386,195 @@ mod tests {
             .map(|issue| issue["fingerprint"].as_str().expect("fingerprint"))
             .collect();
         assert_eq!(fingerprints.len(), 3);
+    }
+
+    #[test]
+    fn checkstyle_report_groups_files_and_escapes_xml() {
+        let metadata = FxHashMap::default();
+        let ctx = Context {
+            cwd: Path::new("/work"),
+            process_cwd: Path::new("/"),
+            color: ColorChoice::Never,
+            terminal: terminal(),
+            rule_metadata: &metadata,
+        };
+        assert_eq!(
+            checkstyle_report(&[], &ctx),
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<checkstyle version=\"4.3\">\n</checkstyle>\n"
+        );
+        let data = entry(
+            "/work/a&b.css",
+            vec![
+                warning(
+                    Some(1),
+                    Some(2),
+                    "color-no-invalid-hex",
+                    Severity::Error,
+                    "Expected <hex> & \"quoted\"",
+                ),
+                warning(
+                    Some(2),
+                    Some(1),
+                    "block-no-empty",
+                    Severity::Warning,
+                    "Unexpected empty block",
+                ),
+            ],
+        );
+        let text = checkstyle_report(&[data], &ctx);
+        assert!(text.contains("<file name=\"a&amp;b.css\">"), "{text}");
+        assert!(
+            text.contains(
+                "<error line=\"1\" column=\"2\" severity=\"error\" message=\"Expected &lt;hex&gt; &amp; &quot;quoted&quot;\" source=\"color-no-invalid-hex\" />"
+            ),
+            "{text}"
+        );
+        assert!(
+            text.contains(
+                "<error line=\"2\" column=\"1\" severity=\"warning\" message=\"Unexpected empty block\" source=\"block-no-empty\" />"
+            ),
+            "{text}"
+        );
+        assert!(text.starts_with("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"));
+        assert!(text.ends_with("</checkstyle>\n"));
+    }
+
+    #[test]
+    fn junit_report_groups_files_and_folds_parse_errors() {
+        let metadata = FxHashMap::default();
+        let ctx = Context {
+            cwd: Path::new("/work"),
+            process_cwd: Path::new("/"),
+            color: ColorChoice::Never,
+            terminal: terminal(),
+            rule_metadata: &metadata,
+        };
+        let mut data = entry(
+            "/work/a.css",
+            vec![
+                warning(
+                    Some(1),
+                    Some(2),
+                    "color-no-invalid-hex",
+                    Severity::Error,
+                    "Unexpected <hex> & \"quoted\"",
+                ),
+                warning(
+                    Some(2),
+                    Some(1),
+                    "block-no-empty",
+                    Severity::Warning,
+                    "Empty block",
+                ),
+            ],
+        );
+        data.parse_errors.push(ParseError {
+            line: Some(3),
+            column: Some(1),
+            stylelint_type: "CssSyntaxError".into(),
+            text: "Unclosed block".into(),
+        });
+        let text = junit_report(&[data], &ctx);
+        assert!(
+            text.contains("<testsuites name=\"Oxstyle\" tests=\"3\" failures=\"1\" errors=\"2\">"),
+            "{text}"
+        );
+        assert!(
+            text.contains(
+                "<testsuite name=\"a.css\" tests=\"3\" disabled=\"0\" errors=\"2\" failures=\"1\">"
+            ),
+            "{text}"
+        );
+        assert!(
+            text.contains(
+                "<testcase name=\"color-no-invalid-hex\">\n      <error message=\"Unexpected &lt;hex&gt; &amp; &quot;quoted&quot;\">line 1, column 2, Unexpected &lt;hex&gt; &amp; &quot;quoted&quot;</error>\n    </testcase>"
+            ),
+            "{text}"
+        );
+        assert!(
+            text.contains(
+                "<testcase name=\"CssSyntaxError\">\n      <error message=\"Unclosed block\">line 3, column 1, Unclosed block</error>\n    </testcase>"
+            ),
+            "{text}"
+        );
+        assert!(
+            text.contains(
+                "<testcase name=\"block-no-empty\">\n      <failure message=\"Empty block\">line 2, column 1, Empty block</failure>\n    </testcase>"
+            ),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn sarif_report_includes_tool_rules_artifacts_and_utf16_locations() {
+        let metadata = FxHashMap::default();
+        let ctx = Context {
+            cwd: Path::new("/work"),
+            process_cwd: Path::new("/"),
+            color: ColorChoice::Never,
+            terminal: terminal(),
+            rule_metadata: &metadata,
+        };
+        let mut error = warning(
+            Some(1),
+            Some(2),
+            "color-no-invalid-hex",
+            Severity::Error,
+            "Unexpected invalid hex color",
+        );
+        error.end_line = Some(1);
+        error.end_column = Some(5);
+        let data = entry(
+            "/work/a.css",
+            vec![
+                error,
+                warning(
+                    Some(2),
+                    Some(3),
+                    "block-no-empty",
+                    Severity::Warning,
+                    "Unexpected empty block",
+                ),
+            ],
+        );
+        let text = sarif_report(&[data], &ctx);
+        let value: serde_json::Value = serde_json::from_str(&text).expect("valid SARIF JSON");
+        assert_eq!(value["version"], "2.1.0");
+        assert_eq!(
+            value["$schema"],
+            "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json"
+        );
+        let run = &value["runs"][0];
+        assert_eq!(run["tool"]["driver"]["name"], "oxstyle");
+        assert_eq!(run["tool"]["driver"]["rules"].as_array().unwrap().len(), 2);
+        assert_eq!(run["artifacts"].as_array().unwrap().len(), 1);
+        assert_eq!(run["columnKind"], "utf16CodeUnits");
+        let results = run["results"].as_array().unwrap();
+        assert_eq!(results.len(), 2);
+        assert_eq!(results[0]["ruleId"], "color-no-invalid-hex");
+        assert_eq!(results[0]["ruleIndex"], 0);
+        assert_eq!(results[0]["level"], "error");
+        assert_eq!(
+            results[0]["message"]["text"],
+            "Unexpected invalid hex color"
+        );
+        let location = &results[0]["locations"][0]["physicalLocation"];
+        assert_eq!(location["artifactLocation"]["uri"], "a.css");
+        assert_eq!(location["artifactLocation"]["index"], 0);
+        assert_eq!(location["region"]["startLine"], 1);
+        assert_eq!(location["region"]["startColumn"], 2);
+        assert_eq!(location["region"]["endLine"], 1);
+        assert_eq!(location["region"]["endColumn"], 5);
+        assert_eq!(results[1]["ruleId"], "block-no-empty");
+        assert_eq!(results[1]["level"], "warning");
+        let rule = &run["tool"]["driver"]["rules"][0];
+        assert_eq!(rule["id"], "color-no-invalid-hex");
+        assert_eq!(rule["properties"]["category"], "correctness");
+        assert_eq!(rule["properties"]["fix"], "none");
+        let empty: serde_json::Value =
+            serde_json::from_str(&sarif_report(&[], &ctx)).expect("valid SARIF JSON");
+        assert!(empty["runs"][0].get("columnKind").is_none());
+        assert!(empty["runs"][0]["results"].as_array().unwrap().is_empty());
     }
 
     #[test]
