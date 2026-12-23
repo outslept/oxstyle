@@ -151,7 +151,7 @@ The junit formatter emits JUnit XML with one `<testsuite>` per file that has pro
 }
 ```
 
-The sarif formatter emits [SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/sarif-spec.html) JSON. Errors map to `error`, warnings to `warning`, and other severities to `note`. Rule descriptors include the rule's category, fixability and documentation URL when available. Locations are relative to the working directory with forward slashes, and columns are UTF-16 code units. A run with no problems still emits a valid SARIF log with an empty `results` array. `checkstyle`, `junit` and `sarif` are extensions beyond Stylelint's built-in formatters.
+The sarif formatter emits [SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/sarif-v2.1.0-errata01-os-complete.html) JSON. Errors map to `error`, warnings to `warning`, and other severities to `note`. Rule descriptors include the rule's category, fixability and documentation URL when available. Locations are relative to the working directory with forward slashes, and columns are UTF-16 code units. A run with no problems still emits a valid SARIF log with an empty `results` array. `checkstyle`, `junit` and `sarif` are extensions beyond Stylelint's built-in formatters.
 
 ## `json`
 
