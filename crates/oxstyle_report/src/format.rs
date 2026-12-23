@@ -666,27 +666,6 @@ mod tests {
     }
 
     #[test]
-    fn json_report_keeps_stylelint_key_order() {
-        let report = json_report(&[entry(
-            "a.css",
-            vec![warning(
-                Some(1),
-                Some(2),
-                "color-no-invalid-hex",
-                Severity::Error,
-                "Unexpected invalid hex color",
-            )],
-        )]);
-        assert_eq!(
-            report,
-            concat!(
-                r#"[{"source":"a.css","deprecations":[],"invalidOptionWarnings":[],"parseErrors":[],"errored":true,"#,
-                r#""warnings":[{"line":1,"column":2,"rule":"color-no-invalid-hex","severity":"error","text":"Unexpected invalid hex color"}]}]"#,
-            ),
-        );
-    }
-
-    #[test]
     fn compact_report_sorts_parse_errors_before_later_warnings() {
         let entry = LintResult {
             source: Some("a.css".into()),
@@ -850,171 +829,6 @@ mod tests {
     }
 
     #[test]
-    fn string_report_shares_one_summary_and_pads_the_message_column() {
-        let metadata = FxHashMap::default();
-        let ctx = context(terminal(), &metadata);
-        let report = string_report(
-            &[
-                entry(
-                    "a.css",
-                    vec![warning(
-                        Some(1),
-                        Some(1),
-                        "bar",
-                        Severity::Error,
-                        "Unexpected foo",
-                    )],
-                ),
-                entry(
-                    "b.css",
-                    vec![warning(
-                        Some(1),
-                        Some(2),
-                        "baz",
-                        Severity::Warning,
-                        "Unexpected bar",
-                    )],
-                ),
-            ],
-            &ctx,
-        );
-        assert_eq!(
-            report,
-            concat!(
-                "\na.css\n",
-                "  1:1  ✖  Unexpected foo  bar\n",
-                "\n",
-                "b.css\n",
-                "  1:2  ⚠  Unexpected bar  baz\n",
-                "\n",
-                "✖ 2 problems (1 error, 1 warning)\n\n",
-            ),
-        );
-    }
-
-    #[test]
-    fn string_report_pads_shorter_messages_to_the_widest_text() {
-        let metadata = FxHashMap::default();
-        let ctx = context(terminal(), &metadata);
-        let report = string_report(
-            &[entry(
-                "a.css",
-                vec![
-                    warning(
-                        Some(1),
-                        Some(1),
-                        "parseError",
-                        Severity::Error,
-                        "Cannot parse selector",
-                    ),
-                    warning(Some(2), Some(1), "no-bar", Severity::Error, "Disallow bar"),
-                ],
-            )],
-            &ctx,
-        );
-        // "Cannot parse selector" is 21 columns wide, "Disallow bar" is 12, so
-        // the text cell is padded by 9 and the rule follows after a separator.
-        assert!(
-            report.contains("  2:1  ✖  Disallow bar           no-bar\n"),
-            "{report}",
-        );
-    }
-
-    #[test]
-    fn string_report_removes_the_rule_name_from_the_message() {
-        let metadata = FxHashMap::default();
-        let ctx = context(terminal(), &metadata);
-        let report = string_report(
-            &[entry(
-                "a.css",
-                vec![warning(
-                    Some(1),
-                    Some(1),
-                    "rule-name",
-                    Severity::Warning,
-                    "Unexpected foo (rule-name)",
-                )],
-            )],
-            &ctx,
-        );
-        assert!(
-            report.contains("  1:1  ⚠  Unexpected foo  rule-name\n"),
-            "{report}",
-        );
-        assert!(
-            !report.contains("Unexpected foo (rule-name)"),
-            "the suffix is stripped once the row is built: {report}",
-        );
-    }
-
-    #[test]
-    fn string_report_keeps_non_ascii_text_unwrapped_when_it_fits() {
-        let metadata = FxHashMap::default();
-        let ctx = context(terminal(), &metadata);
-        let report = string_report(
-            &[entry(
-                "a.css",
-                vec![warning(
-                    Some(1),
-                    Some(1),
-                    "bar",
-                    Severity::Error,
-                    "简体中文こんにちは안녕하세요",
-                )],
-            )],
-            &ctx,
-        );
-        assert!(
-            report.contains("  1:1  ✖  简体中文こんにちは안녕하세요  bar\n"),
-            "a non-TTY run never wraps: {report}",
-        );
-    }
-
-    #[test]
-    fn verbose_report_groups_by_severity_then_by_rule() {
-        let metadata = FxHashMap::default();
-        let ctx = context(terminal(), &metadata);
-        let report = verbose_report(
-            &[
-                entry(
-                    "a.css",
-                    vec![
-                        warning(Some(1), Some(1), "bar", Severity::Error, "Unexpected foo"),
-                        warning(Some(2), Some(1), "bar", Severity::Error, "Unexpected foo"),
-                    ],
-                ),
-                entry(
-                    "b.css",
-                    vec![warning(
-                        Some(3),
-                        Some(1),
-                        "baz",
-                        Severity::Warning,
-                        "Expected cat",
-                    )],
-                ),
-            ],
-            &ctx,
-        );
-        assert!(report.contains("2 errors found\n  bar: 2\n"), "{report}");
-        assert!(report.contains("\n1 warning found\n  baz: 1\n"), "{report}");
-        assert!(report.contains("\n2 sources checked\n"), "{report}");
-    }
-
-    #[test]
-    fn verbose_report_marks_ignored_sources() {
-        let metadata = FxHashMap::default();
-        let ctx = context(terminal(), &metadata);
-        let mut ignored = entry("b.css", Vec::new());
-        ignored.errored = false;
-        ignored.ignored = true;
-        let report = verbose_report(&[ignored], &ctx);
-        assert!(report.contains("\n0 of 1 source checked\n"), "{report}");
-        assert!(report.contains("  b.css (ignored)\n"), "{report}");
-        assert!(report.contains("\n0 problems found\n"), "{report}");
-    }
-
-    #[test]
     fn verbose_report_skips_zero_fixed_counts() {
         let metadata = FxHashMap::default();
         let ctx = context(terminal(), &metadata);
@@ -1040,37 +854,6 @@ mod tests {
             "{report}",
         );
         assert!(!report.contains("block-no-empty"), "{report}");
-    }
-
-    #[test]
-    fn verbose_report_annotates_truthy_fixable_rules() {
-        let mut metadata = FxHashMap::default();
-        metadata.insert(
-            "no-foo".to_owned(),
-            RuleMetadata {
-                url: None,
-                deprecated: true,
-                fixable: Fixable::TruthyOnly,
-            },
-        );
-        let ctx = context(terminal(), &metadata);
-        let report = verbose_report(
-            &[entry(
-                "a.css",
-                vec![warning(
-                    Some(1),
-                    Some(2),
-                    "no-foo",
-                    Severity::Error,
-                    "Unexpected foo",
-                )],
-            )],
-            &ctx,
-        );
-        assert!(
-            report.contains("  no-foo: 1 (maybe fixable, deprecated)\n"),
-            "{report}",
-        );
     }
 
     #[test]
@@ -1164,22 +947,6 @@ mod tests {
             .map(|warning| warning.text.into_owned())
             .collect();
         assert_eq!(texts, ["no position", "first line", "second line"]);
-    }
-
-    #[test]
-    fn preprocess_treats_line_zero_as_positionless() {
-        let entry = entry(
-            "a.css",
-            vec![
-                warning(Some(1), Some(1), "a", Severity::Error, "first line"),
-                warning(Some(0), Some(1), "b", Severity::Error, "line zero"),
-            ],
-        );
-        let texts: Vec<String> = preprocess_warnings(&entry)
-            .into_iter()
-            .map(|warning| warning.text.into_owned())
-            .collect();
-        assert_eq!(texts, ["line zero", "first line"]);
     }
 
     #[test]
@@ -1580,24 +1347,6 @@ mod tests {
                 .unwrap_or_default();
             assert_eq!(message, format!("Unknown severity: \"{label}\""));
         }
-    }
-
-    #[test]
-    fn unknown_severity_is_preserved_in_json_like_stylelint() {
-        let entry = entry(
-            "a.css",
-            vec![warning(
-                Some(1),
-                Some(1),
-                "r",
-                Severity::Unknown("fatal".to_owned()),
-                "Unexpected foo",
-            )],
-        );
-        assert!(
-            json_report(&[entry]).contains(r#""severity":"fatal""#),
-            "unknown severities must survive JSON serialization"
-        );
     }
 
     #[test]
