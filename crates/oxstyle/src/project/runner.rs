@@ -84,7 +84,6 @@ pub(crate) fn lint_file_text_with_path(
     let mut rule_timings: Vec<RuleTiming> = Vec::new();
     let mut cursor = 0;
     let sections = style_sections(source, kind, syntax);
-    let mut section_output_len;
     for (index, section) in sections.iter().enumerate() {
         let previous_end = if index == 0 {
             0
@@ -112,7 +111,10 @@ pub(crate) fn lint_file_text_with_path(
             path,
             Some(embedded),
         );
-        section_output_len = section.text.len();
+        let section_output_len = outcome
+            .fixed
+            .as_deref()
+            .map_or(section.text.len(), str::len);
         for (rule, count) in outcome.fixed_rules {
             match fixed_rules.iter_mut().find(|(name, _)| *name == rule) {
                 Some((_, total)) => *total += count,
@@ -129,7 +131,6 @@ pub(crate) fn lint_file_text_with_path(
                 let origin = Origin::at(out, out.len());
                 let text = outcome.fixed.as_deref().unwrap_or(section.text);
                 out.push_str(text);
-                section_output_len = text.len();
                 cursor = section.start + section.text.len();
                 origin
             }
@@ -137,7 +138,9 @@ pub(crate) fn lint_file_text_with_path(
         };
         let html_section = (kind == FileKind::Html).then(|| oxc_css_parser::Span {
             start: origin.bytes,
-            end: origin.bytes + u32::try_from(section_output_len).unwrap_or(u32::MAX),
+            end: origin
+                .bytes
+                .saturating_add(u32::try_from(section_output_len).unwrap_or(u32::MAX)),
         });
         warnings.extend(
             outcome
@@ -371,7 +374,9 @@ impl Origin {
                 edit.span.start += self.bytes;
                 edit.span.end += self.bytes;
             }
-            fix.html_section = html_section.filter(|_| fix.node.is_some());
+            if fix.node.is_some() {
+                fix.html_section = html_section;
+            }
         }
         warning
     }
@@ -391,8 +396,10 @@ struct StyleSection<'a> {
     closes_on_host_line: bool,
 }
 
-/// Sections in source order. Skips `<script>` bodies and HTML comments, blank
-/// blocks, `<style src="…">`, and unsupported `lang` values (stylus, …).
+/// Sections in source order. Skips `<script>` bodies and HTML comments,
+/// `<style src="…">`, unsupported `lang` values (stylus, …), and blank blocks
+/// except in HTML, where empty `<style>` sections are kept so rules such as
+/// `no-empty-source` can report them.
 fn style_sections(source: &str, kind: FileKind, default_syntax: Syntax) -> Vec<StyleSection<'_>> {
     let bytes = source.as_bytes();
     let mut sections = Vec::new();
@@ -823,6 +830,29 @@ mod tests {
         assert_eq!(
             String::from_utf16(&units).unwrap(),
             "<p>色😀</p>\n<style>\na { color: #fff; }\n</style>\n"
+        );
+    }
+
+    #[test]
+    fn html_edit_info_follows_section_offsets() {
+        let source = "<span style=\"color: red;font-size: 16px;\"></span>\n<style>\n\tcolor: red;\n\tfont-size: 16px;\n</style>";
+        let config = resolved(r#"{"rules":{"declaration-empty-line-before":"always"}}"#);
+        let run = RunOptions {
+            compute_edit_info: true,
+            ..RunOptions::default()
+        };
+        let out = lint_file_text(source, FileKind::Html, None, &config, run);
+        let infos = edit_infos(source, &out.warnings);
+        assert_eq!(infos.len(), 2);
+        let inline = infos[0].as_ref().expect("inline style edit info");
+        assert_eq!(
+            (inline.range, inline.text.as_str()),
+            ([13, 26], "color: red;\n\nfo")
+        );
+        let block = infos[1].as_ref().expect("style block edit info");
+        assert_eq!(
+            (block.range, block.text.as_str()),
+            ([58, 89], "\tcolor: red;\n\n\tfont-size: 16px;\n")
         );
     }
 

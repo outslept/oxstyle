@@ -183,7 +183,7 @@ fn edit_info(source: &str, fix: &Fix) -> Option<(u32, u32, String)> {
 
 fn edit_info_with_index(source: &str, utf16: &Utf16Index, fix: &Fix) -> Option<(u32, u32, String)> {
     if let Some(section) = fix.html_section {
-        return stylelint_html_edit_info(source, utf16, fix, section);
+        return html_section_edit_info(source, utf16, fix, section);
     }
     let edit = fix.normalize_to_single_edit(source)?;
     let (start, end) = (edit.span.start as usize, edit.span.end as usize);
@@ -244,9 +244,10 @@ fn edit_info_with_index(source: &str, utf16: &Utf16Index, fix: &Fix) -> Option<(
     Some((utf16.offset(from), utf16.offset(to), text))
 }
 
-/// Stylelint's `computeEditInfo` for `postcss-html`: node offsets index the
-/// whole file, while the text diff is taken from the extracted CSS section.
-fn stylelint_html_edit_info(
+/// Edit info for an HTML embedded section: compatibility with Stylelint's
+/// `postcss-html` handling narrows the fix against the extracted section text
+/// while node and edit offsets index the whole file.
+fn html_section_edit_info(
     source: &str,
     utf16: &Utf16Index,
     fix: &Fix,
@@ -264,8 +265,10 @@ fn stylelint_html_edit_info(
     }
     let section_start = section.start as usize;
     let section_end = section.end as usize;
-    let local = source.get(section_start..section_end)?;
-    let local_units: Vec<u16> = local.encode_utf16().collect();
+    let local_units: Vec<u16> = source
+        .get(section_start..section_end)?
+        .encode_utf16()
+        .collect();
 
     let mut edits: Vec<&Edit> = fix.edits.iter().collect();
     edits.sort_by_key(|edit| (edit.span.start, edit.span.end));
@@ -277,9 +280,6 @@ fn stylelint_html_edit_info(
         if start < cursor || end > node_end || start > end {
             return None;
         }
-        if start > node_end {
-            return None;
-        }
         fixed_node.push_str(source.get(cursor..start)?);
         fixed_node.push_str(&edit.replacement);
         cursor = end;
@@ -288,43 +288,27 @@ fn stylelint_html_edit_info(
 
     let range_start = utf16.offset(node_start);
     let range_end = utf16.offset(node_end);
-    let slice_len = local_units.len();
-    let slice_start = (range_start as usize).min(slice_len);
-    let slice_end = (range_end as usize).min(slice_len).max(slice_start);
+    let slice_start = (range_start as usize).min(local_units.len());
+    let slice_end = (range_end as usize).min(local_units.len()).max(slice_start);
     let representation = &local_units[slice_start..slice_end];
     let text_units: Vec<u16> = fixed_node.encode_utf16().collect();
 
-    let mut start_offset = range_start;
-    let mut end_offset = range_end;
-    let mut replacement_start = 0usize;
-    for (index, &unit) in representation.iter().enumerate() {
-        let Some(&replacement) = text_units.get(index) else {
-            break;
-        };
-        if unit != replacement {
-            break;
-        }
-        start_offset += 1;
-        replacement_start += 1;
-    }
-    let mut replacement_end = text_units.len();
-    for index in 0..representation.len() {
-        let representation_index = representation.len() - 1 - index;
-        if representation_index < replacement_start {
-            break;
-        }
-        let Some(required_index) = text_units.len().checked_sub(1 + index) else {
-            break;
-        };
-        if required_index < replacement_start {
-            break;
-        }
-        if representation[representation_index] != text_units[required_index] {
-            break;
-        }
-        end_offset -= 1;
-        replacement_end -= 1;
-    }
+    let prefix = representation
+        .iter()
+        .zip(&text_units)
+        .take_while(|(old, new)| old == new)
+        .count();
+    let suffix = representation[prefix..]
+        .iter()
+        .rev()
+        .zip(text_units[prefix..].iter().rev())
+        .take_while(|(old, new)| old == new)
+        .count();
+    let mut start_offset = range_start.saturating_add(u32::try_from(prefix).unwrap_or(u32::MAX));
+    let mut end_offset = range_end.saturating_sub(u32::try_from(suffix).unwrap_or(u32::MAX));
+    let mut replacement_start = prefix;
+    let mut replacement_end = text_units.len() - suffix;
+    // Keep at least one unit of context around a range narrowed to nothing.
     if start_offset == end_offset {
         if start_offset > range_start {
             start_offset -= 1;
@@ -997,6 +981,46 @@ mod tests {
             non_overlapping_edit_info(source, &second, &mut seen),
             Some((6, 11, "COLOR".to_owned()))
         );
+    }
+
+    #[test]
+    fn html_section_edit_info_trims_common_prefix_and_suffix() {
+        let source = "abcdefghij";
+        let mut fix = Fix::single(span(1, 3), "XY").with_node(span(0, 4));
+        fix.html_section = Some(span(0, source.len() as u32));
+
+        assert_eq!(edit_info(source, &fix), Some((1, 3, "XY".to_owned())));
+    }
+
+    #[test]
+    fn html_section_edit_info_widens_a_pure_insertion() {
+        let source = "abcd";
+        let mut fix = Fix::single(span(0, 0), "X").with_node(span(0, 4));
+        fix.html_section = Some(span(0, source.len() as u32));
+
+        assert_eq!(edit_info(source, &fix), Some((0, 1, "Xa".to_owned())));
+    }
+
+    #[test]
+    fn html_section_edit_info_requires_a_valid_node_and_edits() {
+        let source = "abcdefghij";
+        let mut no_node = Fix::single(span(1, 3), "XY");
+        no_node.html_section = Some(span(0, source.len() as u32));
+        assert_eq!(edit_info(source, &no_node), None);
+
+        let mut outside_node = Fix::single(span(4, 6), "XY").with_node(span(0, 4));
+        outside_node.html_section = Some(span(0, source.len() as u32));
+        assert_eq!(edit_info(source, &outside_node), None);
+
+        let mut overlapping =
+            Fix::from_edits(vec![Edit::new(span(1, 4), "X"), Edit::new(span(3, 5), "Y")])
+                .with_node(span(0, 4));
+        overlapping.html_section = Some(span(0, source.len() as u32));
+        assert_eq!(edit_info(source, &overlapping), None);
+
+        let mut bad_section = Fix::single(span(1, 3), "XY").with_node(span(0, 4));
+        bad_section.html_section = Some(span(0, source.len() as u32 + 1));
+        assert_eq!(edit_info(source, &bad_section), None);
     }
 
     #[test]

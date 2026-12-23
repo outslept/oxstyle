@@ -173,14 +173,14 @@ pub fn visit_containers<'a>(
             comments,
             newline,
             None,
-            0,
-            inner_end,
-            stylesheet.statements,
+            ContainerBody {
+                inner_start: 0,
+                inner_end,
+                statements: stylesheet.statements,
+            },
             Vec::new(),
         );
-        if let Some(container) = container {
-            visit(&container, ctx);
-        }
+        visit(&container, ctx);
     }
     walk_statements(
         source,
@@ -380,29 +380,40 @@ fn build_container<'a>(
     if !block_slice.starts_with('{') || !block_slice.ends_with('}') {
         return None;
     }
-    build_container_from(
+    Some(build_container_from(
         source,
         comments,
         newline,
         at_rule_name,
-        block.span.start + 1,
-        block.span.end - 1,
-        block.statements,
+        ContainerBody {
+            inner_start: block.span.start + 1,
+            inner_end: block.span.end - 1,
+            statements: block.statements,
+        },
         children,
-    )
+    ))
 }
 
-#[allow(clippy::too_many_arguments)]
+/// The statement slice and its byte range inside a container's braces.
+struct ContainerBody<'a> {
+    inner_start: u32,
+    inner_end: u32,
+    statements: &'a [Statement<'a>],
+}
+
 fn build_container_from<'a>(
     source: &'a str,
     comments: &'a [oxc_css_parser::token::Comment<'a>],
     newline: &'static str,
     at_rule_name: Option<&'a str>,
-    inner_start: u32,
-    inner_end: u32,
-    statements: &'a [Statement<'a>],
+    body: ContainerBody<'a>,
     mut children: Vec<Child<'a>>,
-) -> Option<Container<'a>> {
+) -> Container<'a> {
+    let ContainerBody {
+        inner_start,
+        inner_end,
+        statements,
+    } = body;
     let inner = source
         .get(inner_start as usize..inner_end as usize)
         .unwrap_or("");
@@ -483,7 +494,7 @@ fn build_container_from<'a>(
         .rev()
         .find(|child| !child.kind.is_comment())
         .is_some_and(|child| child.semicolon_node && child.has_semicolon);
-    Some(Container {
+    Container {
         at_rule_name,
         inner_start,
         inner_end,
@@ -492,7 +503,7 @@ fn build_container_from<'a>(
         after,
         newline,
         original_semicolon,
-    })
+    }
 }
 
 fn push_comments<'a>(
