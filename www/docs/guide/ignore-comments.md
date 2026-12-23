@@ -132,7 +132,7 @@ A comment that names a rule configured with `reportDisables` is reported as a pr
 
 - A warning suppressed by a disable comment is not reported and does not contribute a fix from `--fix`.
 - Disable comments are recognized in embedded `<style>` blocks in Vue, Svelte, Astro and HTML files.
-- Directives must be in a valid order. If a directive is out of order (for example enabling a rule that is not disabled, or disabling a rule twice), Oxstyle currently drops all disable directives in that file instead of reporting a syntax error; this differs from Stylelint.
+- Directives must be in a valid order. If a directive is out of order (for example enabling a rule that is not disabled, or disabling a rule twice), Oxstyle reports a `CssSyntaxError` for the file, matching Stylelint.
 - A custom `configurationComment` replaces the built-in `oxstyle` and `stylelint` prefixes, so files using a custom prefix must update their comments.
 
 ## When to use a config override instead

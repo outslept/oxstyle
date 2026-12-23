@@ -147,9 +147,9 @@ Supported VS Code targets are `linux-x64`, `linux-arm64`, `alpine-x64`, `alpine-
 these targets and publishes them to the VS Code Marketplace and Open VSX through
 `.github/workflows/publish-vscode.yml`.
 
-The extension currently uses the same native language server as `oxstyle --lsp`. JavaScript or
-TypeScript configuration files, JavaScript plugins and custom syntax modules are part of the
-Oxstyle roadmap; the native server reads JSON configuration files and built-in syntaxes.
+The extension currently uses the same native language server as `oxstyle --lsp`. JavaScript and
+TypeScript configuration files are evaluated through Node.js when available; JavaScript
+plugins, custom syntax modules and processors are not executed.
 
 ## License
 

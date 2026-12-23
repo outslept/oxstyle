@@ -19,8 +19,54 @@ and other integrations.
 
 ## Installation
 
-Install the extension from Zed's extension marketplace, or install it locally as a dev extension
-from `editors/zed`.
+The extension is not published in the Zed extension marketplace yet. Install it from this
+checkout as a dev extension:
+
+1. Install Rust via [rustup](https://rustup.rs). Zed compiles extensions with the
+   `wasm32-wasip2` target and installs that target automatically when Rust is managed by
+   `rustup`. You can also install it yourself:
+
+   ```sh
+   rustup target add wasm32-wasip2
+   ```
+
+2. Open the command palette and run `zed: install dev extension` (or open the Extensions page
+   and click **Install Dev Extension**).
+
+3. Select this directory: `editors/zed` inside the Oxstyle checkout. It must be the directory
+   containing `extension.toml`.
+
+4. Zed builds the Rust extension to WebAssembly and loads it as the dev extension
+   `oxstyle-lsp`.
+
+After changing `editors/zed/src/lib.rs`, rebuild or reinstall the dev extension from the
+Extensions page (or run `zed: install dev extension` again).
+
+For the language server itself, use a locally built binary so you are testing the matching
+Oxstyle revision:
+
+```sh
+# from the repository root
+cargo build --locked --release --bin oxstyle
+```
+
+Then point the extension at the built executable in Zed settings:
+
+```json
+{
+  "lsp": {
+    "oxstyle": {
+      "binary": {
+        "path": "C:/path/to/oxstyle/target/release/oxstyle.exe"
+      }
+    }
+  }
+}
+```
+
+Use `target/release/oxstyle` on macOS and Linux. If `lsp.oxstyle.binary.path` is not set, the
+extension falls back to `oxstyle` on the worktree `PATH`, then to the matching GitHub release
+binary.
 
 ## Language server
 
@@ -138,19 +184,70 @@ Enable the Oxstyle fix-all code action in your language formatter chain:
 }
 ```
 
-## Publishing
+## Release metadata
 
-The extension is published under the ID `oxstyle-lsp` (language-server extensions use an `-lsp`
-suffix in the Zed registry). This directory is the extension root inside the Oxstyle repository,
-so the `zed-industries/extensions` entry points at the repository submodule with
-`path = "editors/zed"`. Each Oxstyle GitHub Release also attaches a prebuilt
-`oxstyle-zed-v<version>.tar.gz` archive containing `extension.toml` and `oxstyle_zed.wasm`.
-The extension code is MIT-licensed; see [`LICENSE`](LICENSE). The version and `CHANGELOG.md` are
-generated from `napi/CHANGELOG.md` by the release version script; do not update them manually.
+The extension is not published in the Zed extension marketplace; it is installed from this
+checkout as a dev extension. Its metadata uses the ID `oxstyle-lsp` (language-server
+extensions use an `-lsp` suffix in the Zed registry when published). This directory is the
+extension root inside the Oxstyle repository, so a future `zed-industries/extensions` entry
+can point at the repository submodule with `path = "editors/zed"`. Each Oxstyle GitHub Release
+also attaches a prebuilt `oxstyle-zed-v<version>.tar.gz` archive containing `extension.toml`
+and `oxstyle_zed.wasm`. The extension code is MIT-licensed; see [`LICENSE`](LICENSE). The
+version and `CHANGELOG.md` are generated from `napi/CHANGELOG.md` by the release version
+script; do not update them manually.
+
+## Usage guide
+
+1. Open a CSS, SCSS, Less or Sass file in a project. Oxstyle discovers
+   `.oxstylerc.json`, `.oxstylerc.jsonc`, `oxstyle.config.ts`, `oxstyle.config.mts` and
+   `.oxstyleignore` from the worktree, or uses `lsp.oxstyle.settings.config` when an inline
+   config is supplied.
+2. By default `css` and `postcss` are validated. Add `scss`, `less` or `sass` to
+   `lsp.oxstyle.settings.validate` and add `oxstyle` to the corresponding language server list:
+
+   ```json
+   {
+     "lsp": {
+       "oxstyle": {
+         "settings": {
+           "validate": ["css", "postcss", "scss", "less", "sass"]
+         }
+       }
+     },
+     "languages": {
+       "SCSS": { "language_servers": ["oxstyle", "..."] },
+       "LESS": { "language_servers": ["oxstyle", "..."] },
+       "Sass": { "language_servers": ["oxstyle", "..."] }
+     }
+   }
+   ```
+
+3. Diagnostics appear inline with rule codes and documentation links. Use the quick-fix menu to
+   apply fixable problems or insert an `oxstyle-disable` comment. Existing `stylelint-disable*`
+   comments are recognized too.
+4. To fix all auto-fixable problems on save, add the `source.fixAll.oxstyle` code action to a
+   language formatter chain:
+
+   ```json
+   {
+     "languages": {
+       "CSS": {
+         "formatter": [{ "code_action": "source.fixAll.oxstyle" }]
+       }
+     }
+   }
+   ```
+
+5. If diagnostics do not appear, run `zed: open log` or start Zed from a terminal with
+   `zed --foreground` and check that the configured binary accepts `--lsp`. The extension
+   default arguments are `["--lsp"]`; a custom `binary.arguments` array replaces that default,
+   so include `"--lsp"` in any custom arguments.
 
 ## Development
 
-Build and test the extension:
+The Zed dev extension build compiles the extension from source; you do not have to copy a
+`.wasm` file into `editors/zed` for **Install Dev Extension**. The manual build is useful for
+checking the release artifact and running tests:
 
 ```sh
 cd editors/zed
@@ -159,5 +256,8 @@ cargo clippy --locked --target wasm32-wasip2 -- -D warnings
 cargo build --locked --release --target wasm32-wasip2
 ```
 
-The Wasm artifact is written to `target/wasm32-wasip2/release/oxstyle_zed.wasm`. To test in Zed,
-open the extensions page, choose **Install Dev Extension**, and select `editors/zed`.
+The release Wasm artifact is written to `target/wasm32-wasip2/release/oxstyle_zed.wasm`.
+From the repository root, `just zed` runs the same test, lint and build steps. For a local
+end-to-end test, install `editors/zed` as a dev extension and set
+`lsp.oxstyle.binary.path` to `target/release/oxstyle` (`oxstyle.exe` on Windows) built from the
+same checkout.

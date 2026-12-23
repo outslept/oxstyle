@@ -27,9 +27,9 @@ npx oxstyle "src/**/*.css" --formatter json
 | `checkstyle` | Checkstyle XML report for CI servers and static-analysis dashboards. |
 | `junit` | JUnit XML report with one testsuite per file. |
 | `sarif` | SARIF 2.1.0 JSON report with rule metadata and source locations. |
-| `json` | A JSON array of file results using Stylelint's field names and ordering. |
+| `json` | A JSON array of file results using Stylelint's field names and ordering. **Default in the Node API** when no formatter is set. |
 | `tap` | TAP version 14 output with one test per file. |
-| `verbose` | The `string` report plus checked-source totals and per-rule counts. **Default in the Node API** when no formatter is set. |
+| `verbose` | The `string` report plus checked-source totals and per-rule counts. |
 
 An unknown formatter name fails the run with an error.
 

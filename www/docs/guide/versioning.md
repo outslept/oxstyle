@@ -18,7 +18,10 @@ A release ships:
 - **crates.io:** the `oxstyle`, `oxstyle_report`, `oxstyle_language_server` and `oxstyle_cli` crates through trusted publishing, published in dependency order.
 - **GitHub release:** standalone CLI archives for supported platforms, the Neovim plugin archive `oxstyle-nvim-v<version>.tar.gz`, and `SHA256SUMS`.
 - **VS Code extension:** platform-specific VSIX packages published to the VS Code Marketplace and Open VSX.
-- **Zed and Neovim integrations:** versioned with the same release; the Zed extension ID is `oxstyle-lsp`, and the Neovim plugin is distributed from the release archive.
+- **Zed and Neovim integrations:** versioned with the same release. The Zed extension archive is
+  `oxstyle-zed-v<version>.tar.gz` (installed from a checkout as a dev extension; not in the Zed
+  marketplace), the extension metadata ID is `oxstyle-lsp`, and the Neovim plugin is
+  distributed from the release archive.
 
 ## Adding a changeset
 
@@ -42,7 +45,7 @@ changeset version && node .github/scripts/sync-cargo-version.mjs
 
 Changesets updates `napi/package.json` and the canonical `napi/CHANGELOG.md`. The sync script then writes the same version into the Cargo workspace and `Cargo.lock`, the VS Code extension manifests, the Zed extension manifests and lockfile, and generates changelog copies for the Rust crates, tasks and editor extensions. Those changelogs are generated, not hand-maintained.
 
-Merging the release pull request runs `.github/workflows/release.yml`. It checks the repository, builds and tests all targets, packs and smoke-tests the npm packages, attests the standalone CLI archives, publishes the npm packages and the `oxstyle`, `oxstyle_report`, `oxstyle_language_server` and `oxstyle_cli` crates through trusted publishing, verifies the published npm package, and creates the `v<version>` GitHub release with the CLI archives, Neovim plugin archive and `SHA256SUMS`. It then calls the VS Code publishing workflow for the Marketplace and Open VSX.
+Merging the release pull request runs `.github/workflows/release.yml`. It checks the repository, builds and tests all targets, packs and smoke-tests the npm packages, attests the standalone CLI archives, publishes the npm packages and the `oxstyle`, `oxstyle_report`, `oxstyle_language_server` and `oxstyle_cli` crates through trusted publishing, verifies the published npm package, and creates the `v<version>` GitHub release with the CLI archives, Neovim plugin archive, Zed extension archive and `SHA256SUMS`. It then calls the VS Code publishing workflow for the Marketplace and Open VSX.
 
 Publishing prerequisites for maintainers:
 

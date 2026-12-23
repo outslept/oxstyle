@@ -81,6 +81,7 @@ paths and no piped input, Oxstyle prints help and exits 0.
 | `-q, --quiet` | Report only problems with `error` severity |
 | `--validate`, `--no-validate` | Fail or continue on config validation errors |
 | `--custom-syntax <NAME>` | Parse every file as a built-in syntax (`css`, `scss`, `sass`/`sugarss`, `less` and their `postcss-*` aliases) |
+| `--globby-options=<JSON>` | Control input glob matching (`braceExpansion`, `caseSensitiveMatch`, `dot`, `extglob`, `followSymbolicLinks` and `ignore`) |
 | `--stdin`, `--stdin-filename <PATH>` | Read from stdin; the virtual filename selects syntax and config lookup |
 | `--allow-empty-input` | Succeed when no files matched |
 | `--cache`, `--no-cache`, `--cache-location <PATH>`, `--cache-strategy <STRATEGY>` | Use or remove the lint cache; strategy is `metadata` or `content` |
@@ -94,6 +95,7 @@ paths and no piped input, Oxstyle prints help and exits 0.
 | `--max-warnings <N>`, `--deny-warnings`, `--silent` | Warning threshold, non-zero exit on warnings and diagnostic output suppression |
 | `-A, --allow <NAME>`, `-W, --warn <NAME>`, `-D, --deny <NAME>` | Ordered rule or category (`correctness`, `suspicious`, `style`, `restriction`, `all`) overrides |
 | `--ignore-disables` and `--report-needless-disables`, `--report-invalid-scope-disables`, `--report-descriptionless-disables`, `--report-unscoped-disables` | Ignore disable comments or report suspicious ones |
+| `--suppress[=<rule>]`, `--suppress-location <PATH>` | Suppress all problems or the named rules and record them in `oxstyle-suppressions.json` (experimental) |
 | `-o, --output-file <PATH>` | Also write the uncolored report to a file |
 | `--lsp` | Start the Oxstyle language server over stdio |
 
@@ -117,10 +119,11 @@ supports the same Node.js ranges as Stylelint 18 (`^22.22.2 || ^24.15.0 || >=26.
 TypeScript configs use Node.js native type stripping.
 
 Rules, `extends`, `overrides`, `ignoreFiles`, `defaultSeverity`, `languageOptions`,
-`referenceFiles`, `$import`, `$schema`, `plugins` and Stylelint's linter options use Stylelint's
-shapes. Unknown keys are errors. `plugins` accepts the built-in `stylelint-order`,
-`stylelint-scss`, `stylelint-less` and `@stylistic/stylelint-plugin` names; other entries warn
-and are ignored.
+`referenceFiles`, `customSyntax`, `$import`, `$schema`, `plugins` and Stylelint's linter
+options use Stylelint's shapes. Unknown keys are errors, except the compatibility-only
+Stylelint keys accepted with a warning or ignored as documented in the configuration
+reference. `plugins` accepts the built-in `stylelint-order`, `stylelint-scss`,
+`stylelint-less` and `@stylistic/stylelint-plugin` names; other entries warn and are ignored.
 
 `extends` accepts the built-in `stylelint-config-recommended`, `stylelint-config-standard`,
 `stylelint-config-modern` and SCSS/Less presets, relative JSON/JSONC and JS/TS files, packages
@@ -183,8 +186,9 @@ The extension in [`editors/zed`](editors/zed/README.md) provides Oxstyle linting
 diagnostics, quick fixes, disable-comment actions, fix-all code actions, formatting and
 disable-comment completions. The language server settings live under `lsp.oxstyle`. It uses an
 explicit `lsp.oxstyle.binary.path`, `oxstyle` on the worktree `PATH`, or downloads the matching
-Oxstyle release binary from GitHub. See the [extension README](editors/zed/README.md) for
-installation, settings and development instructions.
+Oxstyle release binary from GitHub. The extension is installed from `editors/zed` as a Zed dev extension (it is not in the Zed
+extension marketplace yet). See the [extension README](editors/zed/README.md) for the dev
+install steps, settings and development instructions.
 
 ### Neovim
 
@@ -219,7 +223,7 @@ runtime with Node; no `npm install` or fixture corpus is needed. Snapshots live 
 for suite and snapshot details.
 
 The current extraction covers 457 rule entries across the pinned suites and extracts 22,306
-cases. Of those, 21,932 evaluated cases pass in strict mode with 0 failures and 0 panics; 355
+cases. Of those, 22,253 evaluated cases pass in strict mode with 0 failures and 0 panics; 34
 need syntaxes outside the built-in set and 19 are skipped upstream. Formatter output is checked
 separately against the pinned Stylelint checkout by `tasks/conformance/scripts/formatters.mjs`.
 
