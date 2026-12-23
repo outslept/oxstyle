@@ -21,7 +21,7 @@ Oxstyle lints CSS, SCSS, Sass and Less with Stylelint's rules, configuration fil
 - **Stylelint-compatible output.** Rule options, warning text, positions, fixes, formatters and exit codes follow Stylelint 18.2.0.
 - **No Node.js for JSON configs.** JSON and JSONC configuration files are read natively. JavaScript and TypeScript configs are evaluated through Node.js when present.
 - **Fix safely.** `--fix` applies Stylelint-compatible fixes in strict mode. `--fix=lax` recovers and fixes files with syntax errors.
-- **Editor support.** The native language server powers the VS Code and Neovim integrations, and the Zed extension installed from `editors/zed`.
+- **Editor support.** The native language server powers the VS Code, Zed and Neovim integrations, published in separate repositories under the Oxstyle organization.
 - **Checked against upstream.** The conformance suite runs pinned Stylelint rule tests. See [Conformance and development](#conformance-and-development).
 
 ## Install
@@ -72,9 +72,9 @@ Full documentation lives at [oxstyle.vercel.app](https://oxstyle.vercel.app/).
 
 ## Editors
 
-- **VS Code:** the extension in [`editors/vscode`](editors/vscode/README.md) provides linting, quick fixes, formatting and workspace commands under `oxstyle.*`.
-- **Zed:** the extension in [`editors/zed`](editors/zed/README.md) is installed as a dev extension from that directory. It is not in the Zed extension marketplace yet.
-- **Neovim:** the plugin in [`editors/nvim`](editors/nvim/README.md) configures Neovim's LSP client and adds `:OxstyleFixAll`, `:OxstyleRestart`, `:OxstyleLintWorkspace` and `:OxstyleClearProblems`.
+- **VS Code:** the extension in [`oxstyle-vscode`](https://github.com/oxstyle/oxstyle-vscode) provides linting, quick fixes, formatting and workspace commands under `oxstyle.*`.
+- **Zed:** the extension in [`oxstyle-zed`](https://github.com/oxstyle/oxstyle-zed) is installed as a dev extension from that repository. It is not in the Zed extension marketplace yet.
+- **Neovim:** the plugin in [`oxstyle-nvim`](https://github.com/oxstyle/oxstyle-nvim) configures Neovim's LSP client and adds `:OxstyleFixAll`, `:OxstyleRestart`, `:OxstyleLintWorkspace` and `:OxstyleClearProblems`.
 - **Other editors:** start the language server over stdio with `oxstyle --lsp`.
 
 ## Conformance and development

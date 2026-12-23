@@ -59,7 +59,7 @@ The full `just check` command also uses the tools listed in the `justfile`: `car
 ### Setup
 
 ```sh
-git clone https://github.com/outslept/oxstyle.git
+git clone https://github.com/oxstyle/oxstyle.git
 cd oxstyle
 rustup show
 just
@@ -89,9 +89,7 @@ Rust, Node.js and `just`, and installs the toolchain pinned by `rust-toolchain.t
 - `crates/oxstyle_cli` owns argument parsing, output, exit codes and `--lsp`.
 - `napi/` contains the Node-API addon, TypeScript declarations and integration snapshots
   under `test/system/`.
-- `editors/vscode/` contains the TypeScript VS Code extension client for the language server.
-- `editors/zed/` contains the Rust Zed extension for the language server.
-- `editors/nvim/` contains the Lua Neovim plugin for the language server.
+- Editor integrations live in separate repositories under the [oxstyle organization](https://github.com/oxstyle): `oxstyle-vscode`, `oxstyle-zed` and `oxstyle-nvim`.
 - `www/` contains the VitePress site published at [oxstyle.vercel.app](https://oxstyle.vercel.app/).
   Generated rule pages are committed; run `pnpm --dir www run sync:rules` after changing rule
   metadata or docs.
@@ -112,10 +110,6 @@ just conformance       # run conformance suites and refresh snapshots
 just conformance-check # verify conformance snapshots with a release build
 just system-tests      # Node-API system tests (after building the Node-API package)
 just napi              # install, build and test the Node-API package
-just vscode            # install, build and test the VS Code extension
-just vscode-server     # build the release server and stage it into the extension
-just zed               # test, lint and build the Zed extension
-just nvim              # run the Neovim plugin headless tests
 just benchmark         # Criterion lint/fix pipeline benchmarks
 just deny              # dependency advisories, licenses and bans
 ```
@@ -306,10 +300,10 @@ checks workflow scripts, workflow security and dependency policy.
 
 Versions, `napi/CHANGELOG.md` and release notes are managed with
 [Changesets](https://github.com/changesets/changesets) in `.changeset/`. The workspace version
-in `Cargo.toml`, the npm package version in `napi/package.json` and the editor extension versions
-must all stay equal; `just check` runs `check-versions` to catch mismatches. Changelogs for the
-Rust crates under `crates/` and `tasks/` and the extensions under `editors/` are generated from
-`napi/CHANGELOG.md` during the release flow and must not be edited by hand.
+in `Cargo.toml` and the npm package version in `napi/package.json` must stay equal; `just check`
+runs `check-versions` to catch mismatches. Changelogs for the Rust crates under `crates/` and
+`tasks/` are generated from `napi/CHANGELOG.md` during the release flow and must not be edited by
+hand. Editor extensions are versioned and released independently in their own repositories.
 
 ### Adding a changeset
 
@@ -344,36 +338,34 @@ changeset version && node .github/scripts/sync-cargo-version.mjs
 ```
 
 Changesets updates `napi/package.json` and the canonical `napi/CHANGELOG.md`; the version script
-then writes the same version into the Cargo workspace and lockfile, the VS Code extension
-manifests, the Zed extension manifests and its lockfile, and generates `# Change Log` copies of
-`napi/CHANGELOG.md` for the Rust crates (`crates/*/CHANGELOG.md`, `tasks/*/CHANGELOG.md`) and
-the editor extensions (`editors/*/CHANGELOG.md`) so those changelogs stay generated rather than
-hand-maintained.
+then writes the same version into the Cargo workspace and lockfile, and generates `# Change Log`
+copies of `napi/CHANGELOG.md` for the Rust crates (`crates/*/CHANGELOG.md`,
+`tasks/*/CHANGELOG.md`) so those changelogs stay generated rather than hand-maintained.
 
 Merging the release pull request runs `.github/workflows/release.yml`. It checks the
 repository, builds and tests all targets, packs and smoke-tests the npm packages, attests the
 standalone CLI archives, publishes the npm packages and the `oxstyle`, `oxstyle_report`,
 `oxstyle_language_server` and `oxstyle_cli` crates through trusted publishing, verifies the
-published npm package, and creates the `v<version>` GitHub release with CLI archives, the
-Neovim plugin archive (`oxstyle-nvim-v<version>.tar.gz`) and `SHA256SUMS`. The crates are
-published in dependency order: `oxstyle`, then `oxstyle_report`, then
-`oxstyle_language_server`, then `oxstyle_cli`.
+published npm package, and creates the `v<version>` GitHub release with CLI archives and
+`SHA256SUMS`. The crates are published in dependency order: `oxstyle`, then `oxstyle_report`,
+then `oxstyle_language_server`, then `oxstyle_cli`.
 
-After the GitHub release is created, `release.yml` calls the reusable
-`.github/workflows/publish-vscode.yml` workflow. It packages platform-specific VSIX files from
-the release CLI archives and publishes them in two independent jobs:
+Editor extensions are released from their own repositories: `oxstyle-vscode`, `oxstyle-zed` and
+`oxstyle-nvim`. The VS Code repository's `.github/workflows/publish-vscode.yml` workflow packages
+platform-specific VSIX files from the core release CLI archives and publishes them in two
+independent jobs:
 
 - **VS Code Marketplace** uses the `vscode-marketplace` environment and GitHub OIDC trusted
   publishing (`vsce publish --oidc`).
 - **Open VSX** uses the `open-vsx` environment and GitHub OIDC trusted publishing
   (`ovsx publish --trusted-publishing`).
 
-Configure a publisher named `oxstyle` in both registries and register this repository/workflow as
-a trusted publisher for the extension before publishing VS Code extension releases. The jobs
-request `id-token: write`; no PAT secrets are required. The workflow can also be run manually from
-the Actions tab for an existing `v<version>` GitHub release with `publish: false` to build VSIX
-artifacts without publishing, or with `publish: true` to retry publishing. Republishing skips
-targets that already contain the version.
+Configure a publisher named `oxstyle` in both registries and register the `oxstyle-vscode`
+repository/workflow as a trusted publisher for the extension before publishing VS Code extension
+releases. The jobs request `id-token: write`; no PAT secrets are required. The workflow can be
+run manually from the Actions tab for an existing core `v<version>` GitHub release with
+`publish: false` to build VSIX artifacts without publishing, or with `publish: true` to retry
+publishing. Republishing skips targets that already contain the version.
 
 Creating the release pull request requires the repository setting "Allow GitHub Actions to
 create and approve pull requests" to be enabled.
@@ -405,7 +397,7 @@ the change before submitting it. Unreviewed or low-quality submissions may be cl
 
 ## Questions
 
-Use [GitHub Issues](https://github.com/outslept/oxstyle/issues) for bug reports, feature
+Use [GitHub Issues](https://github.com/oxstyle/oxstyle/issues) for bug reports, feature
 discussions and questions about the codebase. Including a minimal reproduction and the
 Stylelint behavior you expect usually gets a faster answer.
 

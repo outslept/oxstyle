@@ -5,7 +5,6 @@ members = [
     "tasks/conformance",
     "tasks/benchmark",
 ]
-exclude = ["editors/zed"]
 resolver = "3"
 
 [workspace.package]
@@ -13,7 +12,7 @@ version = "0.3.0"
 edition = "2024"
 rust-version = "1.100.0"
 authors = ["outslept"]
-repository = "https://github.com/outslept/oxstyle"
+repository = "https://github.com/oxstyle/oxstyle"
 homepage = "https://oxstyle.vercel.app/"
 license = "MIT"
 

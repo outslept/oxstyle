@@ -71,7 +71,6 @@ jobs:
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
               - 'napi/package.json'
-              - 'editors/vscode/package.json'
               - 'tasks/benchmark/package.json'
               - 'www/package.json'
             cargo:

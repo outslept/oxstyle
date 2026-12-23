@@ -9,7 +9,7 @@
 # Oxstyle language server
 
 [Language Server Protocol](https://microsoft.github.io/language-server-protocol/) server for
-[Oxstyle](https://github.com/outslept/oxstyle), a Stylelint-compatible CSS, SCSS, Sass and Less
+[Oxstyle](https://github.com/oxstyle/oxstyle), a Stylelint-compatible CSS, SCSS, Sass and Less
 linter written in Rust. The `oxstyle --lsp` command starts it, and it powers the VS Code, Zed and
 Neovim integrations.
 

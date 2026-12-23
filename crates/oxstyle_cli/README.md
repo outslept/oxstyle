@@ -8,7 +8,7 @@
 
 # Oxstyle CLI
 
-Command-line interface for [Oxstyle](https://github.com/outslept/oxstyle), a Stylelint-compatible
+Command-line interface for [Oxstyle](https://github.com/oxstyle/oxstyle), a Stylelint-compatible
 CSS, SCSS, Sass and Less linter written in Rust.
 
 This crate builds the `oxstyle` binary. It parses options, runs linting and fixing through the

@@ -10,7 +10,7 @@ Oxstyle ships a native language server. Start it over stdio with `oxstyle --lsp`
 
 ## Visual Studio Code
 
-Install the Oxstyle extension from the VS Code Marketplace or Open VSX, or build a platform-specific VSIX from `editors/vscode`.
+Install the Oxstyle extension from the VS Code Marketplace or Open VSX, or build a platform-specific VSIX from the [`oxstyle-vscode`](https://github.com/oxstyle/oxstyle-vscode) repository.
 
 Features:
 
@@ -27,7 +27,7 @@ The extension resolves a server in this order:
 1. `oxstyle.serverPath` (an executable or a JavaScript CLI module)
 2. A workspace-installed `oxstyle` npm package (`node_modules/oxstyle/src-js/cli.js`)
 3. A bundled platform binary
-4. A checkout build at `target/release/oxstyle` or `target/debug/oxstyle`
+4. A sibling core checkout build at `../oxstyle/target/release/oxstyle` or `../oxstyle/target/debug/oxstyle`
 5. `oxstyle` on `PATH`
 
 Common settings live under `oxstyle.*`:
@@ -80,18 +80,18 @@ The language server uses the same configuration discovery and built-in syntaxes 
 
 ## Zed
 
-The Zed extension is not published in the extension marketplace yet; install `editors/zed` as a dev extension from this repository. The extension metadata ID is `oxstyle-lsp` and settings live under `lsp.oxstyle`.
+The Zed extension is not published in the extension marketplace yet; install it as a dev extension from the [`oxstyle-zed`](https://github.com/oxstyle/oxstyle-zed) repository. The extension metadata ID is `oxstyle-lsp` and settings live under `lsp.oxstyle`.
 
 ### Install as a dev extension
 
 1. Install Rust via [rustup](https://rustup.rs). Zed compiles extensions with `wasm32-wasip2` and installs that target automatically when Rust is managed by `rustup`. You can also run `rustup target add wasm32-wasip2` yourself.
 2. Open the command palette and run `zed: install dev extension` (or open the Extensions page and click **Install Dev Extension**).
-3. Select `editors/zed` from the Oxstyle checkout — the directory containing `extension.toml`.
+3. Select the root of the `oxstyle-zed` checkout — the directory containing `extension.toml`.
 4. Zed builds the extension and loads it as the dev extension `oxstyle-lsp`.
 
 After changing the extension source, rebuild or reinstall it from the Extensions page. The dev installation compiles the extension itself, so no manual `.wasm` copy is needed.
 
-To test the language server from the same checkout, build the binary and point the extension at it:
+To test the language server from a core checkout, build the binary and point the extension at it:
 
 ```sh
 cargo build --locked --release --bin oxstyle
@@ -178,13 +178,13 @@ Run `zed: open log` in Zed, or start Zed from a terminal with `zed --foreground`
 
 ## Neovim
 
-The plugin requires Neovim 0.11 or newer because it uses `vim.lsp.config` and `vim.lsp.enable`. Add `editors/nvim` to your runtimepath, or unpack the `oxstyle-nvim-v<version>.tar.gz` release archive into a package directory.
+The plugin requires Neovim 0.11 or newer because it uses `vim.lsp.config` and `vim.lsp.enable`. Add the [`oxstyle-nvim`](https://github.com/oxstyle/oxstyle-nvim) repository to your runtimepath.
 
 With `lazy.nvim`:
 
 ```lua
 {
-  dir = '/path/to/oxstyle/editors/nvim',
+  dir = '/path/to/oxstyle-nvim',
   config = function()
     require('oxstyle').setup()
   end,

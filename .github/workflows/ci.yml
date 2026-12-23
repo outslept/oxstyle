@@ -40,9 +40,6 @@ jobs:
       rust: ${{ steps.outputs.outputs.rust }}
       conformance: ${{ steps.outputs.outputs.conformance }}
       native: ${{ steps.outputs.outputs.native }}
-      vscode: ${{ steps.outputs.outputs.vscode }}
-      zed: ${{ steps.outputs.outputs.zed }}
-      nvim: ${{ steps.outputs.outputs.nvim }}
     steps:
       - name: Checkout branch
         if: github.event_name == 'push'
@@ -78,10 +75,6 @@ jobs:
               - 'napi/build.rs'
               - 'napi/src/**'
               - 'napi/package.json'
-              - 'editors/vscode/package.json'
-              - 'editors/zed/extension.toml'
-              - 'editors/zed/Cargo.toml'
-              - 'editors/zed/Cargo.lock'
               - 'Cargo.toml'
               - 'Cargo.lock'
               - 'rust-toolchain.toml'
@@ -109,28 +102,6 @@ jobs:
               - 'rust-toolchain.toml'
               - '.cargo/**'
               - '.github/workflows/ci.yml'
-            vscode:
-              - '!**/*.md'
-              - 'editors/vscode/**'
-              - 'package.json'
-              - 'pnpm-lock.yaml'
-              - 'pnpm-workspace.yaml'
-              - '.github/workflows/ci.yml'
-            zed:
-              - '!**/*.md'
-              - 'editors/zed/**'
-              - 'rust-toolchain.toml'
-              - '.cargo/**'
-              - '.github/workflows/ci.yml'
-            nvim:
-              - '!**/*.md'
-              - 'editors/nvim/**'
-              - 'crates/**'
-              - 'Cargo.toml'
-              - 'Cargo.lock'
-              - 'rust-toolchain.toml'
-              - '.cargo/**'
-              - '.github/workflows/ci.yml'
       - name: Set change outputs
         id: outputs
         shell: bash
@@ -139,26 +110,17 @@ jobs:
           RUST: ${{ steps.filter.outputs.rust }}
           CONFORMANCE: ${{ steps.filter.outputs.conformance }}
           NATIVE: ${{ steps.filter.outputs.native }}
-          VSCODE: ${{ steps.filter.outputs.vscode }}
-          ZED: ${{ steps.filter.outputs.zed }}
-          NVIM: ${{ steps.filter.outputs.nvim }}
         run: |
           set -euo pipefail
           if [ "$EVENT_NAME" = 'workflow_dispatch' ] || [ "$EVENT_NAME" = 'merge_group' ] || [ "$EVENT_NAME" = 'workflow_call' ]; then
             RUST=true
             CONFORMANCE=true
             NATIVE=true
-            VSCODE=true
-            ZED=true
-            NVIM=true
           fi
           {
             echo "rust=${RUST:-false}"
             echo "conformance=${CONFORMANCE:-false}"
             echo "native=${NATIVE:-false}"
-            echo "vscode=${VSCODE:-false}"
-            echo "zed=${ZED:-false}"
-            echo "nvim=${NVIM:-false}"
           } >> "$GITHUB_OUTPUT"
 
   rust:
@@ -289,89 +251,6 @@ jobs:
       - run: cargo shear --locked --deny-warnings
         if: ${{ inputs.release || needs.changes.outputs.rust == 'true' }}
       - run: typos --config .typos.toml
-
-  vscode:
-    name: VS Code extension
-    needs: changes
-    if: ${{ inputs.release || (needs.changes.outputs.release_push != 'true' && needs.changes.outputs.vscode == 'true') }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version: '24.24.0'
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile --ignore-scripts
-      - run: pnpm --dir editors/vscode run typecheck
-      - run: pnpm --dir editors/vscode test
-      - run: pnpm --dir editors/vscode run build
-
-  zed:
-    name: Zed extension
-    needs: changes
-    if: ${{ inputs.release || (needs.changes.outputs.release_push != 'true' && needs.changes.outputs.zed == 'true') }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: editors/zed
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Add wasm target
-        run: rustup target add wasm32-wasip2
-      - name: Cache Cargo registry
-        if: ${{ !inputs.release }}
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-          key: cargo-registry-zed-${{ runner.os }}-${{ hashFiles('editors/zed/Cargo.lock', 'rust-toolchain.toml') }}
-          restore-keys: cargo-registry-zed-${{ runner.os }}-
-      - run: cargo test --locked
-      - run: cargo clippy --locked --target wasm32-wasip2 -- -D warnings
-      - run: cargo fmt -- --check
-      - run: cargo build --locked --release --target wasm32-wasip2
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: inputs.release
-        with:
-          name: zed-extension
-          path: editors/zed/target/wasm32-wasip2/release/oxstyle_zed.wasm
-          if-no-files-found: error
-          retention-days: 7
-
-  nvim:
-    name: Neovim plugin
-    needs: changes
-    if: ${{ inputs.release || (needs.changes.outputs.release_push != 'true' && needs.changes.outputs.nvim == 'true') }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: rhysd/action-setup-vim@6bdd3f21930f4d3603cae241f2addd0df566dad8 # v1.6.2
-        with:
-          neovim: true
-          version: v0.13.0
-      - name: Cache Cargo registry
-        if: ${{ !inputs.release }}
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-          key: cargo-registry-nvim-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
-          restore-keys: cargo-registry-nvim-${{ runner.os }}-
-      - run: cargo build --locked --bin oxstyle
-      - run: nvim --headless -u NONE -l test/run.lua
-        working-directory: editors/nvim
 
   native:
     name: Native (${{ matrix.target }})

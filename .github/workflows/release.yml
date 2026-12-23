@@ -194,7 +194,7 @@ jobs:
   npm:
     name: Publish npm packages
     needs: [check, pack]
-    if: needs.check.outputs.publish == 'true' && github.repository == 'outslept/oxstyle'
+    if: needs.check.outputs.publish == 'true' && github.repository == 'oxstyle/oxstyle'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: npm
@@ -246,7 +246,7 @@ jobs:
   crates:
     name: Publish crates
     needs: [check, build, security]
-    if: needs.check.outputs.publish == 'true' && github.repository == 'outslept/oxstyle'
+    if: needs.check.outputs.publish == 'true' && github.repository == 'oxstyle/oxstyle'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: crates
@@ -317,7 +317,7 @@ jobs:
   verify:
     name: Verify published npm package
     needs: [check, npm, crates]
-    if: needs.check.outputs.publish == 'true' && github.repository == 'outslept/oxstyle'
+    if: needs.check.outputs.publish == 'true' && github.repository == 'oxstyle/oxstyle'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -350,7 +350,7 @@ jobs:
   github-release:
     name: Publish GitHub release
     needs: [check, attest, npm, crates, verify]
-    if: needs.check.outputs.publish == 'true' && github.repository == 'outslept/oxstyle'
+    if: needs.check.outputs.publish == 'true' && github.repository == 'oxstyle/oxstyle'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -369,45 +369,11 @@ jobs:
           pattern: cli-*
           path: cli
           merge-multiple: true
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: zed-extension
-          path: zed
       - name: Generate release notes
         shell: bash
         env:
           VERSION: ${{ needs.check.outputs.version }}
         run: node .github/scripts/changelog-notes.mjs "$VERSION" "$RUNNER_TEMP/release-notes.md"
-      - name: Pack Neovim plugin
-        shell: bash
-        env:
-          VERSION: ${{ needs.check.outputs.version }}
-        run: |
-          set -euo pipefail
-          staging="$RUNNER_TEMP/nvim-package"
-          rm -rf "$staging"
-          mkdir -p "$staging/oxstyle.nvim"
-          cp -R editors/nvim/lsp editors/nvim/lua editors/nvim/plugin editors/nvim/doc "$staging/oxstyle.nvim/"
-          cp editors/nvim/README.md editors/nvim/LICENSE "$staging/oxstyle.nvim/"
-          if [[ -f editors/nvim/CHANGELOG.md ]]; then
-            cp editors/nvim/CHANGELOG.md "$staging/oxstyle.nvim/"
-          fi
-          tar -czf "$GITHUB_WORKSPACE/cli/oxstyle-nvim-v${VERSION}.tar.gz" -C "$staging" oxstyle.nvim
-      - name: Pack Zed extension
-        shell: bash
-        env:
-          VERSION: ${{ needs.check.outputs.version }}
-        run: |
-          set -euo pipefail
-          staging="$RUNNER_TEMP/zed-package"
-          rm -rf "$staging"
-          mkdir -p "$staging/oxstyle-zed"
-          cp editors/zed/extension.toml editors/zed/README.md editors/zed/LICENSE "$staging/oxstyle-zed/"
-          if [[ -f editors/zed/CHANGELOG.md ]]; then
-            cp editors/zed/CHANGELOG.md "$staging/oxstyle-zed/"
-          fi
-          cp zed/oxstyle_zed.wasm "$staging/oxstyle-zed/"
-          tar -czf "$GITHUB_WORKSPACE/cli/oxstyle-zed-v${VERSION}.tar.gz" -C "$staging" oxstyle-zed
       - name: Publish release assets
         shell: bash
         working-directory: cli
@@ -436,45 +402,3 @@ jobs:
               --notes-file "$NOTES_FILE" "${flags[@]}" \
               oxstyle-*.tar.gz SHA256SUMS
           fi
-
-  vscode:
-    name: Package VS Code extension
-    needs: [check, github-release]
-    if: needs.check.outputs.publish == 'true' && github.repository == 'outslept/oxstyle'
-    permissions:
-      contents: read
-      id-token: write # grants VS Code Marketplace and Open VSX trusted publishing
-    uses: ./.github/workflows/publish-vscode.yml # zizmor: ignore[self-repository] actionlint does not yet accept the $/... form
-    with:
-      version: ${{ needs.check.outputs.version }}
-      publish: true
-
-  vscode-release-assets:
-    name: Upload VS Code extension to release
-    needs: [check, vscode]
-    if: needs.check.outputs.publish == 'true' && github.repository == 'outslept/oxstyle'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write # uploads VSIX packages to the GitHub release
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          pattern: vscode-vsix-*
-          path: vsix
-          merge-multiple: true
-      - name: Attach VSIX packages to GitHub release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
-          VERSION: ${{ needs.check.outputs.version }}
-        run: |
-          set -euo pipefail
-          shopt -s nullglob
-          files=(vsix/*.vsix)
-          if [[ ${#files[@]} -eq 0 ]]; then
-            echo "no VSIX packages were downloaded" >&2
-            exit 1
-          fi
-          gh release upload "v${VERSION}" --repo "$REPOSITORY" --clobber "${files[@]}"

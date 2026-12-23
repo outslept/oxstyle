@@ -12,11 +12,11 @@
   ],
   "homepage": "https://oxstyle.vercel.app/",
   "bugs": {
-    "url": "https://github.com/outslept/oxstyle/issues"
+    "url": "https://github.com/oxstyle/oxstyle/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/outslept/oxstyle.git",
+    "url": "git+https://github.com/oxstyle/oxstyle.git",
     "directory": "napi"
   },
   "license": "MIT",

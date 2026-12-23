@@ -9,7 +9,7 @@
 # Oxstyle report
 
 Shared result model and report formatters for
-[Oxstyle](https://github.com/outslept/oxstyle), a Stylelint-compatible CSS, SCSS, Sass and Less
+[Oxstyle](https://github.com/oxstyle/oxstyle), a Stylelint-compatible CSS, SCSS, Sass and Less
 linter.
 
 - `Report`, `LintResult`, `Warning`, `Severity` and `RuleMetadata` types shared by the CLI and
