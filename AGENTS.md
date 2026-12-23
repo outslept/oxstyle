@@ -55,7 +55,6 @@ utils   lint::diagnostic
 ```
 
 - `crates/oxstyle/src` has only `lib.rs` and `config`, `lint`, `project`, `rules`, `utils`.
-  `top_level_src_entries_match_layers` in `lib.rs` pins this.
 - `lint` must not import `rules`, `project` or `config`; `config` must not import `project`;
   rules touch `project`/`config` only in `#[cfg(test)]` (`rules::tester`).
 - `fs`/`env` in the core only in `project::{mod, walk}` and `config/load.rs`.

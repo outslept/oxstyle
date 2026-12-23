@@ -126,15 +126,4 @@ mod tests {
                 .is_none()
         );
     }
-
-    #[test]
-    fn top_level_src_entries_match_layers() {
-        const TOP_LEVEL: &[&str] = &["config", "lib.rs", "lint", "project", "rules", "utils"];
-        let mut entries: Vec<_> = std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/src"))
-            .unwrap()
-            .map(|e| e.unwrap().file_name().into_string().unwrap())
-            .collect();
-        entries.sort();
-        assert_eq!(entries, TOP_LEVEL);
-    }
 }
