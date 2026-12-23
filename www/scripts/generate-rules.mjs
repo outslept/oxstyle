@@ -476,7 +476,7 @@ function extractKnownDifferences(body) {
  * heading and intro paragraph, rewrites relative links to repository URLs or
  * local rule pages, and converts GitHub alert syntax to blockquote labels.
  */
-function transformUpstreamReadme(raw, { groupId, slug, spec, knownSlugs }) {
+function transformUpstreamReadme(raw, { groupId, slug, spec, knownSlugs, stylisticSlugs }) {
   let text = raw.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
   text = text.replace(/<!--[\s\S]*?-->/g, "");
   const lines = text.split("\n");
@@ -501,10 +501,7 @@ function transformUpstreamReadme(raw, { groupId, slug, spec, knownSlugs }) {
 
     // stylelint.io only documents core rules.
     const coreRule = target.match(/^https:\/\/stylelint\.io\/user-guide\/rules\/([^/#]+)$/);
-    if (coreRule && 
-        
-        
-        .has(coreRule[1])) {
+    if (coreRule && stylisticSlugs.has(coreRule[1])) {
       return `[${label}](/rules/stylistic/${coreRule[1]})`;
     }
     if (/^(https?:|mailto:)/.test(target)) return full;
