@@ -35,10 +35,8 @@ Never hide a known difference: fix it, or pin it in a test named
 - `crates/oxstyle_cli` - `oxstyle` binary, argument parsing, printing, exit codes, `--lsp`.
 - `napi/` - Node bindings and Node-API system tests; `tasks/` - conformance runner,
   pipeline benchmarks and Stylelint comparison benchmarks.
-- `editors/vscode/` - TypeScript VS Code client for the language server (settings and commands
-  under `oxstyle.*`).
-- `editors/zed/` - Rust/Zed extension for `oxstyle`, with settings under `lsp.oxstyle`.
-- `editors/nvim/` - Lua Neovim plugin for `oxstyle`, configured with `require('oxstyle').setup()`.
+- `oxstyle-vscode`, `oxstyle-zed`, `oxstyle-nvim` - editor integrations, maintained in
+  separate repositories under the `oxstyle` organization.
 
 Core library layers (dependencies point down only; a lower layer never names a higher one):
 

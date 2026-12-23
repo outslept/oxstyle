@@ -52,104 +52,6 @@ function updateCargoWorkspaceVersion(text) {
   return output
 }
 
-function updateVersionInSection(text, sectionName) {
-  const newline = newlineOf(text)
-  let section = ''
-  let updated = false
-  const output = text
-    .split(/\r?\n/)
-    .map((line) => {
-      const trimmed = line.trim()
-      if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
-        section = trimmed
-        return line
-      }
-      if (section === sectionName && /^version\s*=/.test(trimmed)) {
-        updated = true
-        return line.replace(/(version\s*=\s*")[^"]*(")/, `$1${version}$2`)
-      }
-      return line
-    })
-    .join(newline)
-  if (!updated) {
-    console.error(`TOML file has no version in ${sectionName}`)
-    process.exit(1)
-  }
-  return output
-}
-
-function updateTopLevelTomlVersion(text) {
-  const newline = newlineOf(text)
-  let inSection = false
-  let updated = false
-  const output = text
-    .split(/\r?\n/)
-    .map((line) => {
-      const trimmed = line.trim()
-      if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
-        inSection = true
-        return line
-      }
-      if (!inSection && /^version\s*=/.test(trimmed)) {
-        updated = true
-        return line.replace(/(version\s*=\s*")[^"]*(")/, `$1${version}$2`)
-      }
-      return line
-    })
-    .join(newline)
-  if (!updated) {
-    console.error('extension.toml has no top-level version')
-    process.exit(1)
-  }
-  return output
-}
-
-// Cargo.lock has no public edit API, so patch the single [[package]] block with
-// the requested name instead of reserializing the lockfile.
-function updateLockPackageVersion(text, packageName) {
-  const newline = newlineOf(text)
-  const lines = text.split(/\r?\n/)
-  let updated = false
-  let index = 0
-  while (index < lines.length) {
-    if (lines[index].trim() !== '[[package]]') {
-      index += 1
-      continue
-    }
-    let end = index + 1
-    while (end < lines.length && lines[end].trim() !== '[[package]]') {
-      end += 1
-    }
-    const isPackage = lines
-      .slice(index + 1, end)
-      .some((line) => line.trim() === `name = "${packageName}"`)
-    if (isPackage) {
-      for (let lineIndex = index + 1; lineIndex < end; lineIndex += 1) {
-        if (/^version\s*=/.test(lines[lineIndex].trim())) {
-          lines[lineIndex] = lines[lineIndex].replace(
-            /(version\s*=\s*")[^"]*(")/,
-            `$1${version}$2`,
-          )
-          updated = true
-          break
-        }
-      }
-    }
-    index = end
-  }
-  if (!updated) {
-    console.error(`Cargo.lock has no version for package ${packageName}`)
-    process.exit(1)
-  }
-  return lines.join(newline)
-}
-
-function updatePackageJsonVersion(text) {
-  const json = JSON.parse(text)
-  json.version = version
-  return `${JSON.stringify(json, null, 2)}\n`
-}
-
 function renderGeneratedChangelog(label) {
   const source = readFileSync(`${napiDir}/CHANGELOG.md`, 'utf8').trimEnd()
   const lines = source.split(/\r?\n/)
@@ -192,23 +94,10 @@ function generatedFile(path, content) {
   return { path, content, generated: true }
 }
 
-const generatedChangelogs = [
-  { path: `${root}/editors/vscode/CHANGELOG.md`, label: 'the VS Code extension' },
-  { path: `${root}/editors/zed/CHANGELOG.md`, label: 'the Zed extension' },
-  { path: `${root}/editors/nvim/CHANGELOG.md`, label: 'the Neovim plugin' },
-  ...cargoCrateChangelogs(),
-]
+const generatedChangelogs = cargoCrateChangelogs()
 
 const updates = [
   updateFile(`${root}/Cargo.toml`, updateCargoWorkspaceVersion),
-  updateFile(`${root}/editors/vscode/package.json`, updatePackageJsonVersion),
-  updateFile(`${root}/editors/zed/extension.toml`, updateTopLevelTomlVersion),
-  updateFile(`${root}/editors/zed/Cargo.toml`, (text) =>
-    updateVersionInSection(text, '[package]'),
-  ),
-  updateFile(`${root}/editors/zed/Cargo.lock`, (text) =>
-    updateLockPackageVersion(text, 'oxstyle-zed'),
-  ),
   ...generatedChangelogs.map(({ path, label }) =>
     generatedFile(path, renderGeneratedChangelog(label)),
   ),

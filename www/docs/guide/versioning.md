@@ -6,22 +6,25 @@ outline: deep
 
 # Versioning
 
-Oxstyle uses [Changesets](https://github.com/changesets/changesets) to version the workspace. Every published package and editor extension shares the same version; the site navigation reads the current version from the root `Cargo.toml`.
+Oxstyle uses [Changesets](https://github.com/changesets/changesets) to version the core workspace. Every published core package shares the same version; the site navigation reads the current version from the root `Cargo.toml`.
 
-All versions, `napi/CHANGELOG.md` and release notes are managed by release tooling. Do not edit the version in `Cargo.toml`, `Cargo.lock`, `napi/package.json` or the editor manifests by hand.
+Editor integrations live in separate repositories under the [oxstyle organization](https://github.com/oxstyle): [`oxstyle-vscode`](https://github.com/oxstyle/oxstyle-vscode), [`oxstyle-zed`](https://github.com/oxstyle/oxstyle-zed) and [`oxstyle-nvim`](https://github.com/oxstyle/oxstyle-nvim). They are versioned and released independently from the core.
+
+All core versions, `napi/CHANGELOG.md` and release notes are managed by release tooling. Do not edit the version in `Cargo.toml`, `Cargo.lock` or `napi/package.json` by hand.
 
 ## What is published
 
-A release ships:
+A core release ships:
 
 - **npm packages:** the `oxstyle` package, including the CLI binary, Node API, TypeScript declarations and `configuration_schema.json`, plus its platform-specific native binding packages.
 - **crates.io:** the `oxstyle`, `oxstyle_report`, `oxstyle_language_server` and `oxstyle_cli` crates through trusted publishing, published in dependency order.
-- **GitHub release:** standalone CLI archives for supported platforms, the Neovim plugin archive `oxstyle-nvim-v<version>.tar.gz`, and `SHA256SUMS`.
-- **VS Code extension:** platform-specific VSIX packages published to the VS Code Marketplace and Open VSX.
-- **Zed and Neovim integrations:** versioned with the same release. The Zed extension archive is
-  `oxstyle-zed-v<version>.tar.gz` (installed from a checkout as a dev extension; not in the Zed
-  marketplace), the extension metadata ID is `oxstyle-lsp`, and the Neovim plugin is
-  distributed from the release archive.
+- **GitHub release:** standalone CLI archives for supported platforms and `SHA256SUMS`.
+
+Editor integrations are distributed from their own repositories:
+
+- **VS Code extension:** platform-specific VSIX packages are published to the VS Code Marketplace and Open VSX from `oxstyle-vscode`.
+- **Zed extension:** installed as a dev extension from `oxstyle-zed`. The extension metadata ID is `oxstyle-lsp` and it downloads the matching Oxstyle binary from core GitHub releases.
+- **Neovim plugin:** installed from `oxstyle-nvim`.
 
 ## Adding a changeset
 
@@ -43,15 +46,15 @@ A push to `main` runs the Changesets action and creates or updates the `ci: rele
 changeset version && node .github/scripts/sync-cargo-version.mjs
 ```
 
-Changesets updates `napi/package.json` and the canonical `napi/CHANGELOG.md`. The sync script then writes the same version into the Cargo workspace and `Cargo.lock`, the VS Code extension manifests, the Zed extension manifests and lockfile, and generates changelog copies for the Rust crates, tasks and editor extensions. Those changelogs are generated, not hand-maintained.
+Changesets updates `napi/package.json` and the canonical `napi/CHANGELOG.md`. The sync script then writes the same version into the Cargo workspace and `Cargo.lock`, and generates changelog copies for the Rust crates and tasks. Those changelogs are generated, not hand-maintained.
 
-Merging the release pull request runs `.github/workflows/release.yml`. It checks the repository, builds and tests all targets, packs and smoke-tests the npm packages, attests the standalone CLI archives, publishes the npm packages and the `oxstyle`, `oxstyle_report`, `oxstyle_language_server` and `oxstyle_cli` crates through trusted publishing, verifies the published npm package, and creates the `v<version>` GitHub release with the CLI archives, Neovim plugin archive, Zed extension archive and `SHA256SUMS`. It then calls the VS Code publishing workflow for the Marketplace and Open VSX.
+Merging the release pull request runs `.github/workflows/release.yml`. It checks the repository, builds and tests all targets, packs and smoke-tests the npm packages, attests the standalone CLI archives, publishes the npm packages and the `oxstyle`, `oxstyle_report`, `oxstyle_language_server` and `oxstyle_cli` crates through trusted publishing, verifies the published npm package, and creates the `v<version>` GitHub release with the CLI archives and `SHA256SUMS`. Editor extensions are released independently from their own repositories.
 
 Publishing prerequisites for maintainers:
 
 - The repository must allow GitHub Actions to create and approve pull requests for the release PR.
-- npm, crates.io, VS Code Marketplace and Open VSX use trusted publishing with GitHub OIDC; no long-lived publish tokens are required.
-- The VS Code publisher `oxstyle` must be configured in both extension registries and registered as a trusted publisher for the repository.
+- npm and crates.io use trusted publishing with GitHub OIDC; no long-lived publish tokens are required.
+- The VS Code publisher `oxstyle` must be configured in both extension registries and `oxstyle-vscode` registered as a trusted publisher.
 
 Republishing skips targets that already contain the version, so a failed publish can be retried.
 

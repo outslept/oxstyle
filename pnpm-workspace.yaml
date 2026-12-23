@@ -1,11 +1,9 @@
 packages:
   - napi
-  - editors/vscode
   - tasks/benchmark
   - www
 
 allowBuilds:
-  "@vscode/vsce-sign": true
   esbuild: true
 
 blockExoticSubdeps: false

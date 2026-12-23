@@ -9,12 +9,3 @@
 /napi/*.tgz
 /napi/src-js/*.tgz
 tasks/conformance/repos/
-
-/editors/vscode/node_modules/
-/editors/vscode/dist/
-/editors/vscode/bin/
-/editors/vscode/test-dist/
-/editors/vscode/dist-vsix/
-/editors/vscode/*.vsix
-/editors/zed/target/
-/editors/zed/*.wasm

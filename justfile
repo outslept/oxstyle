@@ -108,46 +108,6 @@ napi-test:
 # Node-API tests never build without the .node binary, so chain the install.
 napi: napi-install napi-build napi-test
 
-# --- VS Code extension -------------------------------------------------------
-
-vscode-install:
-    pnpm install --frozen-lockfile --ignore-scripts
-
-vscode-build:
-    pnpm --dir editors/vscode run build
-
-vscode-test:
-    pnpm --dir editors/vscode run typecheck
-    pnpm --dir editors/vscode test
-
-vscode: vscode-install vscode-build vscode-test
-
-# Build the server and copy it into the extension for packaging or local F5 runs.
-vscode-server: build
-    pnpm --dir editors/vscode run stage-server
-
-# --- Zed extension -----------------------------------------------------------
-
-[working-directory: 'editors/zed']
-zed-test:
-    cargo test --locked
-    cargo clippy --locked --target wasm32-wasip2 -- -D warnings
-    cargo fmt -- --check
-
-[working-directory: 'editors/zed']
-zed-build:
-    cargo build --locked --release --target wasm32-wasip2
-
-zed: zed-test zed-build
-
-# --- Neovim plugin -----------------------------------------------------------
-
-[working-directory: 'editors/nvim']
-nvim-test:
-    nvim --headless -u NONE -l test/run.lua
-
-nvim: nvim-test
-
 # --- Release hygiene ---------------------------------------------------------
 
 # The same check the CI `rust` job runs before anything else (cross-platform via Node).
