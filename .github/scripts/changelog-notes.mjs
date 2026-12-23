@@ -1,7 +1,4 @@
 #!/usr/bin/env node
-// Extract the Changesets changelog section for a version as GitHub release notes.
-//
-// Usage: node .github/scripts/changelog-notes.mjs <version> <output-file>
 
 import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'

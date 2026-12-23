@@ -27,7 +27,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
-      contents: read # Checks out the branch for push change detection.
+      contents: read
       pull-requests: read # Lists changed files for the paths filter.
     outputs:
       release_push: ${{ steps.release_push.outputs.release_push || 'false' }}
@@ -49,7 +49,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           REF_TYPE: ${{ github.ref_type }}
           BEFORE_SHA: ${{ github.event.before }}
-        run: bash .github/scripts/is-release-push.sh >> "$GITHUB_OUTPUT"
+        run: bash .github/scripts/release-decision.sh >> "$GITHUB_OUTPUT"
       - name: Detect changed areas
         id: filter
         if: ${{ (github.event_name == 'pull_request' || github.event_name == 'push') && steps.release_push.outputs.release_push != 'true' }}

@@ -1,12 +1,4 @@
 #!/usr/bin/env node
-// Keep every release-tracked version and generated changelog in sync with napi/package.json.
-//
-// Run after `changeset version`: changesets updates napi/package.json and
-// napi/CHANGELOG.md; this script propagates the version to the Cargo workspace,
-// the VS Code and Zed extensions, and generates the per-crate and per-extension
-// CHANGELOG.md copies from napi/CHANGELOG.md.
-//
-// Pass --check to verify the files are already in sync without writing them.
 
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
@@ -24,14 +16,10 @@ if (typeof version !== 'string' || version.length === 0) {
   process.exit(1)
 }
 
-// Preserve each file's existing line endings instead of rewriting files across
-// platforms.
 function newlineOf(text) {
   return text.includes('\r\n') ? '\r\n' : '\n'
 }
 
-// Only the workspace package version and path dependencies in
-// `[workspace.dependencies]` follow the release version.
 function updateCargoWorkspaceVersion(text) {
   const newline = newlineOf(text)
   let section = ''
@@ -169,15 +157,11 @@ function renderGeneratedChangelog(label) {
     console.error('napi/CHANGELOG.md has no heading')
     process.exit(1)
   }
-  // Keep Changesets content, replace the package heading, and mark the copy as
-  // generated so hand edits are clearly out of place.
   lines[0] = '# Change Log'
   const marker = `<!-- Generated for ${label} from napi/CHANGELOG.md by .github/scripts/sync-cargo-version.mjs. Do not edit manually. -->`
   return `${lines[0]}\n\n${marker}\n\n${lines.slice(1).join('\n').replace(/^\n+/, '')}\n`
 }
 
-// Discover crates from their Cargo.toml instead of maintaining a list; sorting
-// keeps generated reports and diffs stable.
 function cargoCrateChangelogs() {
   const entries = []
   for (const group of ['crates', 'tasks']) {
@@ -240,7 +224,6 @@ for (const update of updates) {
   }
   if (current === update.content) continue
   if (check) {
-    // Generated changelogs may not exist yet; the sync step creates them.
     if (current === null && update.generated) continue
     mismatches.push(update.path.replace(`${root}/`, ''))
   } else {

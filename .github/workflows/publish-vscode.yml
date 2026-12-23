@@ -151,7 +151,7 @@ jobs:
     timeout-minutes: 15
     environment: vscode-marketplace
     permissions:
-      contents: read # checks out the publishing tooling
+      contents: read
       id-token: write # VS Code Marketplace trusted publishing
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -191,7 +191,7 @@ jobs:
     timeout-minutes: 15
     environment: open-vsx
     permissions:
-      contents: read # checks out the publishing tooling
+      contents: read
       id-token: write # Open VSX trusted publishing
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

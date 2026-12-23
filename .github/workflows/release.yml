@@ -92,56 +92,15 @@ jobs:
           DRY_RUN: ${{ inputs.dry-run }}
         run: |
           set -euo pipefail
-
           node .github/scripts/sync-cargo-version.mjs --check
-          version=$(jq -er .version napi/package.json)
-
-          if [[ $EVENT_NAME == push && $REF_TYPE == tag && $REF_NAME != "v$version" ]]; then
-            printf '::error::Expected release tag v%s, got %s\n' "$version" "$REF_NAME" >&2
-            exit 1
-          fi
-
-          run=true
-          if [[ $EVENT_NAME == push && $REF_TYPE == branch ]]; then
-            previous_version=""
-            if [[ $BEFORE_SHA =~ ^[0-9a-f]{40}$ && $BEFORE_SHA != 0000000000000000000000000000000000000000 ]] &&
-              git cat-file -e "${BEFORE_SHA}^{commit}" 2> /dev/null; then
-              previous_version=$(git show "${BEFORE_SHA}:napi/package.json" 2> /dev/null |
-                jq -r '.version // empty' || true)
-            fi
-            if [[ -n $previous_version && $previous_version == "$version" ]]; then
-              echo "Version $version was not bumped in this push; skipping release."
-              run=false
-            fi
-            if [[ $run == true ]] &&
-              git rev-parse --verify --quiet "refs/tags/v$version" > /dev/null; then
-              echo "Tag v$version already exists; skipping release."
-              run=false
-            fi
-          fi
-
-          dry_run=false
-          if [[ $EVENT_NAME == workflow_dispatch && ${DRY_RUN:-false} == true ]]; then
-            dry_run=true
-          fi
-
-          publish=false
-          if [[ $run == true && $dry_run == false ]]; then
-            publish=true
-          fi
-
-          {
-            echo "version=$version"
-            echo "run=$run"
-            echo "publish=$publish"
-          } >> "$GITHUB_OUTPUT"
+          bash .github/scripts/release-decision.sh >> "$GITHUB_OUTPUT"
 
   build:
     name: Build
     needs: check
     if: needs.check.outputs.run == 'true'
     permissions:
-      contents: read # Allows checkout jobs in the reusable CI workflow.
+      contents: read
       pull-requests: read # Allows the changed-files filter job in the reusable CI workflow.
     uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository] actionlint does not yet accept the $/... form
     with:
@@ -152,7 +111,7 @@ jobs:
     needs: check
     if: needs.check.outputs.run == 'true'
     permissions:
-      contents: read # Allows checkout jobs in the reusable security workflow.
+      contents: read
       pull-requests: read # Allows the changed-files filter job in the reusable security workflow.
     uses: ./.github/workflows/security.yml # zizmor: ignore[self-repository] actionlint does not yet accept the $/... form
     with:
@@ -165,7 +124,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
-      contents: read # checks out the CLI artifacts for attestation
+      contents: read
       id-token: write # OIDC token for the build provenance attestation
       attestations: write # stores the build provenance attestation
     steps:
@@ -240,7 +199,7 @@ jobs:
     timeout-minutes: 15
     environment: npm
     permissions:
-      contents: read # checks out the npm publication helpers
+      contents: read
       id-token: write # npm trusted publishing
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -292,7 +251,7 @@ jobs:
     timeout-minutes: 30
     environment: crates
     permissions:
-      contents: read # checks out the crate sources
+      contents: read
       id-token: write # crates.io trusted publishing
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -483,7 +442,7 @@ jobs:
     needs: [check, github-release]
     if: needs.check.outputs.publish == 'true' && github.repository == 'outslept/oxstyle'
     permissions:
-      contents: read # downloads release assets in the extension workflow
+      contents: read
       id-token: write # grants VS Code Marketplace and Open VSX trusted publishing
     uses: ./.github/workflows/publish-vscode.yml # zizmor: ignore[self-repository] actionlint does not yet accept the $/... form
     with:

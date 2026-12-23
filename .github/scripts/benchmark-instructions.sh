@@ -1,14 +1,8 @@
 #!/usr/bin/env bash
-# Count executed instructions for the criterion benchmarks and compare two runs.
-#
 # criterion2's `callgrind` feature marks the measured routine with Valgrind client
 # requests. Running each benchmark in test mode under `valgrind --tool=callgrind
 # --instr-atstart=no` then counts one iteration of the routine, not criterion's
 # startup or the benchmark setup.
-#
-# Subcommands:
-#   measure <workspace> <output-json>
-#   report <base-json|-> <head-json> <output-markdown>
 
 set -euo pipefail
 
@@ -43,7 +37,6 @@ measure() {
             exit 1
         fi
 
-        # Listing downloads and caches benchmark inputs before any count.
         echo "Listing benchmarks from $executable" >&2
         local listing names
         listing=$("$executable" --list)

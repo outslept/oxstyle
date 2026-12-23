@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Wait until npm serves the version of every package tarball passed on the command line.
-# Used after publishing the native binding tarballs and before publishing the root package.
 
 set -euo pipefail
 

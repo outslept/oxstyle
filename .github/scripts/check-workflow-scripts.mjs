@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Run the script checks from .github/workflows/security.yml locally or in CI.
 import { execFileSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";

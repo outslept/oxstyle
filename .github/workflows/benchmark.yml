@@ -11,7 +11,7 @@ on:
       - "rust-toolchain.toml"
       - ".cargo/**"
       - ".github/scripts/benchmark-instructions.sh"
-      - ".github/scripts/is-release-push.sh"
+      - ".github/scripts/release-decision.sh"
       - ".github/workflows/benchmark.yml"
       - "!**/*.md"
   push:
@@ -24,7 +24,7 @@ on:
       - "rust-toolchain.toml"
       - ".cargo/**"
       - ".github/scripts/benchmark-instructions.sh"
-      - ".github/scripts/is-release-push.sh"
+      - ".github/scripts/release-decision.sh"
       - ".github/workflows/benchmark.yml"
       - "!**/*.md"
   workflow_dispatch:
@@ -43,6 +43,7 @@ env:
 jobs:
   instructions:
     name: Benchmark instructions
+    if: ${{ !(github.event_name == 'pull_request' && github.head_ref == 'changeset-release/dev') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -62,7 +63,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           REF_TYPE: ${{ github.ref_type }}
           BEFORE_SHA: ${{ github.event.before }}
-        run: bash .github/scripts/is-release-push.sh >> "$GITHUB_OUTPUT"
+        run: bash .github/scripts/release-decision.sh >> "$GITHUB_OUTPUT"
 
       - name: Cache Cargo release build
         if: steps.release_push.outputs.release_push != 'true'
