@@ -5,7 +5,7 @@ use std::{
     collections::BTreeSet,
     fmt,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, OnceLock, PoisonError},
+    sync::{Arc, Mutex, OnceLock},
 };
 
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -136,14 +136,8 @@ impl ConfigStore {
         if mask == 0 {
             return Arc::clone(self.base.get_or_init(|| Arc::new(self.build(0))));
         }
-        // The map lock is held only to fetch the slot; the build runs outside it.
-        //
-        // A poisoned lock is recovered on purpose (an exception to "poisoning is fatal"):
-        // the critical section is a single `entry(mask).or_default()`, which cannot leave
-        // the map half-updated, and a panic in one worker must not take every other file
-        // down with it. `a_poisoned_cache_lock_does_not_break_resolution` pins this.
         let slot = {
-            let mut variants = self.variants.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut variants = self.variants.lock().expect("config cache lock poisoned");
             Arc::clone(variants.entry(mask).or_default())
         };
         Arc::clone(slot.get_or_init(|| Arc::new(self.build(mask))))
@@ -581,7 +575,8 @@ mod tests {
     }
 
     #[test]
-    fn a_poisoned_cache_lock_does_not_break_resolution() {
+    #[should_panic(expected = "config cache lock poisoned")]
+    fn a_poisoned_cache_lock_fails_resolution() {
         let store = store(scss_override_config(), LintPatch::default());
         let outcome = std::thread::scope(|scope| {
             scope
@@ -593,8 +588,7 @@ mod tests {
         });
         assert!(outcome.is_err());
         assert!(store.variants.is_poisoned());
-        let scss = store.resolve(Some(&file("a.scss")));
-        assert!(scss.rules.contains_key("max-nesting-depth"));
+        let _ = store.resolve(Some(&file("a.scss")));
     }
 
     // ---- merging ----------------------------------------------------------------------

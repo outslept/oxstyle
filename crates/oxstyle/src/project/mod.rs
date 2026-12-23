@@ -1120,12 +1120,9 @@ mod tests {
 
     #[test]
     fn a_run_without_any_config_uses_the_default_presets() {
-        // Both the working directory and the file live in a fresh temp directory, so the
-        // repository's own config is not found. This assumes that no config file exists
-        // in the temp directory's ancestors (true on CI and on ordinary machines).
         let dir = TempDir::new("no-config");
         let file = dir.0.join("a.css");
-        let mut pool = ConfigPool::new(None, &dir.0, LintPatch::default());
+        let mut pool = ConfigPool::without_config_discovery(&dir.0, LintPatch::default());
         let index = pool
             .config_index(&dir.0, &file)
             .expect("default config applies");

@@ -76,10 +76,6 @@ impl Prefixes {
     }
 }
 impl DisableDirectives {
-    fn empty(options: &LintOptions) -> Self {
-        Self::empty_with_prefixes(options, Prefixes::from_options(options))
-    }
-
     fn empty_with_prefixes(options: &LintOptions, prefixes: Prefixes) -> Self {
         Self {
             ranges: DisabledRanges::default(),
@@ -132,20 +128,6 @@ impl DisableDirectives {
             disabled_warnings: RefCell::default(),
             prefixes,
         })
-    }
-    /// Like [`Self::try_parse`], but an out-of-order comment drops every directive.
-    ///
-    /// Transitional: step 7 reports the error as a `CssSyntaxError` and this function
-    /// goes away.
-    #[must_use]
-    pub fn parse(
-        comments: &[Comment<'_>],
-        source: &str,
-        line_index: &LineIndex,
-        options: &LintOptions,
-    ) -> Self {
-        Self::try_parse(comments, source, line_index, options)
-            .unwrap_or_else(|_| Self::empty(options))
     }
     /// Whether any directive exists in the file.
     #[inline]
@@ -879,21 +861,6 @@ mod tests {
             failure("/* stylelint-disable */ /* stylelint-disable */").offset(),
             24
         );
-    }
-    #[test]
-    fn the_lenient_parse_drops_all_suppression_on_error() {
-        // Transitional (step 7 reports the error instead); delete with `parse`.
-        let source = "/* stylelint-disable foo */\n/* stylelint-enable bar */\na {}";
-        let d = comments_of(source, Syntax::Css, |comments| {
-            DisableDirectives::parse(
-                comments,
-                source,
-                &LineIndex::new(source),
-                &LintOptions::default(),
-            )
-        });
-        assert!(!d.has_directives());
-        assert!(!d.is_suppressed("foo", 3));
     }
     #[test]
     fn a_rule_disabled_while_all_is_disabled_stays_disabled_after_enable() {

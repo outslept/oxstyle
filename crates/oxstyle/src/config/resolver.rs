@@ -234,6 +234,8 @@ struct ConfigLookup {
     fallback: Option<PathBuf>,
     /// Directory -> config path. Filled for a whole chain of directories at once.
     cache: FxHashMap<PathBuf, Option<PathBuf>>,
+    #[cfg(test)]
+    discover: bool,
 }
 
 impl ConfigLookup {
@@ -248,6 +250,8 @@ impl ConfigLookup {
             explicit,
             fallback,
             cache: FxHashMap::default(),
+            #[cfg(test)]
+            discover: true,
         }
     }
 
@@ -258,7 +262,15 @@ impl ConfigLookup {
         if let Some(hit) = self.cache.get(directory) {
             return hit.clone();
         }
-        let (found, stop) = match Config::find(directory) {
+        #[cfg(test)]
+        let discovered = if self.discover {
+            Config::find(directory)
+        } else {
+            None
+        };
+        #[cfg(not(test))]
+        let discovered = Config::find(directory);
+        let (found, stop) = match discovered {
             Some(path) => {
                 let stop = path.parent().map(Path::to_path_buf);
                 (Some(path), stop)
@@ -293,6 +305,13 @@ impl ConfigPool {
     #[must_use]
     pub fn new(explicit: Option<&Path>, cwd: &Path, patch: LintPatch) -> Self {
         Self::with_config_basedir(explicit, cwd, patch, None)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn without_config_discovery(cwd: &Path, patch: LintPatch) -> Self {
+        let mut pool = Self::new(None, cwd, patch);
+        pool.lookup.discover = false;
+        pool
     }
 
     pub fn with_config_basedir(

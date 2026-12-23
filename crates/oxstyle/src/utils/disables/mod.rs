@@ -71,7 +71,6 @@ impl DisableError {
     /// 0-based and measured in UTF-8 bytes; the line numbers in disabled ranges
     /// are 1-based.
     #[must_use]
-    #[cfg(test)]
     pub(crate) fn offset(&self) -> u32 {
         self.offset
     }

@@ -75,10 +75,6 @@ const fn is_ident_byte(b: u8) -> bool {
 
 /// Scans `source` for invalid `//` comments outside strings, `/* ... */` block comments,
 /// `url(...)` functions, and parser-recognized `line_comments`.
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "stylesheet source length is bounded by u32 span offsets"
-)]
 fn double_slash_spans(source: &str, line_comments: &[Span]) -> Vec<Span> {
     let bytes = source.as_bytes();
     if memchr::memmem::find(bytes, b"//").is_none() {
@@ -175,10 +171,13 @@ fn double_slash_spans(source: &str, line_comments: &[Span]) -> Vec<Span> {
                 while i < len && bytes[i] != b'\n' && bytes[i] != b'\r' {
                     i += 1;
                 }
-                spans.push(Span {
-                    start: start as u32,
-                    end: i as u32,
-                });
+                let Ok(start) = u32::try_from(start) else {
+                    break;
+                };
+                let Ok(end) = u32::try_from(i) else {
+                    break;
+                };
+                spans.push(Span { start, end });
                 continue;
             }
         }

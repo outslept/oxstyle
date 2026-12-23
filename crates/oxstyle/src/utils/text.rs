@@ -215,9 +215,7 @@ fn blank_out(raw: &str, blank_strings: bool) -> String {
         }
         i = end;
     }
-    // Only whole comments or strings were overwritten, and their delimiters are
-    // ASCII, so the result is valid UTF-8; the fallback is unreachable.
-    String::from_utf8(out).unwrap_or_else(|_| raw.to_owned())
+    String::from_utf8(out).expect("blank_out replaces only whole comments or strings")
 }
 
 /// Replaces all CSS block comments (`/* ... */`) and quoted strings with spaces of the same

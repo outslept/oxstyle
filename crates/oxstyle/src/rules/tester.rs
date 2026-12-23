@@ -555,46 +555,14 @@ impl<'a> Tester<'a> {
 /// The engine's retry passes (exotic whitespace, blanked `@charset` rules) already ran on them.
 // shortcut: per-input allow-list; shrink it as the parser improves (the Tester fails on stale entries).
 const KNOWN_PARSE_FAILURES: &[(Syntax, &str)] = &[
-    // expect token `<ident>`, but found `;`
-    // expect token `{`, but found `;`
     (Syntax::Css, "a { @nest .foo; }"),
-    // expect token `{`, but found `,`
-    // expect token `;`, but found `<string>`
-    // expect token `{`, but found `.`
-    // expect token `<ident>`, but found `<hash>`
-    // expect token `{`, but found `;`
-    // expect token `{`, but found `<eof>`
-    // expect token `{`, but found `<eof>`
-    // expect token `{`, but found `<ident>`
-    // expect token `{`, but found `(`
-    // expect token `<ident>`, but found `<eof>`
-    // expect token `<ident>`, but found `<eof>`
-    // expect token `<ident>`, but found `<eof>`
-    // expect token `<ident>`, but found `<eof>`
-    // expect token `{`, but found `,`
-    // expect token `{`, but found `,`
-    // expect token `<ident>`, but found `<at-keyword>`
-    // expect token `{`, but found `<ident>`
-    // expect token `{`, but found `<ident>`
-    // expect token `{`, but found `<ident>`
-    // expect token `{`, but found `<ident>`
-    // expect token `{`, but found `<eof>`
-    // expect token `{`, but found `,`
     (Syntax::Css, "@font-face;"),
     (Syntax::Scss, "a { transform: ${scale}(1); }"),
     (Syntax::Scss, "a { transform: ${fn}(1); }"),
-    // max-nesting-depth
-    // media-feature-name-value-allowed-list & media-feature-range-notation
-    // media-type-no-deprecated
     (Syntax::Css, "@media @{tty} {}"),
-    // nesting-selector-no-missing-scoping-root
     (Syntax::Css, "@{amp} & {}"),
-    // value-no-invalid
-    // unit-disallowed-list
-    // selector-type-no-unknown (naive-css-in-js)
     (Syntax::Css, "css` a {} `;"),
     (Syntax::Css, "css` unknown {} `;"),
-    // selector-pseudo-class-no-unknown
 ];
 
 fn resolve_syntax(custom_syntax: Option<&str>) -> Option<Syntax> {

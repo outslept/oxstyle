@@ -18,9 +18,6 @@ pub struct PrecedingGap<'a> {
     pub newline_count: usize,
     /// Leading word of the preceding semicolon-terminated statement, if found
     /// (e.g. `color` or `@import`); otherwise empty.
-    ///
-    /// The backward scan ignores strings, so a `;` inside a string literal ends it
-    /// early (`content: "a;b";` yields `b"`).
     pub prev_statement_head: &'a str,
     /// The last non-whitespace byte before the node is `}`.
     pub prev_was_block: bool,
@@ -114,24 +111,58 @@ fn starts_own_line_or_follows_code(source: &str, comment_start: usize) -> bool {
     !trimmed.ends_with('}') || before[trimmed.len()..].contains('\n')
 }
 
+#[cfg(test)]
+fn skip_quoted(bytes: &[u8], start: usize) -> usize {
+    let quote = bytes[start];
+    let mut i = start + 1;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\\' => i = (i + 2).min(bytes.len()),
+            b if b == quote => return i + 1,
+            _ => i += 1,
+        }
+    }
+    i
+}
+
 /// Returns the first word of the statement that ends at the `;` at index `semicolon`.
 #[cfg(test)]
 fn previous_statement_head(source: &str, semicolon: usize) -> &str {
     let bytes = source.as_bytes();
-    let mut scan = semicolon;
+    let mut scan = 0;
+    let mut statement_start = 0;
     let mut paren_depth = 0usize;
-    while scan > 0 {
-        let b = bytes[scan - 1];
-        if b == b')' {
-            paren_depth += 1;
-        } else if b == b'(' {
-            paren_depth = paren_depth.saturating_sub(1);
-        } else if paren_depth == 0 && matches!(b, b';' | b'{' | b'}') {
-            break;
+    while scan < semicolon {
+        match bytes[scan] {
+            b'"' | b'\'' => scan = skip_quoted(bytes, scan),
+            b'/' if bytes.get(scan + 1) == Some(&b'*') => {
+                scan += 2;
+                while scan + 1 < semicolon && !(bytes[scan] == b'*' && bytes[scan + 1] == b'/') {
+                    scan += 1;
+                }
+                scan = (scan + 2).min(semicolon);
+            }
+            b'/' if bytes.get(scan + 1) == Some(&b'/') => {
+                while scan < semicolon && bytes[scan] != b'\n' {
+                    scan += 1;
+                }
+            }
+            b'(' => {
+                paren_depth += 1;
+                scan += 1;
+            }
+            b')' => {
+                paren_depth = paren_depth.saturating_sub(1);
+                scan += 1;
+            }
+            b';' | b'{' | b'}' if paren_depth == 0 => {
+                statement_start = scan + 1;
+                scan += 1;
+            }
+            _ => scan += 1,
         }
-        scan -= 1;
     }
-    source[scan..semicolon]
+    source[statement_start..semicolon]
         .trim()
         .split(|c: char| c.is_ascii_whitespace() || c == ':' || c == '(')
         .next()
@@ -228,10 +259,9 @@ mod tests {
     }
 
     #[test]
-    fn a_semicolon_inside_a_string_ends_the_head_scan_early() {
-        // Known limitation: the backward scan does not understand strings.
+    fn a_semicolon_inside_a_string_does_not_end_the_head_scan() {
         let gap = gap_before_x("a { content: \"a;b\";\nX");
-        assert_eq!(gap.prev_statement_head, "b\"");
+        assert_eq!(gap.prev_statement_head, "content");
     }
 
     #[test]

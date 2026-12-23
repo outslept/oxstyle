@@ -106,10 +106,6 @@ impl crate::rules::CssRule for NoEmptySource {
 crate::impl_rule_runner!(NoEmptySource, run_once);
 
 impl NoEmptySource {
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "stylesheet source length is bounded by u32 span offsets"
-    )]
     fn check_stylesheet<'a>(&self, ast: &'a Stylesheet<'a>, ctx: &mut LintContext<'a>) {
         if !ast.statements.is_empty() {
             return;
@@ -133,14 +129,8 @@ impl NoEmptySource {
         {
             return;
         }
-        ctx.report(
-            Self::NAME,
-            Span {
-                start: 0,
-                end: ctx.source.len() as u32 + 1,
-            },
-            rejected_message(),
-        );
+        let end = u32::try_from(ctx.source.len()).map_or(u32::MAX, |len| len.saturating_add(1));
+        ctx.report(Self::NAME, Span { start: 0, end }, rejected_message());
     }
 }
 

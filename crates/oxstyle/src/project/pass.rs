@@ -1726,7 +1726,24 @@ impl Run<'_> {
         let semantic = CssSemantic::build(source, stylesheet);
         let line_index = semantic.line_index();
         let strict_syntax_error = recoverable_syntax_error(source, line_index, recoverable_errors);
-        let disables = DisableDirectives::parse(comments, source, line_index, self.options);
+        let disables =
+            match DisableDirectives::try_parse(comments, source, line_index, self.options) {
+                Ok(disables) => disables,
+                Err(error) => {
+                    let offset = error.offset();
+                    return LintPass {
+                        parse_error: Some(warning_at(
+                            source,
+                            line_index,
+                            (offset, offset),
+                            "CssSyntaxError",
+                            "error",
+                            format!("{error} (CssSyntaxError)"),
+                        )),
+                        ..LintPass::default()
+                    };
+                }
+            };
         let mut ctx = LintContext::new(
             source,
             stylesheet,
@@ -2056,6 +2073,16 @@ mod tests {
     }
 
     // ---- disable comments ------------------------------------------------------------
+
+    #[test]
+    fn an_out_of_order_disable_comment_is_a_syntax_error() {
+        let config = format!("{{{RULES}}}");
+        let pass = lint("/* stylelint-enable */\na {}\n", &config);
+        let error = pass.parse_error.expect("syntax error");
+        assert_eq!(error.rule, "CssSyntaxError");
+        assert_eq!(error.text, "No rules have been disabled (CssSyntaxError)");
+        assert_eq!((error.line, error.column), (1, 1));
+    }
 
     #[test]
     fn disable_next_line_suppresses_and_counts_as_used() {
