@@ -2,6 +2,7 @@
 
 import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vitepress'
+import { createSocialHead } from './og/index.mts'
 
 // Cargo.toml is the single source for the documented release version.
 const version =
@@ -67,6 +68,7 @@ export default defineConfig({
     ['link', { rel: 'icon', type: 'image/x-icon', href: '/favicon.ico' }],
     ['link', { rel: 'apple-touch-icon', sizes: '180x180', href: '/apple-touch-icon.png' }],
   ],
+  transformHead: createSocialHead,
   themeConfig: {
     siteTitle: false,
 
