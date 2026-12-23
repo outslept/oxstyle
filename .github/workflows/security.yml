@@ -22,14 +22,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  workflows:
-    name: Workflows
+  changes:
+    name: Changed files
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 5
+    permissions:
+      contents: read # Checks out the branch for push change detection.
+      pull-requests: read # Lists changed files for the paths filter.
+    outputs:
+      release_push: ${{ steps.release_push.outputs.release_push || 'false' }}
+      workflows: ${{ steps.outputs.outputs.workflows }}
+      dependencies: ${{ steps.outputs.outputs.dependencies }}
+      cargo: ${{ steps.outputs.outputs.cargo }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Checkout branch
+        if: github.event_name == 'push'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 2
       - name: Detect release push
         id: release_push
         if: ${{ !inputs.release && github.event_name == 'push' && github.ref_type == 'branch' }}
@@ -39,18 +50,78 @@ jobs:
           REF_TYPE: ${{ github.ref_type }}
           BEFORE_SHA: ${{ github.event.before }}
         run: bash .github/scripts/is-release-push.sh >> "$GITHUB_OUTPUT"
+      - name: Detect changed areas
+        id: filter
+        if: ${{ (github.event_name == 'pull_request' || github.event_name == 'push') && steps.release_push.outputs.release_push != 'true' }}
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          base: ${{ github.ref }}
+          predicate-quantifier: 'some-with-excludes'
+          filters: |
+            workflows:
+              - '!**/*.md'
+              - '.github/workflows/**'
+              - '.github/scripts/**'
+            dependencies:
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - '**/Cargo.toml'
+              - '**/Cargo.lock'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'napi/package.json'
+              - 'editors/vscode/package.json'
+              - 'tasks/benchmark/package.json'
+              - 'www/package.json'
+            cargo:
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'crates/**/Cargo.toml'
+              - 'napi/Cargo.toml'
+              - 'tasks/**/Cargo.toml'
+              - 'deny.toml'
+              - '.github/workflows/security.yml'
+      - name: Set change outputs
+        id: outputs
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          WORKFLOWS: ${{ steps.filter.outputs.workflows }}
+          DEPENDENCIES: ${{ steps.filter.outputs.dependencies }}
+          CARGO: ${{ steps.filter.outputs.cargo }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = 'workflow_dispatch' ] || [ "$EVENT_NAME" = 'merge_group' ] || [ "$EVENT_NAME" = 'workflow_call' ] || [ "$EVENT_NAME" = 'schedule' ]; then
+            WORKFLOWS=true
+            DEPENDENCIES=true
+            CARGO=true
+          fi
+          {
+            echo "workflows=${WORKFLOWS:-false}"
+            echo "dependencies=${DEPENDENCIES:-false}"
+            echo "cargo=${CARGO:-false}"
+          } >> "$GITHUB_OUTPUT"
+
+  workflows:
+    name: Workflows
+    needs: changes
+    if: ${{ inputs.release || (needs.changes.outputs.release_push != 'true' && needs.changes.outputs.workflows == 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        if: steps.release_push.outputs.release_push != 'true'
         with:
           node-version: '24.24.0'
           package-manager-cache: false
       - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
-        if: steps.release_push.outputs.release_push != 'true'
         with:
           tool: shellcheck@0.12.0,zizmor@1.33.1
           fallback: none
       - name: Install actionlint
-        if: steps.release_push.outputs.release_push != 'true'
         shell: bash
         run: |
           curl -fsSL -o actionlint.tar.gz https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
@@ -58,16 +129,14 @@ jobs:
           tar -xzf actionlint.tar.gz actionlint
           sudo mv actionlint /usr/local/bin/
       - run: actionlint
-        if: steps.release_push.outputs.release_push != 'true'
       - run: zizmor --pedantic --strict-collection --show-audit-urls=always --format=github .github/workflows
-        if: steps.release_push.outputs.release_push != 'true'
       - name: Check workflow scripts
-        if: steps.release_push.outputs.release_push != 'true'
         run: node .github/scripts/check-workflow-scripts.mjs
 
   dependency-review:
     name: Dependency review
-    if: github.event_name == 'pull_request'
+    needs: changes
+    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.dependencies == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -80,63 +149,16 @@ jobs:
 
   dependencies:
     name: Dependencies
+    needs: changes
+    if: ${{ inputs.release || (needs.changes.outputs.release_push != 'true' && needs.changes.outputs.cargo == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Detect release push
-        id: release_push
-        if: ${{ !inputs.release && github.event_name == 'push' && github.ref_type == 'branch' }}
-        shell: bash
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          REF_TYPE: ${{ github.ref_type }}
-          BEFORE_SHA: ${{ github.event.before }}
-        run: bash .github/scripts/is-release-push.sh >> "$GITHUB_OUTPUT"
-      - name: Detect dependency policy changes
-        id: dependency_policy
-        if: steps.release_push.outputs.release_push != 'true'
-        shell: bash
-        env:
-          BEFORE_SHA: ${{ github.event.before }}
-          EVENT_NAME: ${{ github.event_name }}
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          set -euo pipefail
-
-          changed=true
-          base_sha=""
-
-          case "${EVENT_NAME}" in
-            pull_request)
-              changed=false
-              base_sha="${PR_BASE_SHA}"
-              ;;
-            push)
-              changed=false
-              base_sha="${BEFORE_SHA}"
-              if [[ -z "${base_sha}" || "${base_sha}" == "0000000000000000000000000000000000000000" ]]; then
-                changed=true
-              fi
-              ;;
-          esac
-
-          if [[ "${changed}" == "false" && -n "${base_sha}" ]]; then
-            git fetch --no-tags --depth=1 origin "${base_sha}"
-            if ! git diff --quiet "${base_sha}" HEAD -- \
-              Cargo.lock Cargo.toml deny.toml .github/workflows/security.yml; then
-              changed=true
-            fi
-          fi
-
-          echo "changed=${changed}" >> "${GITHUB_OUTPUT}"
-          echo "Dependency policy changed: ${changed}"
       - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
-        if: steps.dependency_policy.outputs.changed == 'true'
         with:
           tool: cargo-deny@0.22.3
           fallback: none
       - run: cargo deny check
-        if: steps.dependency_policy.outputs.changed == 'true'

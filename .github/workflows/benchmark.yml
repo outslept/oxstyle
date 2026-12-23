@@ -4,27 +4,29 @@ on:
   pull_request:
     types: [opened, synchronize]
     paths:
-      - "crates/**/*.rs"
-      - "crates/**/Cargo.toml"
+      - "crates/**"
       - "tasks/benchmark/**"
-      - "!tasks/benchmark/stylelint-comparison/**"
       - "Cargo.toml"
       - "Cargo.lock"
       - "rust-toolchain.toml"
+      - ".cargo/**"
       - ".github/scripts/benchmark-instructions.sh"
+      - ".github/scripts/is-release-push.sh"
       - ".github/workflows/benchmark.yml"
+      - "!**/*.md"
   push:
     branches: [dev, main]
     paths:
-      - "crates/**/*.rs"
-      - "crates/**/Cargo.toml"
+      - "crates/**"
       - "tasks/benchmark/**"
-      - "!tasks/benchmark/stylelint-comparison/**"
       - "Cargo.toml"
       - "Cargo.lock"
       - "rust-toolchain.toml"
+      - ".cargo/**"
       - ".github/scripts/benchmark-instructions.sh"
+      - ".github/scripts/is-release-push.sh"
       - ".github/workflows/benchmark.yml"
+      - "!**/*.md"
   workflow_dispatch:
 
 permissions:

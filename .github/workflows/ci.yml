@@ -78,10 +78,16 @@ jobs:
               - 'napi/Cargo.toml'
               - 'napi/build.rs'
               - 'napi/src/**'
+              - 'napi/package.json'
+              - 'editors/vscode/package.json'
+              - 'editors/zed/extension.toml'
+              - 'editors/zed/Cargo.toml'
+              - 'editors/zed/Cargo.lock'
               - 'Cargo.toml'
               - 'Cargo.lock'
               - 'rust-toolchain.toml'
               - '.cargo/**'
+              - '.github/scripts/sync-cargo-version.mjs'
               - '.github/workflows/ci.yml'
             conformance:
               - '!**/*.md'
@@ -94,9 +100,11 @@ jobs:
               - '.github/workflows/ci.yml'
             native:
               - '!**/*.md'
-              - '!.changeset/**'
               - 'crates/**'
               - 'napi/**'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
               - 'Cargo.toml'
               - 'Cargo.lock'
               - 'rust-toolchain.toml'
@@ -105,14 +113,24 @@ jobs:
             vscode:
               - '!**/*.md'
               - 'editors/vscode/**'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
               - '.github/workflows/ci.yml'
             zed:
               - '!**/*.md'
               - 'editors/zed/**'
+              - 'rust-toolchain.toml'
+              - '.cargo/**'
               - '.github/workflows/ci.yml'
             nvim:
               - '!**/*.md'
               - 'editors/nvim/**'
+              - 'crates/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'rust-toolchain.toml'
+              - '.cargo/**'
               - '.github/workflows/ci.yml'
       - name: Set change outputs
         id: outputs
@@ -260,10 +278,16 @@ jobs:
         with:
           persist-credentials: false
       - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        if: ${{ inputs.release || needs.changes.outputs.rust == 'true' }}
         with:
-          tool: cargo-shear@1.14.1,typos@1.53.0
+          tool: cargo-shear@1.14.1
+          fallback: none
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: typos@1.53.0
           fallback: none
       - run: cargo shear --locked --deny-warnings
+        if: ${{ inputs.release || needs.changes.outputs.rust == 'true' }}
       - run: typos --config .typos.toml
 
   vscode:

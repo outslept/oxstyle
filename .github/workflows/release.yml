@@ -9,14 +9,8 @@ on:
     paths:
       - ".changeset/**"
       - "napi/package.json"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
-      - "napi/CHANGELOG.md"
-      - "Cargo.toml"
-      - "Cargo.lock"
       - ".github/workflows/release.yml"
       - ".github/scripts/**"
-      - "editors/zed/**"
   workflow_dispatch:
     inputs:
       dry-run:
@@ -157,6 +151,9 @@ jobs:
     name: Security
     needs: check
     if: needs.check.outputs.run == 'true'
+    permissions:
+      contents: read # Allows checkout jobs in the reusable security workflow.
+      pull-requests: read # Allows the changed-files filter job in the reusable security workflow.
     uses: ./.github/workflows/security.yml # zizmor: ignore[self-repository] actionlint does not yet accept the $/... form
     with:
       release: true
