@@ -478,15 +478,42 @@ mod tests {
         let result = &report.results[0];
         assert_eq!(result.source.as_deref(), Some("a.css"));
         assert!(result.errored);
+        assert!(!result.ignored);
+        assert!(!result.autofixed);
+        assert_eq!(result.invalid_option_warnings.len(), 1);
         assert_eq!(result.invalid_option_warnings[0].text, "config warning");
+        assert_eq!(result.warnings.len(), 1);
         let warning = &result.warnings[0];
+        assert_eq!(warning.line, Some(1));
+        assert_eq!(warning.column, Some(2));
+        assert_eq!(warning.end_line, Some(1));
+        assert_eq!(warning.end_column, Some(5));
+        assert_eq!(
+            warning.text,
+            "Expected \"#ffffff\" to be \"#fff\" (color-hex-length)"
+        );
+        assert_eq!(warning.severity, Some(Severity::Error));
         assert_eq!(warning.rule.as_deref(), Some("color-hex-length"));
         assert_eq!(warning.url.as_deref(), Some("https://example.com/hex"));
-        assert_eq!(warning.fix.as_ref().map(|fix| fix.range), Some([0, 3]));
+        let fix = warning.fix.as_ref().expect("edit info is mapped to a fix");
+        assert_eq!(fix.range, [0, 3]);
+        assert_eq!(fix.text, "new");
+        assert_eq!(result.fixed_rules.len(), 1);
         assert_eq!(result.fixed_rules[0].rule, "color-hex-length");
+        assert_eq!(result.fixed_rules[0].count, 1);
+        assert_eq!(report.rule_metadata.len(), 1);
+        let metadata = &report.rule_metadata["color-hex-length"];
+        assert_eq!(metadata.fixable, Fixable::Yes);
         assert_eq!(
-            report.rule_metadata["color-hex-length"].fixable,
-            Fixable::Yes
+            metadata.url.as_deref(),
+            Some("https://stylelint.io/user-guide/rules/color-hex-length/")
+        );
+        assert!(!metadata.deprecated);
+
+        let without_config = Report::from_run_files_without_config_issues([file("error")]);
+        assert!(
+            without_config.results[0].errored,
+            "an error warning errors the result even without config issues"
         );
     }
 
@@ -516,9 +543,23 @@ mod tests {
             "\"fatal\""
         );
         assert_eq!(Severity::from_name("error"), Severity::Error);
+        assert_eq!(Severity::from_name("warning"), Severity::Warning);
+        assert_eq!(Severity::from_name("info"), Severity::Info);
+        assert_eq!(Severity::from_name("success"), Severity::Success);
+        assert_eq!(Severity::Warning.to_string(), "warning");
+        assert_eq!(Severity::Info.as_str(), "info");
+        assert_eq!(Severity::Success.as_str(), "success");
         assert_eq!(
             serde_json::to_string(&Severity::Warning).expect("serialisable"),
             "\"warning\""
+        );
+        assert_eq!(
+            serde_json::to_string(&Severity::Info).expect("serialisable"),
+            "\"info\""
+        );
+        assert_eq!(
+            serde_json::to_string(&Severity::Success).expect("serialisable"),
+            "\"success\""
         );
     }
 

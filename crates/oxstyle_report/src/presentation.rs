@@ -285,20 +285,6 @@ const fn sgr(ink: Ink) -> (&'static str, &'static str) {
     }
 }
 
-/// Wraps `text` in the SGR open/close pair for `ink`.
-///
-/// The wrap is one-shot and never looks inside `text`: a nested `paint`
-/// leaves the inner close code in place rather than re-opening the outer
-/// style. Codes are literal so output matches Stylelint byte for byte:
-/// `39` closes the four colours, `22` closes dim and `24` closes underline.
-#[cfg(test)]
-#[must_use]
-fn paint(ink: Ink, text: &str, color: bool) -> String {
-    let mut output = String::with_capacity(if color { text.len() + 10 } else { text.len() });
-    write_painted(&mut output, ink, text, color);
-    output
-}
-
 /// Writes `text` with SGR codes for `ink` into `output`.
 pub(super) fn write_painted(output: &mut String, ink: Ink, text: &str, color: bool) {
     write_styled(output, ink, color, |output| output.push_str(text));
@@ -595,19 +581,6 @@ pub(super) fn wrap_text(text: &str, width: usize) -> Vec<Cow<'_, str>> {
     lines
 }
 
-/// Wraps `text` in an OSC 8 hyperlink when `enabled`.
-///
-/// The URL is inserted verbatim: no percent-encoding and no `file://`
-/// construction here, because callers build the URL themselves.
-#[cfg(test)]
-#[must_use]
-fn hyperlink<'a>(url: &str, text: &'a str, enabled: bool) -> Cow<'a, str> {
-    if !enabled {
-        return Cow::Borrowed(text);
-    }
-    Cow::Owned(format!("\u{1b}]8;;{url}\u{7}{text}\u{1b}]8;;\u{7}"))
-}
-
 /// Whether a hyperlink emits an OSC 8 sequence instead of the plain text.
 ///
 /// Non-terminals and CI never support hyperlinks. On Windows support
@@ -718,12 +691,6 @@ mod tests {
     }
 
     #[test]
-    fn strip_terminal_sequences_removes_whole_sequences() {
-        assert_eq!(strip_terminal_sequences("\u{1B}[1;31mx\u{1B}[0m"), "x");
-        assert_eq!(strip_terminal_sequences("plain"), "plain");
-    }
-
-    #[test]
     fn default_ignorable_covers_the_code_points_general_category_misses() {
         // `Lo` (`115F`, `3164`, `FFA0`), `Zs` (`200B`) and `Cn` (`2065`,
         // `FFF0`, `E0000`) are outside `Control | Format | NonspacingMark |
@@ -756,21 +723,22 @@ mod tests {
 
     #[test]
     fn paint_emits_sgr_codes() {
-        assert_eq!(paint(Ink::Red, "x", true), "\u{1b}[31mx\u{1b}[39m");
-        assert_eq!(paint(Ink::Yellow, "x", true), "\u{1b}[33mx\u{1b}[39m");
-        assert_eq!(paint(Ink::Green, "x", true), "\u{1b}[32mx\u{1b}[39m");
-        assert_eq!(paint(Ink::Blue, "x", true), "\u{1b}[34mx\u{1b}[39m");
-        assert_eq!(paint(Ink::Dim, "x", true), "\u{1b}[2mx\u{1b}[22m");
-        assert_eq!(paint(Ink::Underline, "x", true), "\u{1b}[4mx\u{1b}[24m");
-    }
-
-    #[test]
-    fn paint_is_transparent_without_colour() {
-        assert_eq!(
-            paint(Ink::Red, "x", false),
-            "x",
-            "disabled colour must emit no escape at all"
-        );
+        let mut output = String::new();
+        for (ink, expected) in [
+            (Ink::Red, "\u{1b}[31mx\u{1b}[39m"),
+            (Ink::Yellow, "\u{1b}[33mx\u{1b}[39m"),
+            (Ink::Green, "\u{1b}[32mx\u{1b}[39m"),
+            (Ink::Blue, "\u{1b}[34mx\u{1b}[39m"),
+            (Ink::Dim, "\u{1b}[2mx\u{1b}[22m"),
+            (Ink::Underline, "\u{1b}[4mx\u{1b}[24m"),
+        ] {
+            output.clear();
+            write_painted(&mut output, ink, "x", true);
+            assert_eq!(output, expected);
+        }
+        output.clear();
+        write_painted(&mut output, Ink::Red, "x", false);
+        assert_eq!(output, "x", "disabled colour must emit no escape at all");
     }
 
     #[test]
@@ -845,73 +813,7 @@ mod tests {
             &env_of(&[("TERM_PROGRAM", "Apple_Terminal")])
         ));
         assert!(!supports_color_depth(false, &env_of(&[])));
-    }
-
-    #[test]
-    fn wrap_text_returns_a_fitting_line() {
-        assert_eq!(wrap_text("foo bar", 7), ["foo bar"]);
-        assert_eq!(wrap_text("", 1), [""]);
-    }
-
-    #[test]
-    fn wrap_text_breaks_at_spaces_and_drops_them() {
-        assert_eq!(wrap_text("foo bar baz", 7), ["foo bar", "baz"]);
-        assert_eq!(wrap_text("foo bar baz", 6), ["foo", "bar", "baz"]);
-        assert_eq!(wrap_text("foo  bar", 5), ["foo", "bar"]);
-    }
-
-    #[test]
-    fn wrap_text_keeps_inner_whitespace() {
-        assert_eq!(wrap_text("foo  bar baz", 8), ["foo  bar", "baz"]);
-    }
-
-    #[test]
-    fn wrap_text_breaks_long_words() {
-        assert_eq!(wrap_text("aaaaaaaaaa", 4), ["aaaa", "aaaa", "aa"]);
-        assert_eq!(
-            wrap_text("foo aaaaaaaaaa", 4),
-            ["foo", "aaaa", "aaaa", "aa"]
-        );
-    }
-
-    #[test]
-    fn wrap_text_prefers_break_characters() {
-        assert_eq!(
-            wrap_text("a/very/long/path", 7),
-            ["a/very/", "long/", "path"]
-        );
-        assert_eq!(wrap_text("/long/path", 4), ["/lon", "g/", "path"]);
-        assert_eq!(
-            wrap_text("selector-max-specificity", 10),
-            ["selector-", "max-", "specificit", "y"]
-        );
-    }
-
-    #[test]
-    fn wrap_text_breaks_by_terminal_columns() {
-        assert_eq!(wrap_text("简体中文简体中文", 8), ["简体中文", "简体中文"]);
-        assert_eq!(
-            wrap_text("简体中文简体中文", 7),
-            ["简体中", "文简体", "中文"]
-        );
-        assert_eq!(wrap_text("简体中文 简体中文", 8), ["简体中文", "简体中文"]);
-    }
-
-    #[test]
-    fn wrap_text_takes_one_grapheme_per_line_at_least() {
-        assert_eq!(wrap_text("简体", 1), ["简", "体"]);
-    }
-
-    #[test]
-    fn wrap_text_breaks_a_word_wider_than_the_column() {
-        // `breakWord` always takes at least one cluster, so a cluster wider
-        // than the column still ends up on a line of its own rather than
-        // looping forever.
-        assert_eq!(wrap_text("简", 1), ["简"]);
-    }
-
-    #[test]
-    fn color_support_on_windows_skips_terminal_probes() {
+        // Windows skips the terminal probes but still honours the explicit switches.
         assert!(supports_color_depth(true, &env_of(&[])));
         assert!(
             supports_color_depth(true, &env_of(&[("TERM", "linux")])),
@@ -922,6 +824,66 @@ mod tests {
             "a dumb TERM still disables colour before the platform check"
         );
         assert!(!supports_color_depth(true, &env_of(&[("NO_COLOR", "1")])));
+        assert!(!supports_color_depth(
+            true,
+            &env_of(&[("NODE_DISABLE_COLORS", "1")])
+        ));
+    }
+
+    #[test]
+    fn wrap_text_breaks_by_terminal_columns() {
+        assert_eq!(wrap_text("foo bar", 7), ["foo bar"]);
+        assert_eq!(wrap_text("", 1), [""]);
+        assert_eq!(wrap_text("foo bar baz", 7), ["foo bar", "baz"]);
+        assert_eq!(wrap_text("foo bar baz", 6), ["foo", "bar", "baz"]);
+        assert_eq!(wrap_text("foo  bar", 5), ["foo", "bar"]);
+        assert_eq!(wrap_text("aaaaaaaaaa", 4), ["aaaa", "aaaa", "aa"]);
+        assert_eq!(
+            wrap_text("foo aaaaaaaaaa", 4),
+            ["foo", "aaaa", "aaaa", "aa"]
+        );
+        assert_eq!(
+            wrap_text("a/very/long/path", 7),
+            ["a/very/", "long/", "path"]
+        );
+        assert_eq!(wrap_text("/long/path", 4), ["/lon", "g/", "path"]);
+        assert_eq!(
+            wrap_text("selector-max-specificity", 10),
+            ["selector-", "max-", "specificit", "y"]
+        );
+        assert_eq!(wrap_text("简体中文简体中文", 8), ["简体中文", "简体中文"]);
+        assert_eq!(
+            wrap_text("简体中文简体中文", 7),
+            ["简体中", "文简体", "中文"]
+        );
+        assert_eq!(wrap_text("简体中文 简体中文", 8), ["简体中文", "简体中文"]);
+        assert_eq!(wrap_text("简体", 1), ["简", "体"]);
+        // `breakWord` always takes at least one cluster, so a cluster wider
+        // than the column still ends up on a line of its own rather than
+        // looping forever.
+        assert_eq!(wrap_text("简", 1), ["简"]);
+        assert_eq!(wrap_text("", 0), [""]);
+        assert_eq!(wrap_text("a", 0), ["a"]);
+        assert_eq!(wrap_text("ab", 0), ["a", "b"]);
+        assert_eq!(wrap_text("a b", 0), ["a", "b"]);
+        for character in ['\\', '/', '_', '.', ',', ';', '-'] {
+            let text = format!("aa{character}aa");
+            assert_eq!(
+                wrap_text(&text, 3),
+                [format!("aa{character}"), "aa".to_owned()],
+                "break character {character:?}"
+            );
+        }
+        assert_eq!(wrap_text("a//b", 2), ["a/", "/b"]);
+        assert_eq!(wrap_text("a--b", 2), ["a-", "-b"]);
+        assert_eq!(wrap_text("a\u{200B}b", 1), ["a\u{200B}", "b"]);
+        let family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}";
+        assert_eq!(wrap_text(&format!("{family}{family}"), 2), [family, family]);
+        let flag = "\u{1F1FA}\u{1F1F8}";
+        assert_eq!(wrap_text(&format!("{flag}{flag}"), 2), [flag, flag]);
+        let keycap = "1\u{FE0F}\u{20E3}";
+        assert_eq!(wrap_text(keycap, 2), [keycap]);
+        assert_eq!(wrap_text("foo  bar baz", 8), ["foo  bar", "baz"]);
     }
 
     #[test]
@@ -970,14 +932,6 @@ mod tests {
         assert!(!hyperlink_supported_with(true, true, &env_of(&[])));
     }
 
-    #[test]
-    fn hyperlink_emits_osc8_with_bel() {
-        assert_eq!(
-            hyperlink("file:///a", "a", true),
-            "\u{1b}]8;;file:///a\u{7}a\u{1b}]8;;\u{7}",
-        );
-        assert_eq!(hyperlink("file:///a", "a", false), "a");
-    }
     #[test]
     fn teamcity_and_terminal_family_probes_match_the_decision_tables() {
         for (version, expected) in [

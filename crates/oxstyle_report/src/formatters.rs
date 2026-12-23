@@ -1675,28 +1675,6 @@ pub(super) fn array_index(name: &str) -> Option<u32> {
     name.parse::<u32>().ok().filter(|index| *index != u32::MAX)
 }
 
-/// Groups warnings by rule in the order `Object.entries` enumerates them.
-#[cfg(test)]
-pub(super) fn group_by_rule<'a, 'b>(
-    warnings: &'a [PreparedWarning<'b>],
-) -> Vec<(&'b str, Vec<&'a PreparedWarning<'b>>)> {
-    let mut groups: Vec<(&'b str, Vec<&'a PreparedWarning<'b>>)> = Vec::new();
-    for warning in warnings {
-        let rule = match warning.rule {
-            Some(rule) if !rule.is_empty() => rule,
-            // `rule || 'unknown'` folds both `undefined` and `''`.
-            _ => "unknown",
-        };
-        match groups.iter_mut().find(|(name, _)| *name == rule) {
-            Some((_, group)) => group.push(warning),
-            None => groups.push((rule, vec![warning])),
-        }
-    }
-    // `sort_by_key` is stable, so insertion order survives within each class.
-    groups.sort_by_key(|(name, _)| array_index(name).map_or((1_u8, 0_u32), |index| (0, index)));
-    groups
-}
-
 struct Row<'a> {
     line: Option<usize>,
     column: Option<usize>,
@@ -2161,13 +2139,6 @@ fn write_log_from(output: &mut String, source: &str, ctx: &Context<'_>, style: S
     }
 }
 
-#[cfg(test)]
-pub(super) fn log_from(source: &str, ctx: &Context<'_>, style: Style) -> String {
-    let mut output = String::new();
-    write_log_from(&mut output, source, ctx, style);
-    output
-}
-
 pub(super) fn fixed_rules<'a>(entries: &'a [LintResult]) -> Vec<(&'a str, usize)> {
     let capacity = entries
         .iter()
@@ -2194,11 +2165,6 @@ pub(super) fn fixed_rules<'a>(entries: &'a [LintResult]) -> Vec<(&'a str, usize)
 /// order mark, excluding next-line.
 fn is_report_whitespace(character: char) -> bool {
     character == '\u{feff}' || (character.is_whitespace() && character != '\u{85}')
-}
-
-#[cfg(test)]
-pub(super) fn trim_report(text: &str) -> &str {
-    text.trim_matches(is_report_whitespace)
 }
 
 pub(super) fn trim_report_end(text: &str) -> &str {

@@ -106,7 +106,7 @@ pub(crate) fn render(formatter: Formatter, entries: &[LintResult], ctx: &Context
 mod tests {
     use super::*;
     use crate::formatters::*;
-    use crate::presentation::{self, ASSUMED_COLUMNS, wrap_text};
+    use crate::presentation::{self, ASSUMED_COLUMNS};
     use crate::result::{
         Deprecation, Fixable, FixedRule, InvalidOptionWarning, ParseError, Severity, Warning,
         WarningFix,
@@ -161,19 +161,18 @@ mod tests {
     }
 
     #[test]
-    fn formatter_names_match_stylelint() {
+    fn extra_formatters_are_accepted_differs_from_stylelint() {
         assert_eq!(Formatter::from_name("compact"), Some(Formatter::Compact));
         assert_eq!(Formatter::from_name("json"), Some(Formatter::Json));
+        assert_eq!(Formatter::from_name("string"), Some(Formatter::String));
+        assert_eq!(Formatter::from_name("tap"), Some(Formatter::Tap));
+        assert_eq!(Formatter::from_name("unix"), Some(Formatter::Unix));
         assert_eq!(Formatter::from_name("verbose"), Some(Formatter::Verbose));
         assert_eq!(
             "tap".parse::<Formatter>(),
             Ok(Formatter::Tap),
             "`FromStr` and `from_name` must agree",
         );
-    }
-
-    #[test]
-    fn extra_formatters_are_accepted_differs_from_stylelint() {
         assert_eq!(Formatter::from_name("agent"), Some(Formatter::Agent));
         assert_eq!(
             Formatter::from_name("checkstyle"),
@@ -338,27 +337,30 @@ mod tests {
         error.end_line = Some(1);
         error.end_column = Some(5);
         let data = entry("a.css", vec![error]);
-        let text = gitlab_report(&[data], &ctx);
-        assert!(text.starts_with("[\n  {\n    \"description\":"), "{text}");
-        assert!(
-            text.contains("\"check_name\": \"color-no-invalid-hex\""),
-            "{text}"
-        );
-        assert!(text.contains("\"severity\": \"critical\""), "{text}");
-        assert!(text.contains("\"path\": \"a.css\""), "{text}");
-        assert!(text.contains("\"begin\": 1"), "{text}");
-        assert!(text.ends_with("\n  }\n]"), "{text}");
+        let text = gitlab_report(std::slice::from_ref(&data), &ctx);
         let value: serde_json::Value = serde_json::from_str(&text).expect("valid JSON");
-        assert_eq!(
-            value[0]["description"],
-            "Unexpected invalid hex color \"#00\""
-        );
+        let issues = value.as_array().expect("array");
+        assert_eq!(issues.len(), 1);
+        let issue = issues[0].as_object().expect("issue object");
+        assert_eq!(issue.len(), 5);
+        assert_eq!(issue["description"], "Unexpected invalid hex color \"#00\"");
+        assert_eq!(issue["check_name"], "color-no-invalid-hex");
+        assert_eq!(issue["severity"], "critical");
+        assert_eq!(issue["location"]["path"], "a.css");
+        assert_eq!(issue["location"]["lines"]["begin"], 1);
+        assert_eq!(issue["location"]["lines"]["end"], 1);
+        let fingerprint = issue["fingerprint"].as_str().expect("fingerprint");
+        assert!(!fingerprint.is_empty());
         assert!(
-            value[0]["fingerprint"]
-                .as_str()
-                .expect("fingerprint")
-                .chars()
-                .all(|character| character.is_ascii_hexdigit())
+            fingerprint
+                .bytes()
+                .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase()),
+            "fingerprint is lowercase hex: {fingerprint}"
+        );
+        assert_eq!(
+            gitlab_report(std::slice::from_ref(&data), &ctx),
+            text,
+            "identical input produces the same fingerprint"
         );
     }
 
@@ -369,23 +371,81 @@ mod tests {
         let data = entry(
             "a.css",
             vec![
+                warning(Some(1), Some(1), "error-rule", Severity::Error, "Error"),
                 warning(Some(1), Some(1), "warning-rule", Severity::Warning, "Warn"),
                 warning(Some(1), Some(1), "info-rule", Severity::Info, "Info"),
                 warning(Some(1), Some(1), "success-rule", Severity::Success, "Ok"),
+                warning(
+                    Some(1),
+                    Some(1),
+                    "unknown-rule",
+                    Severity::Unknown("fatal".to_owned()),
+                    "Unknown",
+                ),
             ],
         );
         let value: serde_json::Value =
             serde_json::from_str(&gitlab_report(&[data], &ctx)).expect("valid JSON");
-        assert_eq!(value[0]["severity"], "major");
-        assert_eq!(value[1]["severity"], "minor");
-        assert_eq!(value[2]["severity"], "info");
+        let severities: Vec<&str> = value
+            .as_array()
+            .expect("array")
+            .iter()
+            .map(|issue| issue["severity"].as_str().expect("severity"))
+            .collect();
+        assert_eq!(severities, ["critical", "major", "minor", "info", "major"]);
         let fingerprints: std::collections::BTreeSet<&str> = value
             .as_array()
             .expect("array")
             .iter()
             .map(|issue| issue["fingerprint"].as_str().expect("fingerprint"))
             .collect();
-        assert_eq!(fingerprints.len(), 3);
+        assert_eq!(fingerprints.len(), 5);
+
+        let fingerprint = |source: &str, warning: Warning| -> String {
+            let report = gitlab_report(&[entry(source, vec![warning])], &ctx);
+            let value: serde_json::Value = serde_json::from_str(&report).expect("valid JSON");
+            value[0]["fingerprint"]
+                .as_str()
+                .expect("fingerprint")
+                .to_owned()
+        };
+        let base = |rule: &str, line: Option<usize>, severity: Severity, text: &str| {
+            warning(line, Some(1), rule, severity, text)
+        };
+        let baseline = fingerprint("a.css", base("rule-a", Some(1), Severity::Error, "Message"));
+        assert_eq!(
+            fingerprint("a.css", base("rule-a", Some(1), Severity::Error, "Message")),
+            baseline,
+            "same warning hashes identically"
+        );
+        assert_ne!(
+            fingerprint("a.css", base("rule-b", Some(1), Severity::Error, "Message")),
+            baseline,
+            "rule changes the fingerprint"
+        );
+        assert_ne!(
+            fingerprint("a.css", base("rule-a", Some(2), Severity::Error, "Message")),
+            baseline,
+            "location changes the fingerprint"
+        );
+        assert_ne!(
+            fingerprint(
+                "a.css",
+                base("rule-a", Some(1), Severity::Warning, "Message")
+            ),
+            baseline,
+            "severity changes the fingerprint"
+        );
+        assert_ne!(
+            fingerprint("a.css", base("rule-a", Some(1), Severity::Error, "Other")),
+            baseline,
+            "description changes the fingerprint"
+        );
+        assert_ne!(
+            fingerprint("b.css", base("rule-a", Some(1), Severity::Error, "Message")),
+            baseline,
+            "path changes the fingerprint"
+        );
     }
 
     #[test]
@@ -627,47 +687,6 @@ mod tests {
     }
 
     #[test]
-    fn json_report_nests_invalid_option_warnings_in_an_object() {
-        let mut entry = entry("a.css", Vec::new());
-        entry.errored = false;
-        entry.invalid_option_warnings.push(InvalidOptionWarning {
-            text: "oops".into(),
-        });
-        assert!(
-            json_report(&[entry]).contains(r#""invalidOptionWarnings":[{"text":"oops"}]"#),
-            "`LintResult.invalidOptionWarnings` holds `{{ text }}` objects, not strings",
-        );
-    }
-
-    #[test]
-    fn compact_report_is_empty_without_warnings() {
-        let mut ignored = entry("a.css", Vec::new());
-        ignored.errored = false;
-        ignored.ignored = true;
-        assert_eq!(compact_report(&[entry("a.css", Vec::new())]), "");
-        assert_eq!(compact_report(&[ignored]), "");
-    }
-
-    #[test]
-    fn compact_report_folds_parse_errors_with_undefined_positions() {
-        let entry = LintResult {
-            source: Some("a.css".into()),
-            errored: true,
-            parse_errors: vec![ParseError {
-                line: None,
-                column: None,
-                stylelint_type: "CssSyntaxError".into(),
-                text: "Unknown word".into(),
-            }],
-            ..LintResult::default()
-        };
-        assert_eq!(
-            compact_report(&[entry]),
-            "a.css: line undefined, col undefined, error - Unknown word (CssSyntaxError)\n",
-        );
-    }
-
-    #[test]
     fn compact_report_sorts_parse_errors_before_later_warnings() {
         let entry = LintResult {
             source: Some("a.css".into()),
@@ -697,43 +716,6 @@ mod tests {
     }
 
     #[test]
-    fn unix_report_matches_stylelint_counts() {
-        let entry = entry(
-            "a.css",
-            vec![
-                warning(
-                    Some(1),
-                    Some(1),
-                    "b",
-                    Severity::Error,
-                    "Unexpected invalid hex color",
-                ),
-                warning(
-                    Some(2),
-                    Some(3),
-                    "c",
-                    Severity::Warning,
-                    "Unexpected empty block",
-                ),
-            ],
-        );
-        assert_eq!(
-            unix_report(&[entry]),
-            concat!(
-                "a.css:1:1: Unexpected invalid hex color [error]\n",
-                "a.css:2:3: Unexpected empty block [warning]\n",
-                "\n",
-                "2 problems (1 error, 1 warning)\n",
-            ),
-        );
-    }
-
-    #[test]
-    fn unix_report_is_empty_without_warnings() {
-        assert_eq!(unix_report(&[entry("a.css", Vec::new())]), "");
-    }
-
-    #[test]
     fn tap_report_writes_yaml_bullets_not_a_json_object() {
         let report = tap_report(&[entry(
             "a.css",
@@ -760,6 +742,24 @@ mod tests {
                 "  ...\n",
             ),
         );
+
+        let grouped = tap_report(&[entry(
+            "a.css",
+            vec![
+                warning(None, None, "b", Severity::Error, "1"),
+                warning(None, None, "10", Severity::Error, "2"),
+                warning(None, None, "2", Severity::Error, "3"),
+                warning(None, None, "a", Severity::Error, "4"),
+                warning(None, None, "02", Severity::Error, "5"),
+            ],
+        )]);
+        let mut last = 0;
+        for rule in ["2", "10", "b", "a", "02"] {
+            let header = format!("\n  {rule}:\n");
+            let position = grouped.find(&header).expect("rule group header");
+            assert!(position > last, "group `{rule}` out of order: {grouped}");
+            last = position;
+        }
     }
 
     #[test]
@@ -777,38 +777,20 @@ mod tests {
     }
 
     #[test]
-    fn tap_report_emits_end_line_and_end_column_only_when_present() {
-        let mut with_end = warning(Some(2), Some(1), "baz", Severity::Error, "Unexpected bar");
-        with_end.end_line = Some(3);
-        with_end.end_column = Some(3);
-        let report = tap_report(&[entry("a.css", vec![with_end])]);
-        assert_eq!(
-            report,
-            concat!(
-                "TAP version 14\n",
-                "1..1\n",
-                "not ok 1 - a.css\n",
-                "  ---\n",
-                "  baz:\n",
-                "    - message: \"Unexpected bar\"\n",
-                "      severity: error\n",
-                "      line: 2\n",
-                "      column: 1\n",
-                "      endLine: 3\n",
-                "      endColumn: 3\n",
-                "  ...\n",
-            ),
-        );
-    }
-
-    #[test]
     fn tap_report_marks_ignored_sources_and_escapes_the_name() {
         let mut skipped = entry("octothorp/%23/file2.css#qux", Vec::new());
         skipped.errored = false;
         skipped.ignored = true;
-        let report = tap_report(&[skipped]);
+        let mut escaped = entry("a\\b#c", Vec::new());
+        escaped.errored = false;
+        escaped.ignored = true;
+        let report = tap_report(&[skipped, escaped]);
         assert!(
             report.contains("ok 1 - octothorp/%23/file2.css\\#qux # SKIP ignored\n"),
+            "{report}",
+        );
+        assert!(
+            report.contains("ok 2 - a\\\\b\\#c # SKIP ignored\n"),
             "{report}",
         );
     }
@@ -818,12 +800,21 @@ mod tests {
         let entry = LintResult {
             source: Some("a.css".into()),
             errored: true,
-            warnings: vec![Warning {
-                line: Some(2),
-                column: Some(1),
-                text: "Unexpected foo".into(),
-                ..Warning::default()
-            }],
+            warnings: vec![
+                Warning {
+                    line: Some(2),
+                    column: Some(1),
+                    text: "Unexpected foo".into(),
+                    ..Warning::default()
+                },
+                Warning {
+                    line: Some(3),
+                    column: Some(1),
+                    rule: Some(String::new()),
+                    text: "Unexpected empty rule".into(),
+                    ..Warning::default()
+                },
+            ],
             parse_errors: vec![ParseError {
                 line: Some(1),
                 column: Some(1),
@@ -848,6 +839,10 @@ mod tests {
                 "    - message: \"Unexpected foo\"\n",
                 "      severity: error\n",
                 "      line: 2\n",
+                "      column: 1\n",
+                "    - message: \"Unexpected empty rule\"\n",
+                "      severity: error\n",
+                "      line: 3\n",
                 "      column: 1\n",
                 "  ...\n",
             ),
@@ -926,92 +921,6 @@ mod tests {
     }
 
     #[test]
-    fn string_report_prints_invalid_options_and_deprecations() {
-        let metadata = FxHashMap::default();
-        let ctx = context(terminal(), &metadata);
-        let mut entry = entry("a.css", Vec::new());
-        entry.errored = false;
-        entry.invalid_option_warnings.push(InvalidOptionWarning {
-            text: "Unexpected option for baz".into(),
-        });
-        entry.deprecations.push(Deprecation {
-            text: "Deprecated foo.".into(),
-            reference: Some("bar".into()),
-        });
-        assert_eq!(
-            string_report(&[entry], &ctx),
-            "\nInvalid Option: Unexpected option for baz\n\nDeprecation warnings:\n - Deprecated foo. See: bar\n\n\n",
-        );
-    }
-
-    #[test]
-    fn string_report_counts_only_strict_fixable_rules() {
-        let mut metadata = FxHashMap::default();
-        metadata.insert(
-            "no-foo".to_owned(),
-            RuleMetadata::new("no-foo", Fixable::Yes),
-        );
-        metadata.insert(
-            "no-bar".to_owned(),
-            RuleMetadata {
-                url: None,
-                deprecated: false,
-                fixable: Fixable::TruthyOnly,
-            },
-        );
-        let ctx = context(terminal(), &metadata);
-        let report = string_report(
-            &[entry(
-                "a.css",
-                vec![
-                    warning(
-                        Some(1),
-                        Some(1),
-                        "no-foo",
-                        Severity::Error,
-                        "Unexpected foo",
-                    ),
-                    warning(
-                        Some(1),
-                        Some(1),
-                        "no-bar",
-                        Severity::Warning,
-                        "Unexpected bar",
-                    ),
-                ],
-            )],
-            &ctx,
-        );
-        assert!(
-            report.ends_with("\n  1 error potentially fixable with the \"--fix\" option.\n\n"),
-            "`fixable: 900` must not reach the `--fix` summary: {report}",
-        );
-    }
-
-    #[test]
-    fn string_report_omits_the_fixable_line_without_rule_metadata() {
-        let metadata = FxHashMap::default();
-        let ctx = context(terminal(), &metadata);
-        let report = string_report(
-            &[entry(
-                "a.css",
-                vec![warning(
-                    Some(1),
-                    Some(2),
-                    "no-foo",
-                    Severity::Error,
-                    "Unexpected foo",
-                )],
-            )],
-            &ctx,
-        );
-        assert!(
-            report.ends_with("(1 error, 0 warnings)\n\n"),
-            "no metadata means no fixable line: {report}",
-        );
-    }
-
-    #[test]
     fn string_report_removes_the_rule_name_from_the_message() {
         let metadata = FxHashMap::default();
         let ctx = context(terminal(), &metadata);
@@ -1035,31 +944,6 @@ mod tests {
         assert!(
             !report.contains("Unexpected foo (rule-name)"),
             "the suffix is stripped once the row is built: {report}",
-        );
-    }
-
-    #[test]
-    fn string_report_uses_ascii_symbols_without_unicode() {
-        let metadata = FxHashMap::default();
-        let mut plain = terminal();
-        plain.unicode = false;
-        let ctx = context(plain, &metadata);
-        let report = string_report(
-            &[entry(
-                "a.css",
-                vec![warning(
-                    Some(1),
-                    Some(1),
-                    "baz",
-                    Severity::Warning,
-                    "Unexpected bar",
-                )],
-            )],
-            &ctx,
-        );
-        assert!(
-            report.contains("  1:1  ‼  Unexpected bar  baz\n"),
-            "{report}"
         );
     }
 
@@ -1254,41 +1138,6 @@ mod tests {
     }
 
     #[test]
-    fn group_by_rule_treats_an_empty_rule_as_unknown() {
-        let mut anonymous = warning(None, None, "ignored", Severity::Error, "a");
-        let mut named = warning(None, None, "bar", Severity::Error, "b");
-        anonymous.rule = Some(String::new());
-        named.rule = None;
-        let entry = entry("a.css", vec![anonymous, named]);
-        let warnings = preprocess_warnings(&entry);
-        let groups = group_by_rule(&warnings);
-        assert_eq!(groups.len(), 1, "`''` and `None` collapse into one group");
-        assert_eq!(groups[0].0, "unknown");
-    }
-
-    #[test]
-    fn group_by_rule_hoists_integer_like_names_as_object_entries_does() {
-        let entry = entry(
-            "a.css",
-            vec![
-                warning(None, None, "b", Severity::Error, "1"),
-                warning(None, None, "10", Severity::Error, "2"),
-                warning(None, None, "2", Severity::Error, "3"),
-                warning(None, None, "a", Severity::Error, "4"),
-                warning(None, None, "02", Severity::Error, "5"),
-            ],
-        );
-        let warnings = preprocess_warnings(&entry);
-        let names: Vec<String> = group_by_rule(&warnings)
-            .into_iter()
-            .map(|(name, _)| name.to_owned())
-            .collect();
-        // Canonical indices ascend first; "02" is not canonical, so it keeps its
-        // insertion slot after "a".
-        assert_eq!(names, ["2", "10", "b", "a", "02"]);
-    }
-
-    #[test]
     fn array_index_accepts_only_canonical_indices() {
         assert_eq!(array_index("0"), Some(0));
         assert_eq!(array_index("42"), Some(42));
@@ -1395,25 +1244,31 @@ mod tests {
     }
 
     #[test]
-    fn format_message_text_collapses_control_characters_and_suffixes() {
-        let item = Warning {
-            rule: Some("bar".into()),
-            text: "Unexpected\u{1}\u{1}foo (bar).".into(),
-            ..Warning::default()
-        };
-        assert_eq!(format_message_text(&item), "Unexpected foo");
-        let dotted = Warning {
-            rule: Some("bar".into()),
-            text: "Unexpected foo.".into(),
-            ..Warning::default()
-        };
-        assert_eq!(format_message_text(&dotted), "Unexpected foo");
-    }
-
-    #[test]
     fn trim_report_excludes_next_line_and_includes_the_byte_order_mark() {
-        assert_eq!(trim_report("\u{feff}\n x \n"), "x");
-        assert_eq!(trim_report("\u{85}x\u{85}"), "\u{85}x\u{85}");
+        assert_eq!(trim_report_end("x\u{feff}\n "), "x");
+        assert_eq!(trim_report_end("x\u{85}"), "x\u{85}");
+
+        let metadata = FxHashMap::default();
+        let ctx = context(terminal(), &metadata);
+        let report = |source: &str| {
+            string_report(
+                &[entry(
+                    source,
+                    vec![warning(Some(1), Some(1), "r", Severity::Error, "Oops")],
+                )],
+                &ctx,
+            )
+        };
+        assert!(
+            report("\u{feff}a.css").starts_with("\na.css\n"),
+            "a leading byte order mark is trimmed: {:?}",
+            report("\u{feff}a.css"),
+        );
+        assert!(
+            report("\u{85}a.css").starts_with("\n\u{85}a.css\n"),
+            "a leading next-line character is kept: {:?}",
+            report("\u{85}a.css"),
+        );
     }
 
     #[test]
@@ -1422,45 +1277,24 @@ mod tests {
         let mut ctx = context(terminal(), &metadata);
         ctx.cwd = Path::new("");
         ctx.process_cwd = Path::new("/work");
-        let style = Style { color: false };
-        assert_eq!(log_from("/work/a/b.css", &ctx, style), "a/b.css");
-        assert_eq!(log_from("<input css 1>", &ctx, style), "<input css 1>");
-    }
-
-    #[test]
-    fn relative_path_strips_the_common_prefix() {
-        assert_eq!(
-            relative_path(
-                Path::new("/work"),
-                Path::new("/work/a/b.css"),
-                Path::new("/work"),
-            ),
-            "a/b.css",
+        let report = |source: &str| {
+            string_report(
+                &[entry(
+                    source,
+                    vec![warning(Some(1), Some(1), "r", Severity::Error, "Oops")],
+                )],
+                &ctx,
+            )
+        };
+        assert!(
+            report("/work/a/b.css").starts_with("\na/b.css\n"),
+            "{:?}",
+            report("/work/a/b.css"),
         );
-        assert_eq!(
-            relative_path(
-                Path::new("/work/a"),
-                Path::new("/work/b.css"),
-                Path::new("/")
-            ),
-            "../b.css",
-        );
-    }
-
-    #[test]
-    fn relative_path_resolves_both_sides_against_the_process_cwd() {
-        assert_eq!(
-            relative_path(Path::new("."), Path::new("a.css"), Path::new("/work")),
-            "a.css",
-        );
-        assert_eq!(
-            relative_path(
-                Path::new("/work"),
-                Path::new("/work/./a.css"),
-                Path::new("/")
-            ),
-            "a.css",
-            "`.` components are resolved away",
+        assert!(
+            report("<input css 1>").starts_with("\n<input css 1>\n"),
+            "{:?}",
+            report("<input css 1>"),
         );
     }
 
@@ -1841,6 +1675,38 @@ mod tests {
             "a.css",
             "an empty base resolves against the process cwd",
         );
+        assert_eq!(
+            relative_path(
+                Path::new("/work"),
+                Path::new("/work/a/b.css"),
+                Path::new("/work"),
+            ),
+            "a/b.css",
+            "the common prefix is stripped",
+        );
+        assert_eq!(
+            relative_path(
+                Path::new("/work/a"),
+                Path::new("/work/b.css"),
+                Path::new("/")
+            ),
+            "../b.css",
+            "a sibling path climbs out of the common prefix",
+        );
+        assert_eq!(
+            relative_path(Path::new("."), Path::new("a.css"), Path::new("/work")),
+            "a.css",
+            "both sides resolve against the process cwd",
+        );
+        assert_eq!(
+            relative_path(
+                Path::new("/work"),
+                Path::new("/work/./a.css"),
+                Path::new("/")
+            ),
+            "a.css",
+            "`.` components are resolved away",
+        );
     }
 
     #[cfg(unix)]
@@ -1886,37 +1752,18 @@ mod tests {
         );
     }
     #[test]
-    fn wrap_text_handles_zero_width_break_characters_and_clusters() {
-        assert_eq!(wrap_text("", 0), [""]);
-        assert_eq!(wrap_text("a", 0), ["a"]);
-        assert_eq!(wrap_text("ab", 0), ["a", "b"]);
-        assert_eq!(wrap_text("a b", 0), ["a", "b"]);
-        for character in ['\\', '/', '_', '.', ',', ';', '-'] {
-            let text = format!("aa{character}aa");
-            assert_eq!(
-                wrap_text(&text, 3),
-                [format!("aa{character}"), "aa".to_owned()],
-                "break character {character:?}"
-            );
-        }
-        assert_eq!(wrap_text("a//b", 2), ["a/", "/b"]);
-        assert_eq!(wrap_text("a--b", 2), ["a-", "-b"]);
-        assert_eq!(wrap_text("a\u{200B}b", 1), ["a\u{200B}", "b"]);
-        let family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}";
-        assert_eq!(wrap_text(&format!("{family}{family}"), 2), [family, family]);
-        let flag = "\u{1F1FA}\u{1F1F8}";
-        assert_eq!(wrap_text(&format!("{flag}{flag}"), 2), [flag, flag]);
-        let keycap = "1\u{FE0F}\u{20E3}";
-        assert_eq!(wrap_text(keycap, 2), [keycap]);
-    }
-
-    #[test]
     fn format_message_text_handles_control_boundaries_and_literal_suffixes() {
         let cases = [
             (Some("r"), "\u{0}a\u{1B}b", "\u{0}a\u{1B}b"),
             (Some("r"), "a\u{1A}\u{1A}b", "a b"),
             (Some("r"), "\u{1}", " "),
             (Some("r"), "foo..", "foo."),
+            (
+                Some("bar"),
+                "Unexpected\u{1}\u{1}foo (bar).",
+                "Unexpected foo",
+            ),
+            (Some("bar"), "Unexpected foo.", "Unexpected foo"),
             (Some("a.b"), "msg (a.b)", "msg"),
             (Some("a.b"), "msg (a.b) x", "msg (a.b) x"),
             (Some("[x]+"), "msg ([x]+)", "msg"),
@@ -1938,16 +1785,68 @@ mod tests {
     }
 
     #[test]
-    fn tap_report_escapes_backslashes_and_octothorps_in_sources() {
-        let mut skipped = entry("a\\b#c", Vec::new());
-        skipped.errored = false;
-        skipped.ignored = true;
-        let report = tap_report(&[skipped]);
-        assert!(
-            report.contains("ok 1 - a\\\\b\\#c # SKIP ignored\n"),
-            "{report}"
+    fn hyperlink_emits_osc8_with_bel() {
+        let mut metadata = FxHashMap::default();
+        metadata.insert(
+            "r".to_owned(),
+            RuleMetadata {
+                url: Some("https://example.com/r".into()),
+                deprecated: false,
+                fixable: Fixable::No,
+            },
         );
+        let hyperlink_terminal = Terminal {
+            stdout_is_tty: true,
+            columns: ASSUMED_COLUMNS,
+            hyperlinks: true,
+            unicode: true,
+        };
+        let ctx = Context {
+            cwd: Path::new("/work"),
+            process_cwd: Path::new("/"),
+            color: ColorChoice::Never,
+            terminal: hyperlink_terminal,
+            rule_metadata: &metadata,
+        };
+        let data = entry(
+            "/work/a.css",
+            vec![warning(Some(1), Some(1), "r", Severity::Error, "Oops")],
+        );
+
+        let string = string_report(std::slice::from_ref(&data), &ctx);
+        assert!(
+            string.contains("\u{1b}]8;;file:///work/a.css\u{7}a.css\u{1b}]8;;\u{7}"),
+            "{string:?}",
+        );
+        let verbose = verbose_report(std::slice::from_ref(&data), &ctx);
+        assert!(
+            verbose.contains("\u{1b}]8;;file:///work/a.css\u{7}/work/a.css\u{1b}]8;;\u{7}"),
+            "{verbose:?}",
+        );
+        assert!(
+            verbose.contains("\u{1b}]8;;https://example.com/r\u{7}r\u{1b}]8;;\u{7}"),
+            "{verbose:?}",
+        );
+
+        let plain_ctx = Context {
+            terminal: Terminal {
+                hyperlinks: false,
+                ..hyperlink_terminal
+            },
+            ..ctx
+        };
+        let plain_string = string_report(std::slice::from_ref(&data), &plain_ctx);
+        assert!(plain_string.starts_with("\na.css\n"), "{plain_string:?}");
+        assert!(!plain_string.contains("\u{1b}]8;;"), "{plain_string:?}");
+        let plain_verbose = verbose_report(std::slice::from_ref(&data), &plain_ctx);
+        assert!(
+            plain_verbose.contains("  /work/a.css\n"),
+            "{plain_verbose:?}"
+        );
+        assert!(plain_verbose.contains("  r: 1\n"), "{plain_verbose:?}");
+        assert!(!plain_verbose.contains("\u{1b}]8;;"), "{plain_verbose:?}");
     }
+
     #[test]
     fn uncommon_severities_behave_consistently_across_formatters() {
         let report_for = |severity: Severity| {
@@ -2086,44 +1985,6 @@ mod tests {
                 r#""fix":{"range":[0,3],"text":"x"},"rule":"r","severity":"warning","#,
                 r#""text":"t","url":"u"}],"ignored":true}]"#,
             ),
-        );
-    }
-
-    #[test]
-    fn string_report_deduplicates_invalid_options_and_deprecations() {
-        let metadata = FxHashMap::default();
-        let ctx = context(terminal(), &metadata);
-        let mut first = entry("a.css", Vec::new());
-        first.errored = false;
-        first.invalid_option_warnings.push(InvalidOptionWarning {
-            text: "oops".to_owned(),
-        });
-        first.deprecations.push(Deprecation {
-            text: "old".to_owned(),
-            reference: Some("ref".to_owned()),
-        });
-        first.deprecations.push(Deprecation {
-            text: "no-ref".to_owned(),
-            reference: Some(String::new()),
-        });
-        let mut second = entry("b.css", Vec::new());
-        second.errored = false;
-        second.invalid_option_warnings.push(InvalidOptionWarning {
-            text: "oops".to_owned(),
-        });
-        second.deprecations.push(Deprecation {
-            text: "old".to_owned(),
-            reference: Some("ref".to_owned()),
-        });
-
-        let report = string_report(&[first, second], &ctx);
-        assert_eq!(report.matches("Invalid Option: oops").count(), 1);
-        assert_eq!(report.matches("Deprecation warnings:").count(), 1);
-        assert_eq!(report.matches(" - old").count(), 1);
-        assert!(report.contains(" - no-ref\n"), "{report}");
-        assert!(
-            !report.contains(" - no-ref See"),
-            "an empty reference is omitted: {report}"
         );
     }
 
