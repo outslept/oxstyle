@@ -322,6 +322,7 @@ pub(crate) fn validate_setting(name: &str, setting: Option<&RuleSetting>, issues
         return;
     }
     let Some(setting) = setting else { return };
+    // SPECS is sorted; binary search keeps per-rule validation cheap.
     let spec = SPECS
         .binary_search_by_key(&name, |spec| spec.name)
         .ok()
@@ -350,6 +351,8 @@ pub(crate) fn validate_setting(name: &str, setting: Option<&RuleSetting>, issues
     let Some(secondary) = &setting.secondary else {
         return;
     };
+    // Specced rules validate secondary keys and values strictly; unspecced
+    // rules only warn on unknown keys so valid Stylelint configs are not rejected.
     for (key, value) in secondary {
         if UNIVERSAL_KEYS.contains(&key.as_str()) {
             continue;
@@ -382,6 +385,8 @@ fn is_string_or_list(value: &Value) -> bool {
     }
 }
 
+// Rules with closed enums or numeric options are validated explicitly; all
+// other secondary values must be a string or a list of strings.
 fn valid_secondary_value(name: &str, key: &str, value: &Value) -> bool {
     match (name, key) {
         ("property-no-unknown", "checkPrefixed") => value.is_boolean(),

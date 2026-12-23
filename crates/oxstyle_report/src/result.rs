@@ -22,6 +22,7 @@ pub enum Severity {
 }
 
 impl Severity {
+    /// Stylelint string form; unknown severities are preserved as received.
     #[must_use]
     pub fn as_str(&self) -> &str {
         match self {
@@ -33,6 +34,7 @@ impl Severity {
         }
     }
 
+    /// Parses a known severity name, preserving anything else as [`Severity::Unknown`].
     #[must_use]
     pub fn from_name(name: &str) -> Self {
         match name {

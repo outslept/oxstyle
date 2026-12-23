@@ -95,6 +95,11 @@ function documented(schema, doc) {
   return { ...out, ...schema };
 }
 
+/**
+ * Reads a JSDoc summary plus `@default` and plain `@see` tags for JSON Schema
+ * descriptions. Inline `{@link ...}` `@see` tags carry no standalone URL, so
+ * they are skipped.
+ */
 function jsDocInfo(node, sourceFile) {
   const doc = node.jsDoc?.[0];
   if (!doc) return {};
@@ -129,6 +134,8 @@ function ruleDocs(member, sourceFile) {
   };
 }
 
+// Index declarations so schema descriptions reuse the public JSDoc from
+// header.d.ts instead of duplicating prose here.
 function collectHeaderDocs(sourceFile) {
   const interfaces = new Map();
   const aliases = new Map();
@@ -184,6 +191,8 @@ function oneOrMany(item) {
   return { anyOf: [item, { type: "array", items: item }] };
 }
 
+// Deduplicate structurally identical branches and collapse literals of one
+// primitive type into a single enum so the generated schema stays readable.
 function unionSchema(node, sourceFile) {
   const branches = [];
   for (const raw of node.types) {
@@ -205,6 +214,8 @@ function unionSchema(node, sourceFile) {
   return { anyOf: branches };
 }
 
+// `allOptional` models `Partial<Secondary>` for rule options: once the
+// secondary object is present, every property is optional.
 function typeLiteralSchema(node, sourceFile, { allOptional = false } = {}) {
   const properties = {};
   const required = [];
@@ -221,6 +232,8 @@ function typeLiteralSchema(node, sourceFile, { allOptional = false } = {}) {
   return schema;
 }
 
+// Covers only the TypeScript syntax used by header.d.ts and rules.d.ts; throw
+// on anything else so schema generation fails loudly when declarations change.
 function convertType(node, sourceFile) {
   switch (node.kind) {
     case ts.SyntaxKind.TrueKeyword:
@@ -307,6 +320,12 @@ const UNIVERSAL_SECONDARY_PROPERTIES = {
   ),
 };
 
+/**
+ * Converts one `Rules` entry into the JSON Schema accepted by config files.
+ *
+ * Mirrors `RuleSetting`: null, a primary value, a one-item tuple, or a
+ * two-item tuple with rule-specific and universal secondary options.
+ */
 function buildRuleSettingSchema(member, name, sourceFile) {
   const baseDocs = ruleDocs(member, sourceFile);
   const type = member.type;
@@ -588,6 +607,8 @@ function buildRootConfigSchema(rulesDefinition) {
   const inertNote = "Accepted silently for Stylelint compatibility; this linter option has no effect inside a configuration file.";
   const unsupportedNote = "Stylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.";
   const schemas = configPropertySchemas();
+  // The schema must cover exactly the properties on StylelintConfig in
+  // header.d.ts; fail when either side adds a key without the other.
   const headerConfigProperties = headerDocs.interfaces.get("StylelintConfig")?.properties ?? new Map();
   for (const name of Object.keys(schemas)) {
     if (!headerConfigProperties.has(name)) {
@@ -717,6 +738,7 @@ const output = `${JSON.stringify(schema, null, 2)}\n`;
 
 if (process.argv.includes("--check")) {
   const existing = existsSync(schemaPath) ? readFileSync(schemaPath, "utf8") : "";
+  // Normalize line endings so a CRLF checkout of a matching file passes.
   const normalize = (text) => text.replace(/\r\n/g, "\n");
   if (normalize(existing) !== normalize(output)) {
     console.error(

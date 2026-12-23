@@ -18,10 +18,14 @@ pub(crate) fn repair(input: &str, syntax: Syntax) -> Cow<'_, str> {
     let mut out = String::with_capacity(input.len() + 8);
     let mut depth = 0usize;
     let mut paren_depth = 0usize;
+    // Root-level stray `}` are held with their preceding whitespace and appended
+    // after the balanced content, matching postcss-safe-parser stringification.
     let mut stray_closes: Vec<String> = Vec::new();
     let mut i = 0usize;
 
     while i < bytes.len() {
+        // Interpolations and URL tokens are copied verbatim: their braces/quotes
+        // are not structural for the outer block.
         if let Some(end) = skip_interpolation(input, bytes, i, syntax) {
             out.push_str(&input[i..end]);
             i = end;
@@ -99,6 +103,8 @@ pub(crate) fn repair(input: &str, syntax: Syntax) -> Cow<'_, str> {
                     break;
                 }
             }
+            // PostCSS closes an unclosed string at EOF and then closes any open
+            // blocks unless the text already ends with a brace.
             if !closed && !linebreak && i >= bytes.len() {
                 out.push_str(&input[start..]);
                 let ends_with_close = out.trim_end_matches([' ', '\t', '\r', '\n']).ends_with('}');
@@ -194,6 +200,8 @@ fn finish(input: &str, out: String) -> Cow<'_, str> {
     }
 }
 
+// Advance over one UTF-8 character; `at + 1` is the fallback for an out-of-range
+// or non-boundary offset so callers always make progress.
 fn advance_char(input: &str, at: usize) -> usize {
     input
         .get(at..)

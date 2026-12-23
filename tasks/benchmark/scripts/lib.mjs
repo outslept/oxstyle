@@ -1,3 +1,6 @@
+// Shared helpers for the benchmark scripts: paths, project validation, binary
+// lookup and process execution.
+
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -11,14 +14,21 @@ export const TMP_DIR = path.join(PACKAGE_ROOT, 'tmp');
 export const REPOS_DIR = path.join(TMP_DIR, 'repos');
 export const RESULTS_DIR = path.join(TMP_DIR, 'results');
 
+// Commands and JSON summaries use forward slashes on every platform.
 export function toNativePath(value) {
   return value.replaceAll('\\', '/');
 }
 
+// Hyperfine parses command strings through a shell, so quote paths and escape
+// embedded double quotes.
 export function quote(value) {
   return `"${toNativePath(value).replaceAll('"', '\\"')}"`;
 }
 
+/**
+ * Reads every `projects/*.json` file in filename order and validates the fields
+ * the benchmark scripts rely on.
+ */
 export function loadProjects() {
   const projects = fs
     .readdirSync(PROJECTS_DIR)
@@ -84,6 +94,8 @@ export function targetArgs(project) {
     .join(' ');
 }
 
+// Relative overrides prefer the benchmark package directory, then the caller's
+// working directory.
 function resolveRelative(candidate) {
   if (path.isAbsolute(candidate)) return candidate;
   const fromPackage = path.resolve(PACKAGE_ROOT, candidate);
@@ -91,6 +103,7 @@ function resolveRelative(candidate) {
   return path.resolve(process.cwd(), candidate);
 }
 
+// Accept either `path` or `path.exe` for Windows overrides.
 function withWindowsExe(candidate) {
   if (process.platform !== 'win32') return candidate;
   if (!fs.existsSync(candidate) && fs.existsSync(`${candidate}.exe`)) {
@@ -128,6 +141,8 @@ export function stylelintPackageDir(stylelintBin) {
   return path.resolve(path.dirname(stylelintBin), '..');
 }
 
+// `allowFailure` lets callers inspect non-zero runs; otherwise throw with the
+// command line and exit status.
 export function run(command, args, options = {}) {
   const result = spawnSync(command, args, {
     stdio: 'inherit',

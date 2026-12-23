@@ -1,3 +1,8 @@
+// Build the napi-rs Node binding into `src-js/`.
+//
+// CARGO_BUILD_TARGET selects a cross target. Without one, Windows x64 builds
+// name the MSVC target explicitly; musl targets use napi-rs cross-compilation.
+
 import { createBuildCommand } from '@napi-rs/cli'
 
 const buildTarget = process.env.CARGO_BUILD_TARGET

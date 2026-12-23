@@ -73,6 +73,8 @@ pub(crate) fn ignore_matcher(
     builder.build().map_err(|error| error.to_string())
 }
 
+// Gitignore patterns are rooted at `ignorer.path()`, so strip the base before
+// matching; a match on any parent directory ignores the file too.
 pub(crate) fn ignored_by(ignorer: &Gitignore, path: &Path) -> bool {
     path.strip_prefix(ignorer.path()).is_ok_and(|relative| {
         ignorer
@@ -81,6 +83,7 @@ pub(crate) fn ignored_by(ignorer: &Gitignore, path: &Path) -> bool {
     })
 }
 
+// `node_modules` matches only as a whole path component, not a substring.
 pub(crate) fn default_ignored(path: &Path) -> bool {
     path.components()
         .any(|part| part.as_os_str() == "node_modules")
@@ -94,6 +97,11 @@ struct FilePattern {
 }
 
 impl FilePattern {
+    /// Splits an input into a literal directory root and a compiled glob suffix.
+    ///
+    /// Existing paths are treated literally. Otherwise the longest prefix without
+    /// glob characters becomes the walk root; a non-`**` suffix also bounds
+    /// `max_depth` so the walk does not descend deeper than the pattern can match.
     fn new(path: PathBuf) -> Result<Self, WalkError> {
         if path.exists() {
             return Ok(Self {
@@ -123,6 +131,8 @@ impl FilePattern {
         let pattern = suffix
             .to_str()
             .ok_or_else(|| WalkError::Usage(format!("Invalid glob: {}", path.display())))?;
+        // Normalize Windows separators before compiling; backslash escapes only
+        // apply on POSIX where `\` is not a path separator.
         let pattern = if cfg!(windows) {
             pattern.cow_replace('\\', "/").into_owned()
         } else {
@@ -167,6 +177,8 @@ pub(crate) fn resolve_files(
 
     for input in paths {
         let path = absolute(cwd, input);
+        // A `!pattern` excludes matches, but only when it is not an existing
+        // path; a file literally named `!foo.css` remains a valid input.
         if let Some(exclude) = input.to_str().and_then(|value| value.strip_prefix('!'))
             && !path.exists()
         {
@@ -177,6 +189,8 @@ pub(crate) fn resolve_files(
         if use_default_ignores && default_ignored(&pattern.root) {
             continue;
         }
+        // Missing paths and paths traversing a file (`NotADirectory`) match
+        // nothing; other I/O errors are reported instead of dropping the input.
         let metadata = match fs::metadata(&pattern.root) {
             Ok(metadata) => metadata,
             Err(error)

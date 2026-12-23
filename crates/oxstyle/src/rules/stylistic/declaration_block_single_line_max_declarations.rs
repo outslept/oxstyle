@@ -38,6 +38,8 @@ impl CssRule for StylisticDeclarationBlockSingleLineMaxDeclarations {
         let lb = line_break(ctx, source);
         for id in 1..tree.nodes.len() {
             let node = &tree.nodes[id];
+            // Less detached rulesets (`@name: { ... };`) have no parsed braces;
+            // inspect their raw source text instead.
             if node.open_brace.is_none()
                 && ctx.syntax == oxc_css_parser::Syntax::Less
                 && node.is_at_rule()
@@ -63,6 +65,8 @@ impl CssRule for StylisticDeclarationBlockSingleLineMaxDeclarations {
                 continue;
             }
             let mut edits: Vec<Edit> = Vec::new();
+            // Fix by breaking the block: insert the file's line break before every
+            // non-comment child and replace trailing whitespace before `}`.
             for &child_id in &node.children {
                 let child = &tree.nodes[child_id];
                 if child.is_comment() {
@@ -104,6 +108,8 @@ impl CssRule for StylisticDeclarationBlockSingleLineMaxDeclarations {
 
 crate::impl_rule_runner!(StylisticDeclarationBlockSingleLineMaxDeclarations, run_once);
 
+/// Reports a Less detached ruleset block with too many declarations, scanning
+/// raw braces because the AST node does not expose their offsets.
 fn check_less_detached_block(ctx: &mut LintContext<'_>, tree: &Tree<'_>, id: usize, max: i64) {
     let node = &tree.nodes[id];
     let source = tree.source;
@@ -228,6 +234,8 @@ fn check_less_detached_block(ctx: &mut LintContext<'_>, tree: &Tree<'_>, id: usi
     );
 }
 
+// Count top-level semicolon-separated non-empty declarations, ignoring strings
+// and values inside parentheses/brackets.
 fn count_simple_declarations(content: &str) -> usize {
     let bytes = content.as_bytes();
     let mut count = 0usize;

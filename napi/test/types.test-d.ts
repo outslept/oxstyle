@@ -1,3 +1,4 @@
+// Compile-time tests for src-js/index.d.ts; run with `pnpm --dir napi test:types`.
 import oxstyle, { defineConfig, formatters, lint, resolveConfig } from "../src-js/index.js";
 import type {
   CacheStrategy,

@@ -1,3 +1,5 @@
+//! Built-in Stylelint/oxstyle presets stored as embedded JSON and parsed lazily.
+
 use std::sync::OnceLock;
 
 use serde::Deserialize;
@@ -46,6 +48,8 @@ pub(super) struct Found {
     pub(super) preset: Preset,
 }
 
+// Recognize `oxstyle:` aliases, `stylelint:` aliases and npm package names;
+// unknown names are resolved as external extends targets.
 pub(super) fn lookup(name: &str) -> Option<Found> {
     let preset = match name {
         "oxstyle:recommended" | "stylelint:recommended" | "stylelint-config-recommended" => {
@@ -62,6 +66,8 @@ pub(super) fn lookup(name: &str) -> Option<Found> {
     Some(Found { preset })
 }
 
+/// Applies a preset's parent chain first, then its own rules. Rules not mentioned
+/// by the preset are kept; an explicit null entry removes an inherited rule.
 pub(super) fn apply(preset: Preset, rules: &mut RuleSettings, issues: &mut Vec<Issue>) {
     let file = file(preset);
     if let Some(parent) = file.extends.as_deref().and_then(lookup) {
@@ -89,6 +95,7 @@ struct PresetFile {
     rules: Map<String, Value>,
 }
 
+// Parse embedded JSON lazily and once per process so untouched presets cost nothing.
 struct PresetCell {
     cell: OnceLock<PresetFile>,
     json: &'static str,

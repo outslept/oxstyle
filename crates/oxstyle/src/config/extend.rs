@@ -78,6 +78,7 @@ impl RawNode {
     }
 }
 
+/// Where an `extends` entry came from: a preset/file/module lookup or an inline object.
 enum ExtendSource {
     Lookup(String),
     Inline(Map<String, Value>),
@@ -95,6 +96,8 @@ pub(super) fn resolve_root(
     Ok((node, issues))
 }
 
+/// Resolves a config node's overrides and extends, rebasing path-valued fields
+/// from each extended config's directory to the root config directory.
 fn resolve_node(
     mut table: Map<String, Value>,
     dir: &Path,
@@ -234,6 +237,8 @@ fn resolve_lookup(
     result
 }
 
+/// Applies path rebasing to fields that resolve relative to the config directory
+/// before the node's own `extends`/`overrides` are removed.
 fn rebase_top_level_paths(table: &mut Map<String, Value>, dir: &Path, root_dir: &Path) {
     if dir == root_dir {
         return;

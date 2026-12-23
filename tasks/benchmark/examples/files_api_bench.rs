@@ -1,3 +1,8 @@
+//! Warm in-process files-API benchmark used by
+//! `tasks/benchmark/scripts/warm.mjs`.
+//!
+//! Arguments: `<config> <warmup> <iterations> <extension> <root>...`.
+
 #![expect(
     clippy::print_stdout,
     reason = "the benchmark example prints comparison measurements to stdout"
@@ -12,6 +17,7 @@ use std::{
 use oxstyle::{LintPatch, LintSettings, LoadedConfig, lint_source};
 use rayon::prelude::*;
 
+// Recursively collect files matching `extension`, ignoring ASCII case.
 fn collect_files(root: &Path, extension: &str, out: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(root).expect("read directory") {
         let entry = entry.expect("directory entry");
@@ -27,6 +33,10 @@ fn collect_files(root: &Path, extension: &str, out: &mut Vec<PathBuf>) {
     }
 }
 
+/// Returns median, nearest-rank p95, min and max in milliseconds.
+///
+/// Keep the percentile calculation in sync with `warm-stylelint.mjs` so the
+/// comparison table uses identical statistics.
 fn stats(mut times: Vec<f64>) -> (f64, f64, f64, f64) {
     times.sort_by(f64::total_cmp);
     let len = times.len();
@@ -43,6 +53,8 @@ fn stats(mut times: Vec<f64>) -> (f64, f64, f64, f64) {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let config_path = Path::new(&args[1]);
+    // Positional arguments match `warm.mjs`; warmup defaults to 5, iterations to
+    // 20, and the extension to `scss`.
     let warmup: usize = args
         .get(2)
         .and_then(|value| value.parse().ok())
@@ -56,11 +68,13 @@ fn main() {
     let roots: Vec<&String> = args.iter().skip(5).collect();
     assert!(!roots.is_empty(), "at least one root directory is required");
 
+    // Resolve the config once; every file and iteration reuses it.
     let config = LoadedConfig::from_file(config_path, LintPatch::default()).expect("load config");
     let mut paths = Vec::new();
     for root in roots {
         collect_files(Path::new(root), extension, &mut paths);
     }
+    // Sort and deduplicate so overlapping roots do not lint a file twice.
     paths.sort();
     paths.dedup();
     let sources: Vec<(PathBuf, String)> = paths
@@ -70,8 +84,10 @@ fn main() {
             (path, text)
         })
         .collect();
+    // Match `warm-stylelint.mjs`: `str::lines` ignores a trailing newline.
     let lines: usize = sources.iter().map(|(_, text)| text.lines().count()).sum();
     let bytes: usize = sources.iter().map(|(_, text)| text.len()).sum();
+    // The `key=value` field order is parsed by `warm.mjs`; keep it stable.
     println!(
         "files={} lines={} bytes={} threads={} warmup={} iterations={}",
         sources.len(),
@@ -82,6 +98,7 @@ fn main() {
         iterations
     );
 
+    // Lint every source in parallel and return milliseconds plus warning count.
     let run_pass = || -> (f64, usize) {
         let start = Instant::now();
         let warnings: usize = sources

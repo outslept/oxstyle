@@ -1,3 +1,5 @@
+//! Rule metadata traits, macros, and static-dispatch enum storage.
+
 use crate::lint::{
     context::LintContext,
     semantic::{AstNode, AstTypesBitset},
@@ -153,24 +155,28 @@ impl RuleRunFunctionsImplemented {
     /// Rule implements both `run` and `run_once`.
     pub const BOTH: Self = Self(Self::RUN.0 | Self::RUN_ONCE.0);
 
+    /// Returns the raw bit representation.
     #[inline]
     #[must_use]
     pub const fn bits(self) -> u8 {
         self.0
     }
 
+    /// Returns `true` when every bit in `other` is also set in `self`.
     #[inline]
     #[must_use]
     pub const fn contains(self, other: Self) -> bool {
         (self.0 & other.0) == other.0
     }
 
+    /// Combines two flag sets.
     #[inline]
     #[must_use]
     pub const fn union(self, other: Self) -> Self {
         Self(self.0 | other.0)
     }
 
+    /// Returns `true` when no entrypoint flag is set.
     #[inline]
     #[must_use]
     pub const fn is_empty(self) -> bool {
@@ -226,6 +232,10 @@ pub trait RuleRunner: CssRule {
 }
 
 /// Helper macro to implement [`RuleRunner`] for a [`CssRule`].
+///
+/// `run_once` subscribes to no AST nodes; `run = [...]` subscribes to the listed
+/// node types; `run_all` subscribes to every node; `both = [...]` combines node
+/// dispatch with a per-stylesheet pass.
 #[macro_export]
 macro_rules! impl_rule_runner {
     ($rule:ty, run_once) => {
@@ -281,6 +291,8 @@ macro_rules! declare_rule_enum {
     ) => {
         #[derive(Debug, Clone)]
         pub enum RuleEnum {
+            // Never constructed; they pin the enum alignment/tag cases used by the
+            // compile-time size assertions.
             #[doc(hidden)]
             _AlignmentAnchor(u64),
             #[doc(hidden)]

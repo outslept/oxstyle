@@ -1,3 +1,6 @@
+// Guards the published JSON schema shape and docs consumed by editors and
+// config tooling.
+
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'

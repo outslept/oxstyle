@@ -1,5 +1,6 @@
 //! Shorthand-to-longhand map used by the stylelint-order rules.
 
+// Shorthand property to the longhands it expands to, used by ordering rules.
 pub(super) const SHORTHAND_DATA: &[(&str, &[&str])] = &[
     (
         "margin",

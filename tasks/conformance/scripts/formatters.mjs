@@ -25,6 +25,8 @@ const variantArg = worker ? process.argv[3] : null;
 const CWD = '/work';
 const log = (...parts) => process.stdout.write(`${parts.join(' ')}\n`);
 
+// Minimal warning factory; `url` is omitted rather than set to undefined so the
+// serialized shape matches what Stylelint emits.
 const warn = (line, column, rule, severity, text, url) => ({
   line,
   column,
@@ -71,6 +73,8 @@ const long =
 const hex = (n) => `Unexpected invalid hex color "#${n}" (color-no-invalid-hex)`;
 const empty = 'Unexpected empty block (block-no-empty)';
 
+// Inputs cover each formatter branch: sorting, long lines, Unicode widths,
+// metadata flags, missing fields, duplicate diagnostics and every severity.
 const cases = [
   { name: 'empty', results: [], ruleMetadata: {} },
   {
@@ -279,6 +283,8 @@ if (worker) {
   const variant = JSON.parse(variantArg);
 
   if (variant.platform !== process.platform) {
+    // Formatters read process.platform at call time; node:path keeps host
+    // behavior so fixture paths stay portable.
     Object.defineProperty(process, 'platform', { value: variant.platform });
   }
 
@@ -308,6 +314,8 @@ if (worker) {
       try {
         expected = await format(results, returnValue);
       } catch (error) {
+        // Record throws as data so snapshot diffs show formatter behavior
+        // instead of aborting snapshot generation.
         thrown = String(error && error.message);
       }
 
@@ -319,6 +327,8 @@ if (worker) {
 } else {
   const base = {};
 
+  // Keep only Windows system variables needed for path resolution; each variant
+  // starts from an otherwise clean environment.
   for (const key of ['SystemRoot', 'windir']) {
     if (process.env[key] !== undefined) {base[key] = process.env[key];}
   }

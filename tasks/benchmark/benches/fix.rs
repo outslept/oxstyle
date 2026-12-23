@@ -1,3 +1,5 @@
+//! Criterion benchmark for strict autofix of pinned real-world inputs.
+
 use std::time::Duration;
 
 use oxstyle::{LintSettings, lint_source, runner::FixMode};
@@ -7,6 +9,8 @@ use oxstyle_benchmark::{
 
 fn bench_fix(criterion: &mut Criterion) {
     let mut group = criterion.benchmark_group("fix");
+    // Real-world inputs are large; keep warmup and measurement short so local
+    // benchmark runs stay practical.
     group.sample_size(10);
     group.warm_up_time(Duration::from_secs(1));
     group.measurement_time(Duration::from_secs(5));
@@ -29,6 +33,7 @@ fn bench_fix(criterion: &mut Criterion) {
                         ..LintSettings::default()
                     },
                 );
+                // Keep the result observable so the optimizer cannot drop the pass.
                 black_box(&linted);
             });
         });

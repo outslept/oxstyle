@@ -23,6 +23,8 @@ pub(crate) fn file_path_to_uri(path: &Path) -> Option<Uri> {
 }
 
 /// Byte offset where the 0-based LSP `line` starts in `source`.
+///
+/// Out-of-range lines clamp to the end of the source.
 fn line_start(index: &LineIndex, source: &str, line: u32) -> usize {
     index
         .byte_offset(source, line as usize + 1, 1)
@@ -46,6 +48,7 @@ fn line_content_bounds(source: &str, index: &LineIndex, line: usize) -> (usize, 
     let line_count = index.line_count().max(1);
     let line = line.clamp(1, line_count);
     let start = line_start(index, source, (line - 1) as u32);
+    // Next line start minus its newline terminator; CRLF drops both bytes.
     let mut end = if line < line_count {
         line_start(index, source, line as u32).saturating_sub(1)
     } else {
@@ -58,6 +61,8 @@ fn line_content_bounds(source: &str, index: &LineIndex, line: usize) -> (usize, 
     (start, end.max(start))
 }
 
+// Convert a 1-based Unicode scalar column to a 0-based UTF-16 offset, clamping
+// beyond the line end. ASCII takes the byte-length fast path.
 fn character_from_scalar_column(index: &LineIndex, text: &str, column: usize) -> u32 {
     let scalar_offset = column.saturating_sub(1);
     let character = if index.is_ascii() || text.is_ascii() {
@@ -112,6 +117,7 @@ pub(crate) fn position_from_utf16_offset(source: &str, index: &LineIndex, target
             break;
         }
         let next = units + ch.len_utf16() as u32;
+        // A target inside a surrogate pair clamps to the start of that character.
         if next > target {
             byte = offset;
             break;
@@ -144,7 +150,8 @@ pub(crate) fn range_of_warning(
     )
 }
 
-/// Converts 1-based warning coordinates to an LSP range, applying a BOM shift.
+/// Converts 1-based warning coordinates to an LSP range, applying a BOM shift
+/// and clamping reversed end positions to the start.
 pub(crate) fn range_from_line_cols(
     source: &str,
     index: &LineIndex,
@@ -154,6 +161,8 @@ pub(crate) fn range_from_line_cols(
     end_column: usize,
     bom_units: u32,
 ) -> Range {
+    // Same-line ranges slice the line once; multi-line ranges resolve each
+    // endpoint against its own line.
     let (mut start, mut end) = if line == end_line {
         let line_count = index.line_count().max(1);
         let clamped = line.clamp(1, line_count);
@@ -199,6 +208,8 @@ pub(crate) fn byte_offset_of_position(
     let end = line_content_end(source, start);
     let text = &source[start..end];
     let target = position.character as usize;
+    // Columns beyond the line end clamp to the end of line content; a position
+    // inside a surrogate pair clamps to that character's start.
     let mut units = 0usize;
     for (offset, ch) in text.char_indices() {
         if units >= target {
@@ -224,6 +235,7 @@ pub(crate) fn apply_content_changes(text: &mut String, changes: &[TextDocumentCo
                 let index = LineIndex::new(text);
                 let start = byte_offset_of_position(text, &index, partial.range.start);
                 let end = byte_offset_of_position(text, &index, partial.range.end);
+                // Normalize reversed ranges instead of panicking in `replace_range`.
                 let (start, end) = if start <= end {
                     (start, end)
                 } else {

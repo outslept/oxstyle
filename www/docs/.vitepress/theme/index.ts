@@ -1,3 +1,6 @@
+// Custom VitePress theme: wrap the default layout with the landing sections and
+// register components used by generated rule pages.
+
 import type { Theme } from 'vitepress'
 import { h } from 'vue'
 import DefaultTheme from 'vitepress/theme'
@@ -27,6 +30,7 @@ export default {
 
     const { app } = ctx
 
+    // Register globally so generated markdown pages need no imports.
     app.component('RuleExplorer', RuleExplorer)
     app.component('RuleHeader', RuleHeader)
     app.component('RuleOptions', RuleOptions)

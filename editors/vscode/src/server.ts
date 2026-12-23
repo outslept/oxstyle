@@ -11,13 +11,16 @@ import process from 'node:process'
 
 import type { Executable } from 'vscode-languageclient/node'
 
+/** Arguments every launched server executable or module receives. */
 export const SERVER_ARGS = ['--lsp']
 
+/** Environment and working directory passed to the spawned server. */
 export interface ServerLaunchOptions {
   env: NodeJS.ProcessEnv
   cwd?: string
 }
 
+/** Resolved command, arguments and environment for launching the server. */
 export interface ServerLaunch {
   kind: 'executable' | 'node'
   command: string
@@ -25,12 +28,25 @@ export interface ServerLaunch {
   options: ServerLaunchOptions
 }
 
+/**
+ * Resolution failure reported instead of falling back to another server.
+ *
+ * An explicitly configured path wins over every automatic lookup, so a typo
+ * should surface to the user rather than silently launching a different server.
+ */
 export interface ServerError {
   error: string
 }
 
 export type ServerResolution = ServerLaunch | ServerError
 
+/**
+ * Inputs for {@link resolveServer}.
+ *
+ * Defaults come from the host. Tests inject `exists`, `platform`, and `arch` to
+ * exercise lookup order without touching the filesystem or depending on the
+ * host platform. `nodePath` overrides the Node executable used for JS modules.
+ */
 export interface ResolveServerInput {
   extensionPath?: string
   workspaceFolders?: readonly string[]
@@ -58,10 +74,18 @@ export function platformKey(platform: NodeJS.Platform = process.platform, arch: 
   return `${platform}-${arch}`
 }
 
+/**
+ * Replaces every `${workspaceFolder}` placeholder; an undefined folder becomes
+ * an empty string.
+ */
 export function expandWorkspaceFolder(value: string, folder: string | undefined): string {
   return value.replaceAll('${workspaceFolder}', folder ?? '')
 }
 
+/**
+ * Returns `start` and each ancestor directory up to the filesystem root,
+ * nearest first.
+ */
 export function ancestorDirectories(start: string): string[] {
   const directories: string[] = []
   let current = path.resolve(start)
@@ -82,6 +106,13 @@ export interface WorkspaceServer {
   folder: string
 }
 
+/**
+ * Walks each workspace folder upward and returns the first ancestor containing
+ * the workspace-installed `oxstyle` CLI.
+ *
+ * The returned `folder` stays the original workspace folder, not the ancestor
+ * holding `node_modules`, so the language server runs with the workspace as cwd.
+ */
 export function findWorkspaceServer(
   folders: readonly string[] = [],
   exists: (candidate: string) => boolean = existsSync,
@@ -96,6 +127,10 @@ export function findWorkspaceServer(
   return undefined
 }
 
+/**
+ * Bundled server layouts in lookup order: the staged platform key, a nested
+ * platform/arch directory, then a single binary in `bin/`.
+ */
 export function bundledServerCandidates(
   extensionPath: string,
   platform: NodeJS.Platform,
@@ -121,6 +156,10 @@ export function findBundledServer(
   return undefined
 }
 
+/**
+ * Cargo outputs in the repository root, two levels above `editors/vscode`.
+ * Release builds win over debug builds.
+ */
 export function devServerCandidates(extensionPath: string, platform: NodeJS.Platform): string[] {
   const exe = executableName(platform)
   const root = path.resolve(extensionPath, '..', '..')
@@ -148,7 +187,9 @@ function normalizeString(value: unknown): string {
 }
 
 function baseEnv(input: ResolveServerInput): NodeJS.ProcessEnv {
+  // Copy the environment so launch mutations never leak back to the caller.
   const env: NodeJS.ProcessEnv = { ...(input.env ?? process.env) }
+  // An empty setting leaves an inherited OXSTYLE_LOG_LEVEL in place.
   if (typeof input.logLevel === 'string' && input.logLevel.length > 0) {
     env.OXSTYLE_LOG_LEVEL = input.logLevel
   }
@@ -172,6 +213,12 @@ function executableLaunch(
   }
 }
 
+/**
+ * Launches a JavaScript CLI module through Node.
+ *
+ * A configured `runtime` wins over `nodePath`, which in turn defaults to the
+ * current process executable.
+ */
 function nodeLaunch(
   script: string,
   input: ResolveServerInput,
@@ -195,6 +242,13 @@ function nodeLaunch(
   }
 }
 
+/**
+ * Resolves an explicit `oxstyle.serverPath` setting.
+ *
+ * Bare names without a path separator are treated as executables on PATH when
+ * no matching workspace-relative file exists. Paths containing a separator must
+ * exist. JavaScript modules launch through Node; all other files run directly.
+ */
 function configuredLaunch(
   configuredPath: string,
   input: ResolveServerInput,
@@ -202,6 +256,8 @@ function configuredLaunch(
   workspaceFolders: readonly string[],
   exists: (candidate: string) => boolean,
 ): ServerResolution {
+  // Relative paths resolve from the first workspace folder; cwd and
+  // process.cwd() cover windows with no folder open.
   const folder = workspaceFolders[0] ?? cwd ?? process.cwd()
   const expanded = expandWorkspaceFolder(configuredPath, folder)
   const resolved = path.resolve(folder, expanded)
@@ -220,6 +276,13 @@ function configuredLaunch(
   return executableLaunch(resolved, input, cwd)
 }
 
+/**
+ * Picks the first available server in configuration order.
+ *
+ * Lookup order: configured `serverPath`, workspace package, bundled binary,
+ * repository development build, then `oxstyle` on PATH. A configured path is
+ * authoritative: a missing path returns an error instead of falling through.
+ */
 export function resolveServer(input: ResolveServerInput): ServerResolution {
   const platform = input.platform ?? process.platform
   const arch = input.arch ?? process.arch
@@ -257,6 +320,7 @@ export function resolveServer(input: ResolveServerInput): ServerResolution {
   return executableLaunch('oxstyle', normalizedInput, cwd)
 }
 
+/** Drops the resolution tag and returns the fields `LanguageClient` consumes. */
 export function toLanguageClientServerOptions(launch: ServerLaunch): Executable {
   return {
     command: launch.command,

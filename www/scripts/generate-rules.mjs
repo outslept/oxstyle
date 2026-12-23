@@ -4,6 +4,10 @@
 // Run explicitly with `pnpm --dir www run sync:rules` after changing rules,
 // rule docs, or the generator. Generated files in docs/rules/ and
 // docs/.vitepress/rules.generated.json are committed to the repository.
+//
+// Each page prefers the matching upstream README from tasks/conformance/repos
+// and falls back to the Rust doc comment. oxstyle's "Known differences" section
+// from the Rust docs is appended to upstream content.
 
 import {
   existsSync,
@@ -109,6 +113,7 @@ function walkRustFiles(dir) {
 }
 
 function unescapeRustString(raw) {
+  // Try JSON for full Rust string escapes; fall back to quotes and backslashes.
   try {
     return JSON.parse(`"${raw}"`);
   } catch {
@@ -116,6 +121,8 @@ function unescapeRustString(raw) {
   }
 }
 
+// Find the semicolon ending the macro header while ignoring semicolons inside
+// quoted strings.
 function headerTerminatorIndex(text) {
   let inString = false;
   let escaped = false;
@@ -138,6 +145,11 @@ function headerTerminatorIndex(text) {
   return -1;
 }
 
+/**
+ * Parses one `define_oxstyle_rule!` invocation: doc comments, optional metadata
+ * flags, summary, reference URL and body after removing the summary/Reference
+ * lines.
+ */
 function extractRule(file, groupId) {
   const lines = readFileSync(file, "utf8").split(/\r?\n/);
   for (let index = 0; index < lines.length; index++) {
@@ -221,6 +233,8 @@ function escapeHtml(text) {
     .replace(/'/g, "&#39;");
 }
 
+// Split TypeScript type syntax on a delimiter only at bracket depth zero and
+// outside quotes.
 function splitTopLevel(text, delimiter) {
   const parts = [];
   let start = 0;
@@ -250,6 +264,8 @@ function splitTopLevel(text, delimiter) {
   return parts.map((part) => part.trim());
 }
 
+// Reads the typed primary/secondary options from rules.d.ts, the same
+// declarations VS Code gets, so docs stay in sync with published types.
 function loadTypedRuleSettings() {
   const path = resolve(repoRoot, "napi/src-js/rules.d.ts");
   const settings = new Map();
@@ -283,6 +299,7 @@ function parseLiteralUnion(type) {
   return parts.map((part) => part.slice(1, -1));
 }
 
+// Expand TypeScript aliases into display-friendly types for the docs JSON.
 function formatRuleType(type) {
   const trimmed = type.trim();
   if (trimmed === "StringOrRegex") return "string | RegExp";
@@ -302,6 +319,8 @@ function formatRuleType(type) {
   return trimmed.replace(/'([^']*)'/g, '"$1"');
 }
 
+// Pick the first valid example value from a TypeScript option type for the
+// configuration snippet.
 function sampleFromType(type) {
   const trimmed = type.trim();
   if (trimmed === "true" || trimmed === "false") return trimmed === "true";
@@ -321,6 +340,8 @@ function sampleFromType(type) {
   return "example";
 }
 
+// Brace matcher that ignores strings, line comments and block comments so Rust
+// method bodies can be inspected without a parser.
 function findBlockBody(source, openIndex) {
   let depth = 0;
   let inString = false;
@@ -378,6 +399,11 @@ function extractFromConfigurationBody(source) {
   return findBlockBody(source, match.index + match[0].length - 1);
 }
 
+/**
+ * Infers option types for plugin rules that have no typed declaration in
+ * rules.d.ts by scanning the rule's `from_configuration` implementation for
+ * literals, booleans, numbers, patterns and secondary option accessors.
+ */
 function inferPluginRuleConfiguration(source, rule) {
   const body = extractFromConfigurationBody(source) ?? "";
   const secondaryIndex = body.search(/\bsecondary\b/);
@@ -464,6 +490,8 @@ function inferPluginRuleConfiguration(source, rule) {
   };
 }
 
+// Pull the Known differences section out of Rust docs so it can follow upstream
+// README content on generated pages.
 function extractKnownDifferences(body) {
   const lines = body.split("\n");
   const start = lines.findIndex((line) =>
@@ -476,6 +504,11 @@ function extractKnownDifferences(body) {
   return section || null;
 }
 
+/**
+ * Converts an upstream rule README for VitePress: strips the upstream `# Rule`
+ * heading and intro paragraph, rewrites relative links to repository URLs or
+ * local rule pages, and converts GitHub alert syntax to blockquote labels.
+ */
 function transformUpstreamReadme(raw, { groupId, slug, spec, knownSlugs }) {
   let text = raw.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
   text = text.replace(/<!--[\s\S]*?-->/g, "");
@@ -495,6 +528,8 @@ function transformUpstreamReadme(raw, { groupId, slug, spec, knownSlugs }) {
   }
 
   let body = lines.slice(start).join("\n");
+  // Guide links and sibling rule READMEs stay in the docs site; other relative
+  // paths point back to the upstream repository blob.
   body = body.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (full, label, target) => {
     if (/^(https?:|mailto:|#)/.test(target)) return full;
     const hashIndex = target.indexOf("#");
@@ -561,6 +596,7 @@ for (const file of walkRustFiles(rulesDir)) {
 
   const typed = typedRuleSettings.get(rule.name);
   if (typed) {
+    // selector-max-specificity takes a specificity string, not a generic word.
     const source = typed.primaryType === "string" && rule.name === "selector-max-specificity" ? "0,1,0" : undefined;
     rule.configuration = {
       primaryType: typed.primaryType,
@@ -640,6 +676,8 @@ for (const group of groups) {
     }
     if (!upstreamBody) missingUpstreamDocs.push(rule.name);
 
+    // Prefer upstream README content when the conformance checkout is present,
+    // but keep oxstyle's Known differences section from the Rust docs.
     let bodyMarkdown = rule.body;
     if (upstreamBody) {
       const knownDifferences = extractKnownDifferences(rule.body);

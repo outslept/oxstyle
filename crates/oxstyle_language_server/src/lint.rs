@@ -33,6 +33,10 @@ enum NoticeLevel {
     Warning,
 }
 
+/// A config or runtime problem surfaced while preparing a lint.
+///
+/// Errors fail validation and become client error messages; warnings are
+/// informational and leave diagnostics intact.
 #[derive(Clone)]
 pub(crate) struct Notice {
     kind: ErrorKind,
@@ -74,6 +78,7 @@ impl Notice {
     }
 }
 
+/// Cached diagnostic details used by code actions and disable completions.
 #[derive(Clone)]
 pub(crate) struct WarningEntry {
     pub fix: Option<WarningFix>,
@@ -82,6 +87,7 @@ pub(crate) struct WarningEntry {
     pub message: Message,
 }
 
+/// One open buffer tracked by the server.
 #[derive(Clone)]
 pub(crate) struct Document {
     pub uri: Uri,
@@ -91,38 +97,50 @@ pub(crate) struct Document {
     /// `Arc<String>` lets `didChange` mutate the buffer in place via `Arc::make_mut`.
     #[allow(clippy::rc_buffer)]
     pub text: Arc<String>,
+    /// Entries from the last successful lint, reused by quick fixes/completions.
     pub entries: Arc<[WarningEntry]>,
 }
 
+/// Result of one [`lint_text`] call.
 #[derive(Default)]
 pub(crate) struct LintOutput {
     pub diagnostics: Vec<Diagnostic>,
     pub entries: Vec<WarningEntry>,
     pub fixed: Option<String>,
     pub notices: Vec<Notice>,
+    /// A fatal config/ignore failure suppresses diagnostics and reports an error status.
     pub fatal: bool,
 }
 
+/// Server-level lint options fixed at startup, independent of client settings.
 struct Effective {
     custom_syntax: Option<Syntax>,
     quiet: bool,
     validate: bool,
 }
 
+/// State of the client-provided inline `oxstyle.config` object.
 enum InlineConfig {
     Absent,
     Ready(Box<LoadedConfig>),
     Failed,
 }
 
+/// Per-folder lint environment reused across edits to documents in that folder.
 pub(crate) struct CachedWorkspace {
+    /// Workspace folder used to resolve relative settings.
     folder: PathBuf,
+    /// Command-line/server options fixed for this workspace.
     effective: Effective,
+    /// Inline config from client settings, or absent/failed.
     inline_config: InlineConfig,
+    /// Config file pool for discovered configs.
     pool: ConfigPool,
+    /// Ignore matcher; `None` after ignore setup failed with a notice.
     ignores: Option<Ignores>,
 }
 
+/// Lint result for one file produced by a workspace-wide lint command.
 pub(crate) struct FileDiagnostics {
     pub path: PathBuf,
     pub diagnostics: Vec<Diagnostic>,
@@ -131,6 +149,11 @@ pub(crate) struct FileDiagnostics {
 }
 
 impl CachedWorkspace {
+    /// Builds the per-folder lint environment from server options and client settings.
+    ///
+    /// Client settings override command-line options where present; relative paths
+    /// and `${workspaceFolder}` expand against `folder`. Setup errors are collected
+    /// as notices so other documents can still lint.
     pub(crate) fn build(
         options: &Options,
         settings: &Settings,
@@ -138,6 +161,7 @@ impl CachedWorkspace {
     ) -> (Self, Vec<Notice>) {
         let mut notices = Vec::new();
         let folder_text = folder.to_string_lossy();
+        // Expand `${workspaceFolder}` and resolve relative paths against `folder`.
         let resolve = |value: &str| {
             let value = value
                 .cow_replace("${workspaceFolder}", &folder_text)
@@ -178,10 +202,14 @@ impl CachedWorkspace {
             None => options.custom_syntax,
         };
         let mut patch = options.patch.clone();
+        // Diagnostics never run config-level autofix; explicit fix requests carry
+        // their own FixMode through LintSettings.
         patch.fix = Some(false);
         if settings.ignore_disables == Some(true) {
             patch.ignore_disables = Some(true);
         }
+        // Apply only report settings the client actually supplied; absent ones
+        // keep server/CLI defaults.
         let flags = LintFlags {
             ignore_disables: None,
             report_needless_disables: settings.report_needless_disables,
@@ -203,6 +231,7 @@ impl CachedWorkspace {
         if flags.report_unscoped_disables.is_some() {
             patch.report_unscoped_disables = flags.report_unscoped_disables;
         }
+        // An inline `oxstyle.config` object replaces config file discovery.
         let inline_config = match settings.config.as_ref().filter(|value| !value.is_null()) {
             Some(value) => {
                 match LoadedConfig::from_json_with_cwd(value.clone(), folder, folder, patch.clone())
@@ -237,6 +266,7 @@ impl CachedWorkspace {
             patch,
             config_basedir.as_deref(),
         );
+        // Ignore setup failures become notices; linting continues without ignores.
         let ignores = match Ignores::new(
             folder,
             ignore_paths,
@@ -261,6 +291,8 @@ impl CachedWorkspace {
         )
     }
 
+    /// Resolves the config source for `path`: inline config wins when present,
+    /// otherwise config discovery searches from the file's directory.
     fn load_config(&mut self, path: Option<&Path>) -> Result<ConfigSource, ConfigError> {
         match &self.inline_config {
             InlineConfig::Ready(_) => return Ok(ConfigSource::Inline),
@@ -287,16 +319,19 @@ impl CachedWorkspace {
     }
 }
 
+/// Resolved config source for one lint.
 enum ConfigSource {
     Inline,
     Pool(usize),
 }
 
+/// Config resolution failure: a broken inline config or a reportable project error.
 enum ConfigError {
     InlineFailed,
     Report(ProjectError),
 }
 
+// Map LSP language ids to parser syntaxes; `postcss`/`sugarss` are aliases.
 fn syntax_for_language_id(language_id: &str) -> Option<Syntax> {
     if language_id.eq_ignore_ascii_case("css") || language_id.eq_ignore_ascii_case("postcss") {
         Some(Syntax::Css)
@@ -313,6 +348,7 @@ fn syntax_for_language_id(language_id: &str) -> Option<Syntax> {
     }
 }
 
+/// Language id used for a file linted from disk, based on its extension.
 pub(crate) fn language_id_for_path(path: &Path) -> &'static str {
     match FileKind::from_path(path) {
         Some(FileKind::Scss) => "scss",
@@ -326,6 +362,12 @@ pub(crate) fn language_id_for_path(path: &Path) -> &'static str {
     }
 }
 
+/// Lints one buffer and converts warnings into LSP diagnostics.
+///
+/// When `fix` is set, returns only fixed text (with any BOM restored) and skips
+/// diagnostic conversion. Otherwise caches warning entries for code actions and
+/// applies severity customizations. Fatal config/ignore failures suppress
+/// diagnostics so callers can report an error status.
 pub(crate) fn lint_text(
     workspace: &mut CachedWorkspace,
     settings: &Settings,
@@ -335,6 +377,8 @@ pub(crate) fn lint_text(
     fix: Option<FixMode>,
 ) -> LintOutput {
     let mut output = LintOutput::default();
+    // Unvalidated languages are skipped for diagnostics; explicit fix requests
+    // still run.
     if !settings.validates(language_id) && fix.is_none() {
         return output;
     }
@@ -364,6 +408,8 @@ pub(crate) fn lint_text(
         return output;
     };
     let mut has_error_issue = false;
+    // Errors are fatal only when validation is enabled; warnings always surface
+    // as notices and linting continues.
     for issue in config.issues() {
         if issue.is_error() {
             has_error_issue = true;
@@ -381,9 +427,13 @@ pub(crate) fn lint_text(
         return output;
     }
 
+    // Lint positions are BOM-less; fixed output restores the BOM and diagnostic
+    // ranges add its UTF-16 offset on line 0.
     let (source, has_bom) = text
         .strip_prefix('\u{feff}')
         .map_or((text, false), |rest| (rest, true));
+    // Explicit custom syntax wins; saved files use their extension; untitled
+    // documents fall back to their language id.
     let syntax_override = if custom_syntax.is_some() {
         custom_syntax
     } else if path_kind.is_some() {
@@ -442,6 +492,7 @@ pub(crate) fn lint_text(
             DiagnosticSeverity::Error
         };
         let Some(severity) = settings.customize_severity(rule, original) else {
+            // `severity: "off"` removes the diagnostic entirely.
             continue;
         };
         let range = range_from_line_cols(
@@ -453,6 +504,8 @@ pub(crate) fn lint_text(
             warning.end_column,
             bom_units,
         );
+        // Resolve the documentation URL once per rule; a configured rule URL
+        // overrides the default Stylelint documentation URL.
         let uri = if let Some(uri) = url_cache.get(rule) {
             uri.clone()
         } else {
@@ -493,6 +546,7 @@ pub(crate) fn lint_text(
     output
 }
 
+/// Lints all files matching `glob` in `folder` and returns per-file results plus notices.
 pub(crate) fn lint_files(
     options: &Options,
     settings: &Settings,
@@ -536,6 +590,10 @@ pub(crate) fn lint_files(
     (results, notices)
 }
 
+/// Converts UTF-16 code-unit edit offsets to an LSP range.
+///
+/// Shifts first-line offsets by a leading BOM and clamps reversed ranges to the
+/// start position.
 pub(crate) fn range_from_utf16_offsets(
     source_without_bom: &str,
     index: &LineIndex,

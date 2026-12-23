@@ -17,6 +17,7 @@ use crate::{
 /// Enabled rules only, in configuration key order (as JavaScript objects preserve it).
 pub type RuleSettings = IndexMap<String, RuleSetting>;
 
+/// Parses Stylelint's `severity` option; unknown strings are rejected by callers.
 pub(crate) fn parse_severity(value: &str) -> Option<Severity> {
     match value {
         "warning" => Some(Severity::Warning),
@@ -93,6 +94,7 @@ pub struct CommonOptions {
 }
 
 impl CommonOptions {
+    // Parses universal secondary options, appending one error issue per invalid key.
     fn parse(secondary: &Map<String, Value>, rule: &str, issues: &mut Vec<Issue>) -> Self {
         let mut meta = Self::default();
         let mut bad = |key: &str, message: &str| {
@@ -126,6 +128,7 @@ impl CommonOptions {
     }
 }
 
+/// A parsed rule configuration ready for rule construction.
 #[derive(Debug, Clone)]
 pub struct RuleSetting {
     pub primary: Option<Value>,

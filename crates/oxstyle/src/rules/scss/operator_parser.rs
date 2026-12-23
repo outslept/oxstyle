@@ -1,16 +1,21 @@
 //! Finds Sass operators (`+ - * / % < > <= >= == !=`) in a declaration value, at-rule
 //! params or interpolation so the three operator rules share one classifier.
+//!
+//! Classification labels are `"op"` for arithmetic/list operators, `"sign"` for
+//! unary signs, and `"char"` for literal characters that only resemble operators.
 
 use std::sync::LazyLock;
 
 use regex::Regex;
 
+/// Half-open byte range of one operator in the source string.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct SassOperator {
     pub start: usize,
     pub end: usize,
 }
 
+/// Lexical region tracked while scanning: normal code, quoted string, or `#{...}` interpolation.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ModeKind {
     Normal,
@@ -18,6 +23,7 @@ enum ModeKind {
     Interpolation,
 }
 
+/// One nested lexical mode; `calculation` gates whether operators are recognized.
 #[derive(Clone, Copy)]
 struct Mode {
     kind: ModeKind,
@@ -25,12 +31,18 @@ struct Mode {
     character: Option<char>,
 }
 
+/// Context result for one operator side: whether the construct matches, and whether
+/// another operator token sits between the operator and that construct.
 #[derive(Clone, Copy, Default)]
 struct OpInfo {
     is: bool,
     ops_between: bool,
 }
 
+/// Scans `string` for Sass operators in source order.
+///
+/// Tracks a stack of string and interpolation modes: quoted text never produces
+/// operators, while interpolation re-enables them until its closing brace.
 pub(super) fn find_operators(string: &str, is_after_colon: bool) -> Vec<SassOperator> {
     let bytes = string.as_bytes();
     let mut modes: Vec<Mode> = vec![Mode {
@@ -127,6 +139,8 @@ fn math_operator_char_type_for(
     }
 }
 
+// A star in a call whose argument is exactly `*` is a selector/wildcard token,
+// not multiplication; a colon-prefixed occurrence is literal too.
 fn check_multiplication(string: &str, index: usize) -> &'static str {
     let after = &string[index + 1..];
     let inside_fn = is_inside_function_call(string, index);
@@ -171,6 +185,8 @@ fn has_star_call(string: &str, fn_name: &str) -> bool {
     false
 }
 
+// Distinguishes arithmetic `+` from unary signs using whitespace, neighboring
+// operands, units, strings, colors and surrounding calls/parens.
 fn check_plus(string: &str, index: usize, is_after_colon: bool) -> &'static str {
     let before = &string[..index];
     let after = &string[index + 1..];
@@ -222,6 +238,8 @@ fn check_plus(string: &str, index: usize, is_after_colon: bool) -> &'static str 
     "op"
 }
 
+// Distinguishes binary minus from unary signs and minus signs inside
+// identifiers, interpolation and function calls.
 fn check_minus(string: &str, index: usize) -> &'static str {
     let before = &string[..index];
     let after = &string[index + 1..];
@@ -320,6 +338,8 @@ fn check_minus(string: &str, index: usize) -> &'static str {
     "char"
 }
 
+// Slashes are division or argument separators depending on context; `url()`
+// contents and interpolation boundaries stay literal.
 fn check_slash(string: &str, index: usize, is_after_colon: bool) -> &'static str {
     let before = string[..index].trim();
     let after = string[index + 1..].trim();
@@ -379,6 +399,7 @@ fn check_slash(string: &str, index: usize, is_after_colon: bool) -> &'static str
     "char"
 }
 
+// Context patterns checked before the paren/function heuristics for `/`.
 fn slash_patterns() -> &'static [Regex; 8] {
     static PATTERNS: LazyLock<[Regex; 8]> = LazyLock::new(|| {
         [
@@ -395,6 +416,8 @@ fn slash_patterns() -> &'static [Regex; 8] {
     &PATTERNS
 }
 
+// `%` only acts as an operator in a few spacing/operand contexts (Sass
+// placeholder selectors use `%name`).
 fn check_percent(string: &str, index: usize) -> &'static str {
     let before = &string[..index];
     let after = &string[index + 1..];
@@ -455,6 +478,7 @@ struct FunctionCallInfo<'a> {
     fn_name: Option<&'a str>,
 }
 
+/// Whether `index` sits inside a `name(...)` call and, when parseable, its name.
 fn is_inside_function_call<'a>(string: &'a str, index: usize) -> FunctionCallInfo<'a> {
     let before = string[..index].trim();
     let after = string[index + 1..].trim();
@@ -535,6 +559,7 @@ fn function_name_in_ascii_before(before: &str) -> Option<&str> {
     None
 }
 
+// Angle brackets in `type(...)` are type arguments, not comparison operators.
 fn is_inside_type_function_call(string: &str, index: usize) -> bool {
     let before = &string[..index];
     let Some(open) = before.rfind('(') else {
@@ -603,6 +628,8 @@ fn is_string_after(after: &str) -> bool {
     matches!(bytes.get(i), None | Some(b')' | b'}' | b',' | b' '))
 }
 
+// Skip whitespace and leading math operators, reporting whether any operator
+// was crossed before the remaining text.
 fn scan_leading_operators(after: &str) -> (&str, bool) {
     let mut rest = after.trim_start();
     let mut ops_between = false;
@@ -664,6 +691,8 @@ fn is_value_with_unit_before(before: &str) -> bool {
     start == 0 || matches!(bytes[start - 1], b'/' | b'(' | b',' | b' ' | b'.')
 }
 
+// Parses a leading int/decimal literal (including `.5`) after optional operators;
+// returns its byte length and whether operators preceded it.
 fn number_prefix(after: &str) -> Option<(usize, bool)> {
     let (rest, ops_between) = scan_leading_operators(after);
     let bytes = rest.as_bytes();
@@ -828,6 +857,7 @@ fn is_comparison_operator_before(before: &str) -> bool {
         || matches!(bytes.last(), Some(b'<' | b'>'))
 }
 
+// Only 3- and 6-digit hex forms are recognized by this heuristic.
 fn is_hex_color_token(bytes: &[u8]) -> bool {
     let Some(hex) = bytes.strip_prefix(b"#") else {
         return false;
@@ -878,6 +908,8 @@ fn is_no_operand_before(string: &str, index: usize) -> bool {
         || before.contains("]&")
 }
 
+// Whether the last non-whitespace token before `index` classifies as a binary
+// operator, used to treat a following `+`/`-` as a sign.
 fn is_preceding_operator(string: &str, index: usize) -> bool {
     let mut prev = None;
     for (i, ch) in string[..index].char_indices().rev() {

@@ -1,3 +1,6 @@
+// Shared helpers for Node-API system tests: fixture paths, temporary copies for
+// fix tests, and deterministic snapshot payloads.
+
 import { copyFile, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -6,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 let latestId = 0;
 
+// Convert file URLs to forward-slash paths so snapshots match on Windows.
 function replaceBackslashes(filePath) {
 	return (typeof filePath === 'string' ? filePath : fileURLToPath(filePath)).replaceAll('\\', '/');
 }
@@ -45,6 +49,10 @@ export async function caseFilesForFix(caseNumber, ext = 'css') {
 	return tempPath;
 }
 
+/**
+ * Normalizes a linter result for snapshot comparison: relative cwd, placeholder
+ * source paths, JSON-decoded report, and no internal PostCSS state.
+ */
 export function prepForSnapshot({ results, cwd, report, ...rest }) {
 	const dummySource = '/path/to/dummy.css';
 

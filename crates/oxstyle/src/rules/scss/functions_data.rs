@@ -1,5 +1,6 @@
 //! Sass and CSS function names recognized by the built-in stylelint-scss rules.
 
+// Sorted: `function-no-unknown` binary-searches this table.
 pub static ALL_FUNCTIONS: &[&str] = &[
     "abs",
     "adjust-color",

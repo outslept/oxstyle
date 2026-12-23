@@ -22,6 +22,8 @@ const args = process.argv.slice(2);
 const check = args.includes("--check");
 const typesArg = args.find((arg) => !arg.startsWith("--"));
 
+// Checks the explicit path argument first, then local installs and pinned
+// conformance/benchmark checkouts.
 function findStylelintTypes() {
   const candidates = [
     typesArg,
@@ -50,6 +52,14 @@ function stylelintVersion(typesPath) {
   return JSON.parse(readFileSync(packageJson, "utf8")).version ?? "unknown";
 }
 
+/**
+ * Parses Stylelint's `CoreRules` type literal and maps its helper aliases to
+ * `RuleSetting` tuples.
+ *
+ * `CoreRule` and `NotationRule` spell both option types as generics, while
+ * `PatternRule` and `MaxRule` fix the primary option type and only take
+ * secondary options.
+ */
 function extractCoreRules(typesPath) {
   const source = ts.createSourceFile(
     typesPath,
@@ -89,6 +99,8 @@ function extractCoreRules(typesPath) {
     const args = type.typeArguments ?? [];
     let primary;
     let secondary;
+    // Map Stylelint's type helpers to the public RuleSetting primary and
+    // secondary option types.
     switch (helper) {
       case "CoreRule":
       case "NotationRule":
@@ -126,6 +138,11 @@ function rustRuleFiles(dir) {
   return out;
 }
 
+/**
+ * Reads the `///` doc block that `define_oxstyle_rule!` places before the
+ * rule-name literal. Only the first non-empty line and a `Reference:` URL feed
+ * the generated type declarations.
+ */
 function extractRustRuleDocs() {
   const docs = new Map();
   const root = resolve(repoRoot, "crates/oxstyle/src/rules");
@@ -135,6 +152,7 @@ function extractRustRuleDocs() {
       if (!lines[index].includes("define_oxstyle_rule!")) continue;
       const docLines = [];
       let name = null;
+      // Docs sit between the macro opener and the rule-name string literal.
       for (let next = index + 1; next < lines.length; next++) {
         const line = lines[next];
         const doc = line.match(/^\s*\/\/\/\s?(.*)$/);
@@ -162,6 +180,8 @@ function extractRustRuleDocs() {
   return docs;
 }
 
+// A literal `*/` in Rust documentation would otherwise close the generated
+// JSDoc comment early.
 function escapeJSDoc(text) {
   return text.replace(/\*\//g, "*\\/");
 }
@@ -288,6 +308,7 @@ const rulesPath = resolve(napiDir, "src-js/rules.d.ts");
 
 if (check) {
   const existing = existsSync(rulesPath) ? readFileSync(rulesPath, "utf8") : "";
+  // Normalize line endings so a CRLF checkout of a matching file passes.
   const normalize = (text) => text.replace(/\r\n/g, "\n");
   if (normalize(existing) !== normalize(output)) {
     console.error(

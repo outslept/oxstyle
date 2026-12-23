@@ -70,6 +70,8 @@ pub(crate) struct LintFilesSettings {
     pub glob: Option<String>,
 }
 
+/// Client settings accepted by the language server, mirroring the VS Code
+/// extension settings. Every field is optional so unset values keep CLI/default behavior.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub(crate) struct Settings {
@@ -92,6 +94,8 @@ pub(crate) struct Settings {
 }
 
 impl Settings {
+    /// Accepts both `{ "oxstyle": { ... } }` settings items and a bare settings
+    /// object; a null value yields defaults.
     pub(crate) fn from_json(value: &Value) -> Result<Self, serde_json::Error> {
         let settings = value
             .get("oxstyle")
@@ -103,6 +107,7 @@ impl Settings {
         Settings::deserialize(settings)
     }
 
+    /// Whether diagnostics are produced for `language_id`; defaults to CSS/PostCSS.
     pub(crate) fn validates(&self, language_id: &str) -> bool {
         match &self.validate {
             Some(ids) => contains_id(ids, language_id),
@@ -110,6 +115,7 @@ impl Settings {
         }
     }
 
+    /// Whether disable-comment completions are offered for `language_id`.
     pub(crate) fn completes(&self, language_id: &str) -> bool {
         match &self.snippet {
             Some(ids) => contains_id(ids, language_id),
@@ -129,6 +135,7 @@ impl Settings {
             .unwrap_or_default()
     }
 
+    /// Glob used by the `oxstyle.lintFiles` command when unset or empty.
     pub(crate) fn lint_files_glob(&self) -> &str {
         self.lint_files
             .as_ref()
@@ -152,6 +159,7 @@ impl Settings {
         else {
             return Some(original);
         };
+        // Last matching customization wins, matching the VS Code extension.
         for customization in customizations.iter().rev() {
             let (negated, pattern) = customization
                 .rule
@@ -164,6 +172,8 @@ impl Settings {
             } else {
                 pattern == rule
             };
+            // `!pattern` matches everything that does not match `pattern`; skip
+            // when the raw match result agrees with the negation flag.
             if negated == matches {
                 continue;
             }
@@ -179,6 +189,8 @@ impl Settings {
                 } else {
                     original
                 }),
+                // Downgrade lowers error to warning and anything lower to info;
+                // upgrade only raises warning to error.
                 Downgrade => Some(if original == DiagnosticSeverity::Error {
                     DiagnosticSeverity::Warning
                 } else {
@@ -195,6 +207,9 @@ fn contains_id(ids: &[String], language_id: &str) -> bool {
 }
 
 /// Wildcard matching where `*` matches any sequence of characters.
+///
+/// Literal parts must appear in order; the pattern is anchored at the start
+/// unless it begins with `*`, and at the end unless it ends with `*`.
 fn wildcard_match(pattern: &str, text: &str) -> bool {
     if !pattern.contains('*') {
         return pattern == text;

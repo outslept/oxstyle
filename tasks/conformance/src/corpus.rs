@@ -1,3 +1,5 @@
+//! Pinned upstream repositories and test corpus extraction.
+
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -58,18 +60,22 @@ pub(crate) const SUITES: &[Suite] = &[
     },
 ];
 
+// All paths are anchored at `tasks/conformance` so the runner works from any cwd.
 fn manifest_dir() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
 
+/// Repository root resolved from the conformance crate's manifest directory.
 pub(crate) fn workspace_root() -> PathBuf {
     manifest_dir().join("../..")
 }
 
+/// Directory holding pinned upstream checkouts (git-ignored).
 pub(crate) fn repos_dir() -> PathBuf {
     manifest_dir().join("repos")
 }
 
+/// Directory holding committed conformance snapshots.
 pub(crate) fn snapshots_dir() -> PathBuf {
     manifest_dir().join("snapshots")
 }
@@ -78,6 +84,7 @@ fn git(dir: &Path, args: &[&str]) -> io::Result<std::process::Output> {
     Command::new("git").arg("-C").arg(dir).args(args).output()
 }
 
+// Convert non-zero exits into IO errors with trimmed stderr for diagnostics.
 fn git_ok(dir: &Path, args: &[&str]) -> io::Result<()> {
     let output = git(dir, args)?;
     if output.status.success() {
@@ -96,6 +103,7 @@ fn git_ok(dir: &Path, args: &[&str]) -> io::Result<()> {
 pub(crate) fn ensure_repo(suite: &Suite) -> io::Result<bool> {
     let dir = repos_dir().join(suite.name);
 
+    // Initialize in place so `git -C dir` works even before the first fetch.
     if !dir.join(".git").is_dir() {
         fs::create_dir_all(&dir)?;
         git_ok(&dir, &["init", "-q"])?;
@@ -106,6 +114,7 @@ pub(crate) fn ensure_repo(suite: &Suite) -> io::Result<bool> {
         git_ok(&dir, &["remote", "add", "origin", suite.url])?;
     }
 
+    // Already at the pinned commit; no network fetch needed.
     if let Ok(out) = git(&dir, &["rev-parse", "HEAD"])
         && out.status.success()
         && String::from_utf8_lossy(&out.stdout).trim() == suite.sha
@@ -113,6 +122,7 @@ pub(crate) fn ensure_repo(suite: &Suite) -> io::Result<bool> {
         return Ok(false);
     }
 
+    // Sparse suites fetch only the directories holding rules and tests.
     let sparse = !suite.sparse.is_empty();
     if sparse {
         git_ok(&dir, &["sparse-checkout", "init", "--cone"])?;
@@ -131,6 +141,8 @@ pub(crate) fn ensure_repo(suite: &Suite) -> io::Result<bool> {
     Ok(true)
 }
 
+/// Runs `scripts/extract-tests.mjs`, forwards its diagnostics and validates the
+/// returned corpus metadata before use.
 pub(crate) fn extract_all() -> io::Result<ExtractedCorpus> {
     let script = manifest_dir().join("scripts").join("extract-tests.mjs");
     if !script.exists() {
@@ -140,6 +152,7 @@ pub(crate) fn extract_all() -> io::Result<ExtractedCorpus> {
         ));
     }
     let output = Command::new("node").arg(&script).output()?;
+    // Forward extractor diagnostics before checking status so failures include context.
     if !output.stderr.is_empty() {
         eprint!("{}", String::from_utf8_lossy(&output.stderr));
     }
@@ -151,6 +164,7 @@ pub(crate) fn extract_all() -> io::Result<ExtractedCorpus> {
     }
     let corpus: ExtractedCorpus = serde_json::from_slice(&output.stdout)
         .map_err(|err| io::Error::other(format!("failed to parse extracted tests: {err}")))?;
+    // Fail early on mismatched counters or failed file imports.
     corpus
         .metadata
         .validate(&corpus.rules)

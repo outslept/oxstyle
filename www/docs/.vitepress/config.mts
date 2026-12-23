@@ -1,6 +1,9 @@
+// VitePress site config: version, navigation, sidebar, search and footer links.
+
 import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vitepress'
 
+// Cargo.toml is the single source for the documented release version.
 const version =
   readFileSync(new URL('../../../Cargo.toml', import.meta.url), 'utf8').match(
     /^version = "([^"]+)"/m,

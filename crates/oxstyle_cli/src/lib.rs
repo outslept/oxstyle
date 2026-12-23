@@ -259,6 +259,7 @@ struct Cli {
 }
 
 impl Cli {
+    // `--validate` and `--no-validate` are overrides; validation defaults on.
     fn validate(&self) -> bool {
         self.validate || !self.no_validate
     }
@@ -403,6 +404,8 @@ fn checked_formatter(cli: &Cli) -> Result<Formatter, &'static str> {
     Formatter::from_name(cli.formatter_name()).ok_or_else(Formatter::invalid_option_message)
 }
 
+// `--print-config` accepts exactly one non-glob path and writes the resolved
+// JSON config for it (or `null` when no config applies).
 fn print_config(cli: &Cli) -> CliResult<Exit> {
     if cli.paths.len() != 1 {
         return Err(CliError::failure(
@@ -522,6 +525,8 @@ fn lint(mut cli: Cli) -> CliResult<Exit> {
     report_config_issues(&config_issues, config_error_path.as_deref())?;
     let mut code_printed = false;
     if let Some(fixed) = fixed_code {
+        // Fixed stdin loses the BOM when decoded for linting; restore it for the
+        // stdout stream just as file fixes preserve it.
         let fixed = match stdin_source {
             Some(source) if source.has_bom() => source.restore_bom(&fixed),
             _ => fixed,
@@ -555,6 +560,8 @@ pub fn run(args: impl IntoIterator<Item = OsString>) -> u8 {
             }
         },
         Err(error) => {
+            // clap reports help/version on stdout (exit 0) and usage errors on
+            // stderr (exit 64).
             let invalid = error.use_stderr();
             if error.print().is_err() {
                 return EXIT_FAILURE;

@@ -33,6 +33,8 @@ impl CssRule for StylisticNoExtraSemicolons {
         let tree = tree(ctx);
         let source = tree.source;
         let is_less = ctx.syntax == oxc_css_parser::Syntax::Less;
+        // Semicolons that the parser synthesized or Less syntax requires; never
+        // report or delete these.
         let mut legit: FxHashSet<usize> = FxHashSet::default();
         for id in 1..tree.nodes.len() {
             let node = &tree.nodes[id];
@@ -62,6 +64,8 @@ impl CssRule for StylisticNoExtraSemicolons {
                 }
             }
         }
+        // Less detached ruleset calls can put a semicolon outside AST statement
+        // ranges; classify each raw semicolon as closing a call or extra.
         let mut extra_detached_semis: Vec<usize> = Vec::new();
         if is_less {
             let mut pos = 0;
@@ -80,6 +84,8 @@ impl CssRule for StylisticNoExtraSemicolons {
                 pos = at + 1;
             }
         }
+        // Semicolon immediately after a block belongs to that block, so raw gap
+        // scans must skip it instead of reporting it a second time.
         let mut own_semicolon: Vec<Option<usize>> = vec![None; tree.nodes.len()];
         for id in 1..tree.nodes.len() {
             let node = &tree.nodes[id];
@@ -148,6 +154,8 @@ impl CssRule for StylisticNoExtraSemicolons {
                 }
             }
         }
+        // Preserve Stylelint's fix: on the first warning, escape `<!--` markers so
+        // removing a semicolon cannot expose an HTML comment opening.
         let escape_positions: Vec<usize> = if ctx.syntax == oxc_css_parser::Syntax::Css {
             find_all(source, "<!--")
         } else {
@@ -194,6 +202,8 @@ fn is_less_mixin_call(node: &super::common::Node<'_>, source: &str) -> bool {
     text.starts_with('.') || text.starts_with('#')
 }
 
+// Find a semicolon after comments that terminates a declaration whose semicolon
+// the parser attached to a trailing line comment.
 fn closing_semicolon_after_comment(source: &str, start: usize, end: usize) -> Option<usize> {
     let bytes = source.as_bytes();
     let end = end.min(bytes.len());

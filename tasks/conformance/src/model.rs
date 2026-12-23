@@ -1,3 +1,5 @@
+//! Serialized corpus model, extractor metadata validation, and case accounting.
+
 use std::collections::BTreeMap;
 
 use oxstyle::Syntax;
@@ -11,6 +13,7 @@ pub(crate) const JS_FN_MARKER: &str = "__oxstyle_JS_FUNCTION__";
 /// Maximum character length for single-line CSS previews in `failures.snap`.
 const MAX_CODE_PREVIEW_CHARS: usize = 100;
 
+/// Counters reported by `extract-tests.mjs` for discovered files and cases.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ExtractionStats {
@@ -47,6 +50,8 @@ impl ExtractionStats {
         self.reject_cases += other.reject_cases;
     }
 
+    /// Checks extraction accounting so failed imports or mismatched counters are
+    /// rejected before any cases are evaluated.
     fn validate(&self, context: &str) -> Result<(), String> {
         if self.files_discovered != self.files_processed + self.files_failed {
             return Err(format!(
@@ -79,6 +84,7 @@ impl ExtractionStats {
     }
 }
 
+/// Counts of upstream test constructs approximated by the extractor stubs.
 #[derive(Debug, Default, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ExtractionLimitations {
@@ -93,6 +99,7 @@ pub(crate) struct ExtractionLimitations {
 }
 
 impl ExtractionLimitations {
+    /// Total stub proxy operations across all dependencies, including property gets.
     #[must_use]
     pub(crate) fn stub_operation_total(&self) -> usize {
         self.stub_operations
@@ -102,6 +109,7 @@ impl ExtractionLimitations {
     }
 }
 
+/// Metadata envelope emitted alongside the extracted rule groups.
 #[derive(Debug, Default, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ExtractionMetadata {
@@ -120,6 +128,10 @@ pub(crate) struct ExtractionMetadata {
 }
 
 impl ExtractionMetadata {
+    /// Cross-checks metadata totals against every suite and the extracted corpus.
+    ///
+    /// Fails on schema changes, failed file imports, or counters that do not match
+    /// the JSON payload so stale extractor output cannot silently skew reports.
     pub(crate) fn validate(&self, rules: &BTreeMap<String, Vec<TestGroup>>) -> Result<(), String> {
         if self.schema_version != 1 {
             return Err(format!(
@@ -190,12 +202,14 @@ impl ExtractionMetadata {
     }
 }
 
+/// Complete output of `scripts/extract-tests.mjs`.
 #[derive(Debug, Deserialize)]
 pub(crate) struct ExtractedCorpus {
     pub(crate) metadata: ExtractionMetadata,
     pub(crate) rules: BTreeMap<String, Vec<TestGroup>>,
 }
 
+/// One upstream `testRule` group with shared config and case lists.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TestGroup {
@@ -208,6 +222,7 @@ pub(crate) struct TestGroup {
     pub(crate) fix: bool,
     #[serde(default)]
     pub(crate) compute_edit_info: bool,
+    /// Additional rules configured alongside the target rule for interaction tests.
     #[serde(default)]
     pub(crate) extra_rules: Option<Value>,
     #[serde(default)]
@@ -216,6 +231,7 @@ pub(crate) struct TestGroup {
     pub(crate) reject: Vec<RejectCase>,
 }
 
+/// A fixture expected to lint without warnings.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AcceptCase {
@@ -226,6 +242,7 @@ pub(crate) struct AcceptCase {
     pub(crate) skip: bool,
 }
 
+/// A fixture expected to produce specific warnings, optionally with fixed output.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct RejectCase {
@@ -234,12 +251,14 @@ pub(crate) struct RejectCase {
     pub(crate) code_filename: Option<String>,
     #[serde(default)]
     pub(crate) skip: bool,
+    /// Expected fixed output; when absent, only `unfixable` is enforced.
     pub(crate) fixed: Option<String>,
     #[serde(default)]
     pub(crate) unfixable: bool,
     pub(crate) warnings: Vec<ExpectedWarning>,
 }
 
+/// One expected warning in a reject case; unset position fields are wildcards.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ExpectedWarning {
@@ -258,12 +277,17 @@ pub(crate) struct ExpectedWarning {
     pub(crate) edit_info: Option<ExpectedEditInfo>,
 }
 
+/// Expected `computeEditInfo` range and replacement text.
 #[derive(Debug, Deserialize)]
 pub(crate) struct ExpectedEditInfo {
     pub(crate) range: [u32; 2],
     pub(crate) text: String,
 }
 
+/// Failure categories used as keys in sorted report maps.
+///
+/// Variant order is part of snapshot output; do not reorder without refreshing
+/// snapshots.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum FailureKind {
     Panic,
@@ -327,14 +351,18 @@ impl SyntaxSlot {
 pub(crate) struct Tally {
     pub(crate) extracted: usize,
     pub(crate) strict: usize,
+    /// Cases passed only in lenient parse-error mode.
     pub(crate) perr: usize,
     pub(crate) failed: usize,
     pub(crate) panic: usize,
+    /// Cases skipped because their syntax is unsupported.
     pub(crate) skip_syntax: usize,
+    /// Cases marked `skip: true` in the upstream test file.
     pub(crate) skip_flag: usize,
 }
 
 impl Tally {
+    /// Cases actually run: strict + parse-error pass + failed + panic.
     pub(crate) fn evaluated(&self) -> usize {
         self.strict + self.perr + self.failed + self.panic
     }
@@ -347,6 +375,7 @@ impl Tally {
         self.evaluated() + self.skipped()
     }
 
+    /// Share of evaluated cases that passed strictly.
     pub(crate) fn strict_pct(&self) -> f64 {
         let eval = self.evaluated();
         if eval == 0 {
@@ -356,6 +385,7 @@ impl Tally {
         }
     }
 
+    /// Share of evaluated cases that passed strictly or with a parse error.
     pub(crate) fn lenient_pct(&self) -> f64 {
         let eval = self.evaluated();
         if eval == 0 {
@@ -375,6 +405,7 @@ impl Tally {
         self.skip_flag += other.skip_flag;
     }
 
+    /// Asserts every extracted case landed in exactly one outcome bucket.
     pub(crate) fn assert_balanced(&self, context: &str) {
         assert_eq!(
             self.extracted,
@@ -393,6 +424,7 @@ impl Tally {
     }
 }
 
+/// Per-syntax tallies; [`Self::total`] must match the global [`Tally`].
 #[derive(Default, Debug, Clone)]
 pub(crate) struct BySyntax {
     pub(crate) css: Tally,
@@ -443,6 +475,7 @@ pub(crate) struct FailureRecord {
     pub(crate) code_preview: String,
 }
 
+/// Accumulates tallies and failing records for one rule.
 #[derive(Default)]
 pub(crate) struct RuleReport {
     pub(crate) rule_name: String,
@@ -460,6 +493,7 @@ impl RuleReport {
         }
     }
 
+    /// Fixed-width status label for the summary table; panics take precedence.
     pub(crate) fn status_tag(&self) -> &'static str {
         if self.tally.panic > 0 {
             "PANIC"
@@ -494,6 +528,7 @@ impl RuleReport {
         self.by_syntax.slot_mut(slot).perr += 1;
     }
 
+    /// Records a failure and updates both the global tally and its syntax bucket.
     pub(crate) fn record_failure(
         &mut self,
         slot: SyntaxSlot,
@@ -520,6 +555,8 @@ impl RuleReport {
     }
 }
 
+/// Escapes control whitespace and backslashes and caps output at
+/// `MAX_CODE_PREVIEW_CHARS` so the failure ledger stays one line per case.
 pub(crate) fn sanitize_code_preview(code: &str) -> String {
     let mut out = String::with_capacity(code.len().min(MAX_CODE_PREVIEW_CHARS + 16));
     for (idx, ch) in code.chars().enumerate() {

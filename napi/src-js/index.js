@@ -8,6 +8,7 @@ const require = createRequire(import.meta.url)
 const binding = require('./bindings.cjs')
 const { version } = packageJson
 
+// Keep in sync with the `FormatterName` union in `src-js/header.d.ts`.
 const formatterNames = [
   'agent',
   'compact',
@@ -21,6 +22,8 @@ const formatterNames = [
 ]
 const formatters = {}
 
+// Stylelint exposes each built-in formatter as a lazily resolved promise, so
+// getters keep that shape while routing formatting to the native binding.
 for (const name of formatterNames) {
   Object.defineProperty(formatters, name, {
     enumerable: true,
@@ -99,6 +102,12 @@ const canonicalLinterResult = (result) =>
     ],
   )
 
+/**
+ * Lints code or files through the native binding and normalizes the result.
+ *
+ * A custom formatter function (or a promise of one) may be passed as
+ * `options.formatter` or `config.formatter`; the option wins when both exist.
+ */
 async function lint(options) {
   if (!options || typeof options !== 'object') return binding.lint(options)
   const formatter = options.formatter
@@ -108,8 +117,11 @@ async function lint(options) {
       : undefined
   const customFormatter = isFormatterLike(formatter) ? formatter : configFormatter
   if (customFormatter === undefined) return canonicalLinterResult(await binding.lint(options))
+  // The binding only knows built-in formatter names. Run with JSON and replace
+  // the report with the custom formatter's output.
   const next = { ...options, formatter: 'json' }
   if (configFormatter !== undefined) {
+    // Strip the function from the cloned config before passing it down.
     next.config = { ...options.config }
     delete next.config.formatter
   }
@@ -118,11 +130,18 @@ async function lint(options) {
   return { ...result, report: format(result.results, result) }
 }
 
+/**
+ * Resolves the effective configuration for a file.
+ *
+ * The binding returns serialized JSON, or nothing when no path was supplied;
+ * this wrapper decodes the JSON for JavaScript callers.
+ */
 async function resolveConfig(filePath, options = {}) {
   const json = await binding.__resolveConfigJson(filePath ?? null, options || {})
   return typeof json === 'string' ? JSON.parse(json) : undefined
 }
 
+/** Identity at runtime; TypeScript uses it to check configuration object shapes. */
 const defineConfig = (config) => config
 const { __runCli } = binding
 

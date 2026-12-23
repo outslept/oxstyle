@@ -1,3 +1,6 @@
+// Compare oxstyle and Stylelint diagnostics on initialized benchmark projects
+// and print file, rule and diagnostic-parity totals.
+
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -25,6 +28,8 @@ function parseArgs(argv) {
   return options;
 }
 
+// JSON output can land on either stream and be preceded by diagnostics, so scan
+// each stream for its first JSON value.
 function parseJsonArray(result, label, projectId) {
   for (const stream of [result.stdout, result.stderr]) {
     const index = stream.indexOf('[');
@@ -55,6 +60,8 @@ function parseJsonObject(result, label, projectId) {
 
 function checkStatus(result, label, projectId) {
   if (result.error) throw result.error;
+  // Both CLIs use exit code 2 for lint problems; any other non-zero code is a
+  // process failure.
   if (result.status !== 0 && result.status !== 2) {
     throw new Error(
       `${projectId}: ${label} exited with ${result.status ?? result.signal}\n${result.stderr}`,
@@ -62,11 +69,15 @@ function checkStatus(result, label, projectId) {
   }
 }
 
+// Normalize separators and Windows case so identical files produce identical
+// keys across engines.
 function normalizeFile(source, repo) {
   const relative = path.relative(repo, path.resolve(source)).replaceAll('\\', '/');
   return process.platform === 'win32' ? relative.toLowerCase() : relative;
 }
 
+// Count diagnostics as a multiset keyed by file, rule and position so duplicate
+// warnings match one-to-one across engines.
 function diagnosticCounts(results, repo) {
   const counts = new Map();
   for (const result of results) {
@@ -164,6 +175,8 @@ Options:
     const oxstyleDiagnostics = sumCounts(oxstyleCounts);
     const stylelintDiagnostics = sumCounts(stylelintCounts);
     const matchedDiagnostics = overlapCounts(oxstyleCounts, stylelintCounts);
+    // Parity is the share of the union of both engines' diagnostics that the
+    // two report identically.
     const union = oxstyleDiagnostics + stylelintDiagnostics - matchedDiagnostics;
     const diagnosticParity = union === 0 ? 100 : (matchedDiagnostics / union) * 100;
 

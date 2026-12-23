@@ -41,6 +41,7 @@ impl ActiveRule {
         }
     }
 
+    /// Disables autofix for this rule while still reporting its problems.
     #[must_use]
     pub fn with_fix_disabled(mut self, disabled: bool) -> Self {
         self.fix_disabled = disabled;
@@ -61,6 +62,8 @@ impl ActiveRule {
     }
 }
 
+// Stamp per-rule metadata into the lint context before delegating, so rule
+// callbacks only report warnings and never handle severity/message/alias policy.
 impl ExecutableRule for ActiveRule {
     #[inline]
     fn types(&self) -> Option<AstTypesBitset> {
@@ -152,6 +155,8 @@ pub struct RuleSet {
 }
 
 impl RuleSet {
+    /// Builds a rule set from the active rules and the full configured-rule list
+    /// used for neighbor option lookups.
     #[must_use]
     pub(crate) fn from_parts(
         active: Vec<ActiveRule>,
@@ -163,6 +168,7 @@ impl RuleSet {
         }
     }
 
+    /// All rules explicitly present in the config, including inactive neighbors.
     #[must_use]
     pub(crate) fn configured_rules(&self) -> &Arc<[ConfiguredRuleOption]> {
         &self.configured_rules

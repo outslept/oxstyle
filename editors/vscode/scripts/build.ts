@@ -1,3 +1,8 @@
+// Bundle the VS Code extension into `dist/extension.cjs`.
+//
+// Non-watch builds clear `dist/` first so stale chunks and sourcemaps do not
+// survive between builds. `--watch` keeps esbuild's incremental context.
+
 import * as esbuild from 'esbuild'
 import { rmSync } from 'node:fs'
 import * as path from 'node:path'

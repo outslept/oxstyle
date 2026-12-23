@@ -1,3 +1,8 @@
+// Child process for `warm.mjs`: measure Stylelint's file-based API with a
+// configured worker concurrency and print one summary line.
+//
+// Arguments: <config> <warmup> <iterations> <extension> <customSyntax|-> <concurrency> <root>...
+
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -13,6 +18,7 @@ const rawConcurrency = process.argv[7] ?? '4';
 const concurrency = rawConcurrency === 'auto' ? 'auto' : Number(rawConcurrency);
 const roots = process.argv.slice(8).map((root) => path.resolve(root));
 
+// Match the Rust example: a trailing newline does not add an extra line.
 function lineCount(text) {
   if (text.length === 0) return 0;
   const lines = text.split(/\r\n|\r|\n/);
@@ -20,6 +26,7 @@ function lineCount(text) {
   return lines.length;
 }
 
+// Sort samples and return median, nearest-rank p95, min and max.
 function stats(values) {
   const times = [...values].sort((a, b) => a - b);
   const len = times.length;
@@ -60,6 +67,7 @@ const bytes = sources.reduce((sum, { text }) => sum + Buffer.byteLength(text), 0
 const inputFiles = uniqueFiles.map((file) => file.replaceAll('\\', '/'));
 
 const baseOptions = {
+  // The public file-based API exercises Stylelint's worker concurrency path.
   files: inputFiles,
   configFile,
   cwd: PACKAGE_ROOT,

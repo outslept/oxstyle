@@ -52,6 +52,8 @@ const SUITES = {
 const conformanceDir = path.resolve(import.meta.dirname, '..');
 const reposDir = path.join(conformanceDir, 'repos');
 const extractionCache = process.env.OXSTYLE_EXTRACT_CACHE;
+// The conformance runner sets this cache path to avoid re-importing upstream
+// tests on every run; if it already exists, replay the JSON and exit.
 if (extractionCache && fs.existsSync(extractionCache)) {
   await new Promise((resolve, reject) => {
     process.stdout.write(fs.readFileSync(extractionCache), (error) =>
@@ -62,6 +64,8 @@ if (extractionCache && fs.existsSync(extractionCache)) {
 }
 const stubDir = fs.mkdtempSync(path.join(os.tmpdir(), 'oxstyle-extract-'));
 
+// Stub modules run in this process and record limitations/usage through
+// globals so the final metadata can report what they approximated.
 const limitations = {
   testRuleConfigs: 0,
   unsupportedTestGenerators: 0,
@@ -110,6 +114,8 @@ function fail(message, error) {
 const specs = new Map();
 
 function addSpec(spec, names = []) {
+  // Relative, absolute and Node built-in imports load normally; only external
+  // packages need stubs.
   if (
     spec.startsWith('.') ||
     spec.startsWith('/') ||
@@ -156,6 +162,7 @@ function collectImports(file) {
 function walkFiles(dir, out = []) {
   if (!fs.existsSync(dir)) {return out;}
 
+  // Skip fixtures (test data, not modules) and node_modules.
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
 
@@ -187,6 +194,9 @@ for (const suite of Object.values(SUITES)) {
   }
 }
 
+// Stub modules export recursive proxies so arbitrary property access, calls and
+// construction succeed while recording usage. `then` stays undefined so the
+// module namespace is not mistaken for a thenable.
 function proxySource(specifier) {
   return `
 const __stubSpec = ${JSON.stringify(specifier)};
@@ -214,6 +224,8 @@ const makeProxy = () => {
 `;
 }
 
+// Tagged-template implementation used for `common-tags`' `stripIndent`/`dedent`;
+// injected into the upstream test process as source text.
 function stripIndent(strings, ...vals) {
   let text = String.raw({ raw: strings }, ...vals);
   text = text.replace(/^\r?\n/, '').replace(/\r?\n[ \t]*$/, '');
@@ -228,6 +240,8 @@ function stripIndent(strings, ...vals) {
   return lines.map((line) => line.slice(min)).join('\n');
 }
 
+// Hand-written stand-ins for packages whose test helpers need behavior rather
+// than an inert proxy: test frameworks, rule recorders and whitespace tags.
 const special = {
   vitest: `
 const noop = () => {};
@@ -409,6 +423,9 @@ for (const [spec, names] of specs) {
   refs.set(spec, fileUrl(stubPath));
 }
 
+// Node module hooks redirect external packages to generated stubs, resolve
+// extensionless relative imports the way the upstream test runners do, and
+// replace two fixture modules that would otherwise need real dependencies.
 Module.registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier === '@csstools/css-syntax-patches-for-csstree') {
@@ -488,6 +505,8 @@ export const race = async () => ({ ours: undefined, theirs: undefined, left: [] 
   },
 });
 
+// Schemas recorded during one test-file import. Each file is imported with a
+// fresh query string so its top-level testRule calls run again.
 let currentSchemas = [];
 
 const recordRule = (arg) => {
@@ -580,6 +599,8 @@ globalThis.dedent = stripIndent;
 
 globalThis.stripIndent = stripIndent;
 
+// JSON cannot carry functions or regular expressions, so encode them as stable
+// placeholders/strings for the Rust conformance runner.
 const JS_FN_MARKER = '__oxstyle_JS_FUNCTION__';
 
 function normValue(value) {
@@ -608,6 +629,7 @@ function normValue(value) {
   return value;
 }
 
+// Keep nullish messages distinct from strings, and mark message functions.
 function normMessage(message) {
   if (message === null || message === undefined) {
     return null;
@@ -620,6 +642,8 @@ function normMessage(message) {
   return message instanceof RegExp ? message.toString() : String(message);
 }
 
+// Only the basename matters in conformance warnings, and separators differ
+// between Windows and POSIX.
 function filename(value) {
   if (!value) {return null;}
 
@@ -629,6 +653,7 @@ function filename(value) {
 }
 
 function normWarning(warning) {
+  // Preserve whether `fix` was present; absent and present-but-empty differ.
   const hasFix = Object.prototype.hasOwnProperty.call(warning, 'fix');
   const editInfo =
     warning.fix && Array.isArray(warning.fix.range)
@@ -647,6 +672,8 @@ function normWarning(warning) {
   };
 }
 
+// Reproduce the indentation stripping some upstream test helpers apply before
+// a fixture reaches the linter.
 function autoStripIndentFixture(text) {
   let out = String(text);
 
@@ -662,6 +689,8 @@ function autoStripIndentFixture(text) {
 }
 
 function normCaseBase(testCase, groupSkip, groupAutoStrip, suiteName) {
+  // stylelint-stylistic strips fixture indentation by default unless a case
+  // opts out; other suites keep source bytes untouched.
   const strip =
     suiteName === 'stylistic'
       ? testCase.autoStripIndent ?? groupAutoStrip ?? true
@@ -703,6 +732,8 @@ function normGroup(schema, fallbackRuleName, suiteName) {
     ruleName: schema.ruleName ?? fallbackRuleName,
     config: normValue(schema.config ?? null),
     languageOptions: schema.languageOptions ? normValue(schema.languageOptions) : null,
+    // Syntax objects cannot cross the JSON boundary; mark them without
+    // evaluating the object.
     customSyntax:
       typeof schema.customSyntax === 'string'
         ? schema.customSyntax
@@ -728,6 +759,7 @@ let importCounter = 0;
 
 async function importTestFile(file, label, requireSchemas) {
   currentSchemas = [];
+  // Unique query busts Node's module cache so top-level testRule calls rerun.
   const query = importCounter;
   importCounter += 1;
 
@@ -793,6 +825,8 @@ try {
     const filePrefix = suitePrefix(suiteName, '__');
 
     if (suite.style === 'stylistic') {
+      // stylelint-stylistic keeps core tests under lib/rules and separate
+      // Less/SCSS syntax tests under nested directories.
       for (const syntax of ['', 'less', 'scss']) {
         const baseDir =
           syntax === ''
@@ -868,6 +902,8 @@ try {
 
       const isDirectory = fs.statSync(testPath).isDirectory();
 
+      // Some suites keep per-rule tests as a directory of .js files instead of
+      // a single entry file.
       const testFiles = isDirectory
         ? fs
             .readdirSync(testPath, { withFileTypes: true })

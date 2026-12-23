@@ -21,6 +21,7 @@ crate::define_oxstyle_rule! {
     }
 }
 
+/// Primary option: always/never on all blocks or only single-line blocks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Expectation {
     Always,
@@ -68,6 +69,8 @@ impl CssRule for StylisticDeclarationBlockSemicolonSpaceBefore {
             let semi = if let Some(semi) = declaration_semicolon(&tree, id, ctx.syntax) {
                 semi
             } else if ctx.syntax == oxc_css_parser::Syntax::Less && node.is_declaration() {
+                // Less can keep a semicolon after a form feed inside a line comment
+                // as the declaration terminator; find that synthetic semicolon.
                 let Some(pos) = less_form_feed_semicolon(
                     source,
                     node.start as usize,
@@ -97,6 +100,8 @@ impl CssRule for StylisticDeclarationBlockSemicolonSpaceBefore {
                 .and_then(|colon| source.get(colon + 1..semi.pos))
                 .unwrap_or("");
             let is_custom = prop.starts_with("--");
+            // A custom property whose value is only one space is already valid
+            // under `never`; do not report or change it.
             if !self.expectation.is_always() && is_custom && after_colon == " " {
                 continue;
             }
@@ -126,6 +131,8 @@ impl CssRule for StylisticDeclarationBlockSemicolonSpaceBefore {
             };
             let whitespace = if always { " " } else { "" };
             let run_len = trailing_css_whitespace_len(text_before);
+            // Whitespace-only custom property values keep a single space before
+            // `;`; otherwise removing whitespace would empty the value.
             let custom_whitespace_only = !always
                 && is_custom
                 && !after_colon.is_empty()
@@ -152,6 +159,8 @@ impl CssRule for StylisticDeclarationBlockSemicolonSpaceBefore {
 
 crate::impl_rule_runner!(StylisticDeclarationBlockSemicolonSpaceBefore, run_once);
 
+/// Finds a `;` after a form feed inside a Less `//` comment; Less still treats
+/// that semicolon as terminating the declaration.
 fn less_form_feed_semicolon(source: &str, start: usize, end: usize) -> Option<usize> {
     let bytes = source.as_bytes();
     let end = end.min(bytes.len());
@@ -177,6 +186,7 @@ fn less_form_feed_semicolon(source: &str, start: usize, end: usize) -> Option<us
     None
 }
 
+// Whether masked text ends with exactly one space (or is empty).
 fn before_single_space(masked: &str) -> bool {
     let bytes = masked.as_bytes();
     if bytes.is_empty() {

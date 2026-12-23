@@ -11,6 +11,8 @@ use super::load::normalize;
 /// The mask is a `u64`, hence the limit.
 pub(super) const MAX_OVERRIDES: usize = 64;
 
+// Compile override globs rooted at the config directory in order; later
+// negations can exclude files matched by earlier patterns.
 pub(super) fn compile(root: &Path, patterns: &[String]) -> Result<Override, ignore::Error> {
     let mut builder = OverrideBuilder::new(root);
     for pattern in patterns {
@@ -19,6 +21,7 @@ pub(super) fn compile(root: &Path, patterns: &[String]) -> Result<Override, igno
     builder.build()
 }
 
+/// Compiled override matchers plus the working directory for relative file paths.
 pub(super) struct OverrideSelector {
     cwd: PathBuf,
     matchers: Vec<Override>,
@@ -38,6 +41,7 @@ impl OverrideSelector {
         Self { cwd, matchers }
     }
 
+    /// Whether there are no override patterns to evaluate.
     pub(super) fn is_empty(&self) -> bool {
         self.matchers.is_empty()
     }

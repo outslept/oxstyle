@@ -1,3 +1,5 @@
+//! Deterministic rendering and checking of conformance snapshot files.
+
 use cow_utils::CowUtils;
 
 use std::borrow::Cow;
@@ -44,6 +46,8 @@ fn extraction_suite_row(suite: &str, stats: &ExtractionStats) -> String {
     )
 }
 
+/// Renders `summary.snap`: pinned inputs, extraction metadata, syntax breakdown,
+/// failure categories, and one status row per rule.
 pub(crate) fn render_summary_snapshot(
     rule_reports: &[RuleReport],
     total: &Tally,
@@ -53,6 +57,8 @@ pub(crate) fn render_summary_snapshot(
 ) -> String {
     let mut out = String::with_capacity(32 * 1024);
     let total_rules = rule_reports.len();
+    // A rule counts toward `rules_100_pct_strict` only when it has strict
+    // passes and no other outcomes.
     let strict_perfect_rules = rule_reports
         .iter()
         .filter(|r| {
@@ -153,6 +159,8 @@ pub(crate) fn render_summary_snapshot(
     let mut wrote_stub_ops = false;
     for (spec, operations) in &metadata.limitations.stub_operations {
         for (operation, count) in operations {
+            // Property `get` dominates proxy usage; omit it so only meaningful
+            // operations appear in the snapshot table.
             if operation == "get" {
                 continue;
             }
@@ -224,6 +232,7 @@ pub(crate) fn render_summary_snapshot(
     out
 }
 
+/// Renders `failures.snap`: one line per failing or panicking case.
 pub(crate) fn render_failures_snapshot(rule_reports: &[RuleReport], total: &Tally) -> String {
     let mut out = String::with_capacity(64 * 1024);
     let _ = writeln!(out, "# oxstyle stylelint conformance failures");
@@ -254,6 +263,7 @@ pub(crate) fn render_failures_snapshot(rule_reports: &[RuleReport], total: &Tall
             );
         }
     }
+    // Keep the ledger self-checking against the total recorded in its header.
     assert_eq!(
         count,
         total.failed + total.panic,
@@ -265,10 +275,15 @@ pub(crate) fn render_failures_snapshot(rule_reports: &[RuleReport], total: &Tall
     out
 }
 
+// Snapshot files are committed with LF; compare CRLF checkouts identically.
 fn normalize_newlines(text: &str) -> Cow<'_, str> {
     text.cow_replace("\r\n", "\n")
 }
 
+/// Compares a snapshot file against freshly rendered content with normalized
+/// line endings.
+///
+/// On mismatch prints up to 15 differing lines and returns false.
 pub(crate) fn verify_snapshot_file(path: &Path, expected_content: &str) -> bool {
     let Ok(disk_raw) = fs::read_to_string(path) else {
         eprintln!("snapshot missing on disk: {}", path.display());

@@ -47,14 +47,17 @@ use crate::{
     settings::{DisableRuleLocation, RunMode, Settings},
 };
 
+// Command and code-action identifiers shared with the VS Code client.
 const SOURCE_FIX_ALL_OXSTYLE: &str = "source.fixAll.oxstyle";
 const COMMAND_APPLY_AUTOFIX: &str = "oxstyle.applyAutoFix";
 const COMMAND_OPEN_RULE_DOC: &str = "oxstyle.openRuleDoc";
 const COMMAND_LINT_FILES: &str = "oxstyle.lintFiles";
 const COMMAND_CLEAR_ALL_PROBLEMS: &str = "oxstyle.clearAllProblems";
+// `oxstyle/status` state codes: 1 = clean, 3 = error (2 is reserved for warnings).
 const STATUS_OK: u32 = 1;
 const STATUS_ERROR: u32 = 3;
 
+/// Payload for the `oxstyle/status` notification sent after each validation.
 #[derive(Debug, Serialize, Deserialize)]
 struct StatusParams {
     uri: Uri,
@@ -69,28 +72,42 @@ impl LspNotification for StatusNotification {
     const MESSAGE_DIRECTION: MessageDirection = MessageDirection::ServerToClient;
 }
 
+/// Mutable state shared by all LSP request handlers.
 struct ServerState {
     options: Options,
+    /// Initial root used when the client has not sent workspace folders.
     root: PathBuf,
+    /// Active workspace folders in client order; the first drives the root.
     folders: Vec<PathBuf>,
+    /// Settings from initialization or `didChangeConfiguration`, used when the
+    /// client does not support `workspace/configuration`.
     global_settings: Arc<Settings>,
+    /// Whether the client supports pulling per-URI `workspace/configuration`.
     supports_configuration: bool,
     settings_cache: FxHashMap<Uri, Arc<Settings>>,
     documents: FxHashMap<Uri, Document>,
+    /// Per-document lint workspace (config pool, ignores) reused across edits.
     workspaces: FxHashMap<Uri, CachedWorkspace>,
+    /// URIs with non-empty diagnostics currently published to the client.
     published: FxHashSet<Uri>,
+    /// Workspace folders already warned about an empty `oxstyle.config` object.
     warned_empty_config: FxHashSet<PathBuf>,
+    /// URIs already warned about malformed `oxstyle` settings.
     warned_invalid_settings: FxHashSet<Uri>,
+    /// Whether the client supports dynamic formatter registration.
     format_dynamic: bool,
+    /// Registration id per URI, keyed by document URI.
     format_registrations: FxHashMap<Uri, String>,
     format_counter: u64,
     client_info: Option<ClientInfo>,
+    /// Whether the client can open external documents from message actions.
     show_document_support: bool,
 }
 
 pub(crate) struct Backend {
     client: Client,
     state: Arc<tokio::sync::Mutex<ServerState>>,
+    /// Debounce window for `didChange` validation in on-type mode.
     debounce: Duration,
 }
 
@@ -134,12 +151,19 @@ impl Backend {
             let state = self.state.lock().await;
             state.documents.keys().cloned().collect::<Vec<Uri>>()
         };
+        // Sort so client notifications and side effects have deterministic order.
         uris.sort_by(|a, b| a.as_str().cmp(b.as_str()));
         for uri in uris {
             self.validate(uri).await;
         }
     }
 
+    /// Computes strict autofix text for an open document.
+    ///
+    /// The cached workspace is temporarily removed while the blocking lint runs
+    /// so another request cannot observe a partial update. Returns `None` when
+    /// the document version changed while linting, because the computed edits
+    /// would no longer apply.
     async fn fixed_text(
         &self,
         uri: &Uri,
@@ -183,6 +207,7 @@ impl Backend {
             }
             state.documents.get(uri).map(|doc| doc.version)
         };
+        // Never return edits for a stale document version.
         if current_version == Some(version) {
             Ok(fixed)
         } else {
@@ -201,6 +226,8 @@ impl Backend {
         }
     }
 
+    /// Registers dynamic formatting for an open document when the client
+    /// supports dynamic registration and the document's language is validated.
     async fn register_formatter(&self, uri: &Uri) {
         let settings = self.settings_for(uri).await;
         let mut state = self.state.lock().await;
@@ -220,6 +247,8 @@ impl Backend {
         let path = uri_to_file_path(uri)
             .map(|path| path.to_string_lossy().cow_replace('\\', "/").into_owned())
             .unwrap_or_else(|| uri.path().to_owned());
+        // LSP glob patterns treat brackets and braces specially; replace them so
+        // literal path characters do not change the pattern.
         let pattern: String = path
             .chars()
             .map(|ch| {
@@ -290,6 +319,8 @@ impl Backend {
         }
     }
 
+    /// Warns once per workspace folder when `oxstyle.config` is `{}` because an
+    /// empty inline object overrides file discovery and can cause "No rules found".
     async fn maybe_warn_empty_config(&self, uri: &Uri) {
         let settings = self.settings_for(uri).await;
         if !matches!(&settings.config, Some(Value::Object(map)) if map.is_empty()) {
@@ -349,6 +380,8 @@ impl Backend {
     }
 }
 
+/// Picks the most specific workspace folder containing `path`. Files outside
+/// any folder fall back to their parent directory, then to the initial root.
 fn workspace_folder(folders: &[PathBuf], root: &Path, path: Option<&Path>) -> PathBuf {
     if let Some(path) = path {
         if let Some(folder) = folders
@@ -365,6 +398,12 @@ fn workspace_folder(folders: &[PathBuf], root: &Path, path: Option<&Path>) -> Pa
     root.to_path_buf()
 }
 
+/// Resolves settings for `uri`.
+///
+/// When the client supports `workspace/configuration`, pulls the `oxstyle`
+/// section once per URI and caches it. Invalid payloads fall back to the global
+/// settings and warn once per URI; clients without configuration support use
+/// the defaults pushed at initialization or via `didChangeConfiguration`.
 async fn settings_for(
     client: &Client,
     state: &Arc<tokio::sync::Mutex<ServerState>>,
@@ -422,6 +461,7 @@ async fn settings_for(
     settings
 }
 
+/// Effects of a validation attempt, applied after releasing the state lock.
 struct ValidationOutcome {
     publish: Option<Vec<Diagnostic>>,
     version: Option<i32>,
@@ -429,6 +469,7 @@ struct ValidationOutcome {
     messages: Vec<(MessageType, String)>,
 }
 
+/// Snapshot of the document and workspace needed for blocking lint work.
 struct ValidationJob {
     workspace: CachedWorkspace,
     settings: Arc<Settings>,
@@ -440,11 +481,14 @@ struct ValidationJob {
     notices: Vec<Notice>,
 }
 
+/// Either no lint work is needed, or a job must run on a blocking worker.
 enum PreparedValidation {
     Immediate(ValidationOutcome),
     Lint(Box<ValidationJob>),
 }
 
+/// Lint output plus the workspace returned from the blocking worker for a
+/// version-checked commit into [`ServerState`].
 struct ValidationResult {
     workspace: CachedWorkspace,
     entries: Vec<lint::WarningEntry>,
@@ -454,6 +498,8 @@ struct ValidationResult {
     notices: Vec<Notice>,
 }
 
+// Errors get an `oxstyle:` prefix in client popups; config warnings keep their
+// plain message.
 fn notice_messages(notices: Vec<Notice>) -> Vec<(MessageType, String)> {
     notices
         .into_iter()
@@ -476,6 +522,11 @@ fn notice_messages(notices: Vec<Notice>) -> Vec<(MessageType, String)> {
         .collect()
 }
 
+/// Prepares a validation without holding the state lock during linting.
+///
+/// Takes the cached workspace out of state so the blocking task can own it. If
+/// the language is no longer validated, clears cached entries/workspace and
+/// requests empty diagnostics when the document previously had entries.
 fn prepare_validation(
     state: &mut ServerState,
     uri: &Uri,
@@ -532,6 +583,11 @@ fn prepare_validation(
     }))
 }
 
+/// Commits validation output only if the document is still open.
+///
+/// Reinserts the refreshed workspace before the version check so caches survive,
+/// but discards diagnostics when another edit superseded this lint. Fatal config
+/// failures clear no existing diagnostics but report an error status instead.
 fn finish_validation(
     state: &mut ServerState,
     uri: &Uri,
@@ -588,6 +644,10 @@ fn finish_validation(
     }
 }
 
+/// Validates one open document and publishes diagnostics, status and notices.
+///
+/// Linting runs on a blocking worker; only results matching the current document
+/// version are published.
 async fn validate_document(client: Client, state: Arc<tokio::sync::Mutex<ServerState>>, uri: Uri) {
     let settings = settings_for(&client, &state, &uri).await;
     let prepared = {
@@ -666,14 +726,17 @@ async fn validate_document(client: Client, state: Arc<tokio::sync::Mutex<ServerS
     }
 }
 
+// Line ending used in generated disable comments.
 fn line_ending() -> &'static str {
     if cfg!(windows) { "\r\n" } else { "\n" }
 }
 
+// Lint positions are BOM-less; edits against the LSP document need the BOM offset.
 fn stripped_text(text: &str) -> &str {
     text.strip_prefix('\u{feff}').unwrap_or(text)
 }
 
+// A BOM is one UTF-16 code unit, so first-line columns shift by this amount.
 fn bom_units(text: &str) -> u32 {
     u32::from(text.starts_with('\u{feff}'))
 }
@@ -692,6 +755,8 @@ fn workspace_edit(uri: &Uri, version: i32, edits: Vec<TextEdit>) -> WorkspaceEdi
     }
 }
 
+// Builds one minimal replacement by trimming the common prefix and suffix, so
+// WorkspaceEdit touches only the changed region and preserves editor undo state.
 fn create_text_edits(current: &str, new_contents: &str) -> Vec<TextEdit> {
     if current == new_contents {
         return Vec::new();
@@ -729,6 +794,7 @@ fn create_text_edits(current: &str, new_contents: &str) -> Vec<TextEdit> {
     }]
 }
 
+// Maps a code-action kind to the string form used in `context.only`.
 fn kind_str(kind: &CodeActionKind) -> &str {
     match kind {
         CodeActionKind::QuickFix => "quickfix",
@@ -739,6 +805,8 @@ fn kind_str(kind: &CodeActionKind) -> &str {
     }
 }
 
+// Diagnostics from `report*Disables` use synthetic codes and must not offer
+// disable-comment quick fixes of their own.
 fn is_disable_report_rule(rule: &str) -> bool {
     matches!(
         rule,
@@ -764,6 +832,8 @@ fn message_as_str(message: &Message) -> &str {
     }
 }
 
+// Extract the rule name from synthetic disable-report messages so completions
+// do not suggest disabling a rule that was already reported as needless.
 fn disable_report_rule_from_parts<'a>(code: &str, message: &'a str) -> Option<&'a str> {
     let between = |prefix: &str, suffix: &str| {
         message
@@ -781,6 +851,9 @@ fn disable_report_rule_from_parts<'a>(code: &str, message: &'a str) -> Option<&'
     }
 }
 
+// Detect a disable directive when the cursor is inside its comment, returning
+// the directive kind. Only whitespace, rule names and separators may remain
+// before `*/`, matching the snippet completion contexts.
 fn get_disable_type(before: &str, after: &str) -> Option<&'static str> {
     let comment_start = before.rfind("/*")?;
     let inside = &before[comment_start + 2..];
@@ -849,6 +922,7 @@ fn disable_completion_item(kind: &str, rule: &str) -> CompletionItem {
     }
 }
 
+/// Arguments for `oxstyle.applyAutoFix`: target document and expected version.
 #[derive(Deserialize)]
 struct AutoFixArgs {
     uri: Uri,
@@ -857,6 +931,8 @@ struct AutoFixArgs {
 
 impl LanguageServer for Backend {
     async fn initialize(&self, params: InitializeParams) -> Result<InitializeResult> {
+        // Prefer the modern workspace_folders list; fall back to deprecated
+        // root_uri for older clients that send only one root.
         let mut folders = Vec::new();
         if let Some(WorkspaceFolders::WorkspaceFolderList(list)) =
             params.workspace_folders_initialize_params.workspace_folders
@@ -875,6 +951,8 @@ impl LanguageServer for Backend {
                 folders.push(path);
             }
         }
+        // Capability flags decide whether settings are pulled per document and
+        // whether formatting is registered statically or per open document.
         let supports_configuration = params
             .capabilities
             .workspace
@@ -925,6 +1003,8 @@ impl LanguageServer for Backend {
                         ..CodeActionOptions::default()
                     },
                 )),
+                // Static formatting capability is advertised only when the client
+                // cannot register formatters dynamically per document.
                 document_formatting_provider: Some(DocumentFormattingProvider::Bool(
                     !format_dynamic,
                 )),
@@ -944,6 +1024,8 @@ impl LanguageServer for Backend {
     }
 
     async fn initialized(&self, _params: InitializedParams) {
+        // Only clients that support configuration pulls accept this dynamic
+        // registration; others push settings via didChangeConfiguration.
         if self.state.lock().await.supports_configuration {
             let registration = Registration {
                 id: "oxstyle-configuration".to_owned(),
@@ -957,6 +1039,8 @@ impl LanguageServer for Backend {
     }
 
     async fn shutdown(&self) -> Result<()> {
+        // Dynamic registrations belong to this server instance; remove them
+        // before the client disconnects.
         self.deregister_all_formatters().await;
         Ok(())
     }
@@ -1001,6 +1085,8 @@ impl LanguageServer for Backend {
         let client = self.client.clone();
         let state = Arc::clone(&self.state);
         let debounce = self.debounce;
+        // Debounce keystrokes into one lint; check the captured version after
+        // sleeping so an earlier edit does not publish stale diagnostics.
         tokio::spawn(async move {
             if !debounce.is_zero() {
                 tokio::time::sleep(debounce).await;
@@ -1029,6 +1115,8 @@ impl LanguageServer for Backend {
         }
         self.register_formatter(&uri).await;
         let settings = self.settings_for(&uri).await;
+        // On-type mode already scheduled validation in did_change; only on-save
+        // mode needs an explicit lint here.
         if settings.run_mode() == RunMode::OnSave {
             self.validate(uri).await;
         }
@@ -1038,6 +1126,7 @@ impl LanguageServer for Backend {
         let uri = params.text_document.uri;
         {
             let mut state = self.state.lock().await;
+            // Drop every cache keyed by this URI; reopening starts fresh.
             state.documents.remove(&uri);
             state.workspaces.remove(&uri);
             state.settings_cache.remove(&uri);
@@ -1051,6 +1140,8 @@ impl LanguageServer for Backend {
     async fn did_change_configuration(&self, params: DidChangeConfigurationParams) {
         let error = {
             let mut state = self.state.lock().await;
+            // Config resolution and lint options depend on settings; drop caches
+            // so the next validation rebuilds workspaces.
             state.settings_cache.clear();
             state.workspaces.clear();
             state.warned_empty_config.clear();
@@ -1071,6 +1162,8 @@ impl LanguageServer for Backend {
                 )
                 .await;
         }
+        // Validate settings may enable/disable languages, changing which open
+        // documents qualify for dynamic formatting.
         self.deregister_all_formatters().await;
         self.validate_all().await;
         self.register_open_formatters().await;
@@ -1078,6 +1171,8 @@ impl LanguageServer for Backend {
 
     async fn did_change_watched_files(&self, _params: DidChangeWatchedFilesParams) {
         {
+            // Config and ignore files may have changed on disk; rebuild every
+            // workspace and revalidate open documents.
             let mut state = self.state.lock().await;
             state.workspaces.clear();
         }
@@ -1098,6 +1193,8 @@ impl LanguageServer for Backend {
                 }
             }
             let ServerState { root, folders, .. } = &mut *state;
+            // The first folder is the default root for documents outside any
+            // folder; clear cached resolution before validating all documents.
             if let Some(first) = folders.first() {
                 root.clone_from(first);
             }
@@ -1111,6 +1208,7 @@ impl LanguageServer for Backend {
         self.register_open_formatters().await;
     }
 
+    /// Suggests disable-comment directives and rule names for the cursor line.
     async fn completion(&self, params: CompletionParams) -> Result<Option<CompletionResponse>> {
         let uri = params.text_document_position_params.text_document.uri;
         let position = params.text_document_position_params.position;
@@ -1132,6 +1230,8 @@ impl LanguageServer for Backend {
         let before = &text[line_start.min(cursor)..cursor];
         let after = &text[cursor..line_end.max(cursor).min(text.len())];
         let disable_type = get_disable_type(before, after);
+        // Rule names already reported as needless disables are excluded from
+        // suggestions at the same range.
         let needless: Vec<(&str, Range)> = document
             .entries
             .iter()
@@ -1141,6 +1241,8 @@ impl LanguageServer for Backend {
                     .map(|rule| (rule, entry.range))
             })
             .collect();
+        // Collect warning rules on the cursor line and the following line for
+        // line-scoped and next-line scoped directives respectively.
         let mut this_line = BTreeSet::new();
         let mut next_line = BTreeSet::new();
         for entry in document.entries.iter() {
@@ -1209,6 +1311,8 @@ impl LanguageServer for Backend {
         Ok(Some(CompletionResponse::CompletionItemList(items)))
     }
 
+    /// Builds quick fixes, disable actions, documentation links and fix-all
+    /// actions for the diagnostics in the requested context.
     async fn code_action(
         &self,
         params: CodeActionParams,
@@ -1225,6 +1329,8 @@ impl LanguageServer for Backend {
         if !settings.validates(&doc.language_id) {
             return Ok(Some(Vec::new()));
         }
+        // Honor `context.only`; fix-all and source requests also permit quick
+        // fixes, matching editor behavior for source actions.
         let only: Option<FxHashSet<&str>> = params
             .context
             .only
@@ -1256,6 +1362,8 @@ impl LanguageServer for Backend {
                     }));
                 }
             }
+            // fixed_text released the state lock and may have replaced the
+            // cached workspace, so re-read the document before building quick fixes.
             let latest = {
                 let state = self.state.lock().await;
                 state.documents.get(&uri).cloned()
@@ -1291,6 +1399,8 @@ impl LanguageServer for Backend {
             let mut seen_line: FxHashSet<(&str, u32)> = FxHashSet::default();
             let mut seen_file: FxHashSet<&str> = FxHashSet::default();
             let mut seen_docs: FxHashSet<&str> = FxHashSet::default();
+            // Only act on diagnostics produced by the cached lint run for this
+            // document version; match all identifying fields to avoid stale entries.
             for diagnostic in &params.context.diagnostics {
                 if diagnostic.source.as_deref() != Some("oxstyle") {
                     continue;
@@ -1328,6 +1438,8 @@ impl LanguageServer for Backend {
                     }));
                 }
                 if !is_disable_report_rule(code) {
+                    // Deduplicate disable actions per rule and position; one line
+                    // action per (rule, line), one file action per rule.
                     let line = diagnostic.range.start.line;
                     if seen_line.insert((code, line)) {
                         actions.push(CodeActionResponse::CodeAction(disable_line_action(
@@ -1372,6 +1484,8 @@ impl LanguageServer for Backend {
         Ok(Some(actions))
     }
 
+    /// Applies the LSP formatting options using the whitespace-only formatter,
+    /// off the async runtime thread.
     async fn formatting(&self, params: DocumentFormattingParams) -> Result<Option<Vec<TextEdit>>> {
         let uri = params.text_document.uri;
         let settings = self.settings_for(&uri).await;
@@ -1387,6 +1501,7 @@ impl LanguageServer for Backend {
         }
         let text = Arc::clone(&doc.text);
         let options = params.options;
+        // Formatting is pure text work; keep it off the async runtime thread.
         let fixed_text = tokio::task::spawn_blocking(move || {
             crate::formatting::format_document(text.as_str(), options)
         })
@@ -1395,6 +1510,7 @@ impl LanguageServer for Backend {
         Ok(Some(create_text_edits(&doc.text, &fixed_text)))
     }
 
+    /// Handles client-invoked workspace commands registered at initialization.
     async fn execute_command(&self, params: ExecuteCommandParams) -> Result<Option<LspAny>> {
         let arguments = params.arguments.unwrap_or_default();
         match params.command.as_str() {
@@ -1414,6 +1530,7 @@ impl LanguageServer for Backend {
                 let Some(doc) = doc else {
                     return Ok(None);
                 };
+                // Reject actions requested for an older document version.
                 if doc.version != args.version || !settings.validates(&doc.language_id) {
                     return Ok(None);
                 }
@@ -1450,6 +1567,8 @@ impl LanguageServer for Backend {
                 let uris: Vec<Uri> = {
                     let mut state = self.state.lock().await;
                     let uris: Vec<Uri> = state.published.drain().collect();
+                    // Clear cached entries too so quick fixes and completions do
+                    // not keep using diagnostics that are no longer published.
                     for uri in &uris {
                         if let Some(doc) = state.documents.get_mut(uri) {
                             doc.entries = Arc::from(Vec::new());
@@ -1462,6 +1581,8 @@ impl LanguageServer for Backend {
                 }
             }
             COMMAND_LINT_FILES => {
+                // A folder URI limits the scan to that workspace folder; without
+                // one, scan every folder currently known to the client.
                 let folder_arg = arguments
                     .first()
                     .and_then(Value::as_str)
@@ -1518,6 +1639,8 @@ impl LanguageServer for Backend {
                         let version = {
                             let mut state = self.state.lock().await;
                             if let Some(doc) = state.documents.get_mut(&uri) {
+                                // Update cached entries only for open documents;
+                                // unopened files just receive published diagnostics.
                                 doc.entries = Arc::from(result.entries);
                                 Some(doc.version)
                             } else {
@@ -1539,6 +1662,8 @@ impl LanguageServer for Backend {
     }
 }
 
+/// Builds a quick fix that appends an inline disable comment after the line or
+/// inserts a `disable-next-line` comment before it with matching indentation.
 fn disable_line_action(
     document: &Document,
     source: &str,
@@ -1584,6 +1709,8 @@ fn disable_line_action(
     }
 }
 
+/// Builds a quick fix that inserts a file-wide disable at the top, after a
+/// shebang line or a leading BOM when present.
 fn disable_file_action(
     document: &Document,
     source: &str,
@@ -1613,6 +1740,8 @@ fn disable_file_action(
 
 type RuleEditBatches<'a> = Vec<(&'a str, Vec<(u32, u32, TextEdit)>)>;
 
+/// Adds one "Fix all <rule>" quick fix per rule with at least two non-overlapping
+/// fixes, preserving first-seen rule order so action lists stay deterministic.
 fn add_fix_all_for_rule_actions(
     document: &Document,
     actions: &mut Vec<CodeActionResponse>,
@@ -1651,6 +1780,8 @@ fn add_fix_all_for_rule_actions(
             continue;
         }
         edits.sort_by_key(|(start, end, _)| (*start, *end));
+        // Overlapping TextEdits are invalid in a WorkspaceEdit; skip later
+        // overlaps rather than merging unrelated rule fixes.
         let mut non_overlapping = Vec::new();
         let mut last_end = 0u32;
         let mut has_previous = false;

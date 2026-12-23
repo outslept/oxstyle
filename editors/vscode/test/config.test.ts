@@ -78,6 +78,7 @@ test('builds document and language selectors', () => {
 })
 
 test('maps server status states to language status severities', () => {
+  // Server states: 1 clean, 2 warning, 3 error.
   const severity = { Error: 2, Warning: 1, Information: 0 }
   assert.equal(statusSeverity(3, severity), 2)
   assert.equal(statusSeverity(2, severity), 1)

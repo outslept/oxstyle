@@ -78,6 +78,8 @@ impl CssRule for StylisticDeclarationBlockTrailingSemicolon {
     fn run_once<'a>(&self, ctx: &mut LintContext<'a>) {
         let tree = tree(ctx);
         let syntax = ctx.syntax;
+        // Only the last non-comment child of a block can need a trailing
+        // semicolon; inside inline style roots only declarations are checked.
         for id in 1..tree.nodes.len() {
             let node = &tree.nodes[id];
             let less_leaf = syntax == oxc_css_parser::Syntax::Less
@@ -115,6 +117,8 @@ impl CssRule for StylisticDeclarationBlockTrailingSemicolon {
 crate::impl_rule_runner!(StylisticDeclarationBlockTrailingSemicolon, run_once);
 
 impl StylisticDeclarationBlockTrailingSemicolon {
+    /// Adds a missing trailing semicolon unless a semicolon already follows the
+    /// node, including parser-synthesized ones after comments or in Less.
     fn check_always<'a>(
         &self,
         ctx: &mut LintContext<'a>,
@@ -239,6 +243,9 @@ impl StylisticDeclarationBlockTrailingSemicolon {
             }
         }
 
+        // Custom properties and preprocessor declarations keep trailing comments
+        // attached when deciding where the semicolon must go; CSS nested rules
+        // do not.
         let has_line_comment = records.iter().any(|r| r.is_line);
         let extend_comments = if is_custom {
             !records.is_empty()
@@ -343,6 +350,8 @@ impl StylisticDeclarationBlockTrailingSemicolon {
         );
     }
 
+    /// Reports and removes trailing semicolons, including synthetic ones and
+    /// semicolons separated from a block by comments or whitespace.
     fn check_never<'a>(
         &self,
         ctx: &mut LintContext<'a>,
@@ -513,6 +522,8 @@ impl StylisticDeclarationBlockTrailingSemicolon {
     }
 }
 
+// A comment preceding the declaration; `range_end` is the AST span end, which
+// for Less line comments can include the closing line break beyond `end`.
 struct CommentRecord {
     start: usize,
     end: usize,
@@ -520,6 +531,8 @@ struct CommentRecord {
     is_line: bool,
 }
 
+// Delete a synthetic semicolon behind a same-line comment; when it occupies the
+// line alone, remove the whole line including its ending.
 fn scss_semicolon_behind_comment_edit(source: &str, pos: usize, inner_end: usize) -> Edit {
     let line_start = source[..pos].rfind('\n').map_or(0, |i| i + 1);
     let before_on_line = &source[line_start..pos];

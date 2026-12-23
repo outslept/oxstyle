@@ -8,6 +8,10 @@
 use tower_lsp_server::gen_lsp_types::FormattingOptions;
 
 /// Applies the LSP formatting options to `text`.
+///
+/// Leading BOM and line endings are preserved. Re-indentation tracks brace
+/// depth across lines while ignoring braces inside comments and strings; only
+/// `Some(true)` enables trailing-whitespace removal or final newline insertion.
 pub(crate) fn format_document(text: &str, options: FormattingOptions) -> String {
     let (bom, body) = match text.strip_prefix('\u{feff}') {
         Some(rest) => ("\u{feff}", rest),
@@ -26,10 +30,13 @@ pub(crate) fn format_document(text: &str, options: FormattingOptions) -> String 
         let (content, line_ending) = split_line_ending(chunk);
         let trimmed_start = content.trim_start_matches([' ', '\t']);
         if trimmed_start.is_empty() {
+            // Trim mode removes whitespace-only lines entirely.
             if !trim_trailing {
                 output.push_str(content);
             }
         } else {
+            // Count closing braces at the line start before indenting this line,
+            // so a `}` aligns with the block it closes.
             let mut leading_closings = 0usize;
             if !in_block_comment {
                 for character in trimmed_start.chars() {
@@ -68,11 +75,15 @@ pub(crate) fn format_document(text: &str, options: FormattingOptions) -> String 
         && !output.ends_with('\n')
         && !output.ends_with('\r')
     {
+        // Use the file's dominant line ending and never add a newline to an
+        // empty document.
         output.push_str(default_ending);
     }
     output
 }
 
+// Splits one `split_inclusive('\n')` chunk into text and its exact original
+// line ending (CRLF, LF, CR, or none for the final line).
 fn split_line_ending(chunk: &str) -> (&str, &str) {
     if let Some(content) = chunk.strip_suffix("\r\n") {
         (content, "\r\n")
@@ -85,6 +96,8 @@ fn split_line_ending(chunk: &str) -> (&str, &str) {
     }
 }
 
+/// Prefers CRLF if present anywhere, then LF, then CR, defaulting to LF for
+/// documents with no line endings.
 fn dominant_line_ending(text: &str) -> &'static str {
     let bytes = text.as_bytes();
     let mut has_lf = false;

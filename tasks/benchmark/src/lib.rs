@@ -22,6 +22,9 @@ pub struct BenchmarkFile {
     pub syntax: Syntax,
 }
 
+// Pinned upstream inputs. Each URL is hashed into the cache filename, so
+// bumping a URL version creates a fresh cache entry instead of reusing stale
+// content.
 const INPUTS: &[(&str, &str, Syntax)] = &[
     (
         "normalize.css",
@@ -86,16 +89,22 @@ pub fn config_for(syntax: Syntax) -> LoadedConfig {
     .expect("standard preset config is valid")
 }
 
+// Keep downloaded inputs under the workspace `target/` directory: shared across
+// bench targets and ignored by git.
 fn data_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/benchmark-inputs")
 }
 
+// FNV-1a: stable across Rust and platform versions, with no URL characters to
+// escape in cache filenames.
 fn url_hash(url: &str) -> u64 {
     url.bytes().fold(0xcbf2_9ce4_8422_2325u64, |hash, byte| {
         (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
     })
 }
 
+// Key cache files by URL hash so inputs with the same basename do not share
+// content. Rename legacy name-only caches on first access.
 fn cache_path(name: &str, url: &str) -> PathBuf {
     let parsed = Path::new(name);
     let stem = parsed
@@ -114,6 +123,7 @@ fn cache_path(name: &str, url: &str) -> PathBuf {
     keyed
 }
 
+// Read from the cache first; only a cache miss touches the network.
 fn load(name: &str, url: &str) -> String {
     let path = cache_path(name, url);
     if let Ok(source) = fs::read_to_string(&path) {
@@ -140,6 +150,9 @@ fn load(name: &str, url: &str) -> String {
     source
 }
 
+/// Loads every pinned input through the on-disk cache.
+///
+/// The returned order matches `INPUTS`, so benchmark IDs and reports stay stable.
 #[must_use]
 pub fn inputs() -> Vec<BenchmarkFile> {
     INPUTS

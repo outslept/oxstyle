@@ -9,6 +9,7 @@ use super::error::{CliError, CliResult};
 /// Line ending used by the max-warnings notice.
 pub(super) const LINE_ENDING: &str = if cfg!(windows) { "\r\n" } else { "\n" };
 
+/// Writes UTF-8 text to stdout and flushes so piped consumers see it immediately.
 pub(super) fn write_stdout(text: &str) -> CliResult<()> {
     let mut stdout = io::stdout().lock();
     stdout.write_all(text.as_bytes()).map_err(CliError::io)?;

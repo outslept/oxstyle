@@ -9,12 +9,15 @@ use super::{
     error::{CliError, CliResult},
 };
 
+/// Runs the language server over stdio, mapping I/O setup failures to CLI errors.
 pub(super) fn run_lsp(cli: &Cli) -> CliResult<Exit> {
     let cwd = std::env::current_dir().map_err(CliError::io)?;
     oxstyle_language_server::run_stdio(options(cli, &cwd)).map_err(CliError::io)?;
     Ok(Exit::Ok)
 }
 
+// Resolve CLI paths against the current directory once, so the server receives
+// absolute paths independent of later cwd use.
 fn options(cli: &Cli, cwd: &Path) -> oxstyle_language_server::Options {
     let config = cli.config.as_deref().map(|path| absolute(cwd, path));
     let config_basedir = cli

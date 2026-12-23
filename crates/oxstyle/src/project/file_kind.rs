@@ -1,7 +1,10 @@
+//! File-kind detection and built-in syntax name mapping.
+
 use std::path::Path;
 
 use crate::Syntax;
 
+/// A recognized stylesheet or embedded style container extension.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FileKind {
     Css,
@@ -33,6 +36,7 @@ pub const EXTENSIONS: &[(&str, FileKind)] = &[
 ];
 
 impl FileKind {
+    /// Detects a kind from the file extension, ignoring ASCII case.
     #[must_use]
     pub fn from_path(path: &Path) -> Option<Self> {
         let ext = path.extension()?.to_str()?;

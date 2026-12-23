@@ -23,10 +23,22 @@ export const WATCH_PATTERNS = [
   '**/.stylelintignore',
 ]
 
+/**
+ * Documents the client sends to the language server.
+ *
+ * Untitled buffers have no file path, but the server still lints them from
+ * in-memory text.
+ */
 export function documentSelector(): Array<{ scheme: string }> {
   return [{ scheme: 'file' }, { scheme: 'untitled' }]
 }
 
+/**
+ * Builds LSP language selectors from the user's `validate` setting.
+ *
+ * The setting is user-controlled, so non-string and empty entries are dropped.
+ * An empty list falls back to the default to avoid selecting every language.
+ */
 export function languageSelector(validate: unknown): Array<{ language: string }> {
   const languages =
     Array.isArray(validate) && validate.length > 0 ? validate : DEFAULT_VALIDATE
@@ -35,6 +47,12 @@ export function languageSelector(validate: unknown): Array<{ language: string }>
     .map((language) => ({ language }))
 }
 
+/**
+ * Maps an `oxstyle/status` state code to a VS Code language status severity.
+ *
+ * The server reports 1 for clean, 2 for warnings, and 3 for errors; unknown
+ * values stay informational.
+ */
 export function statusSeverity<T>(
   state: number,
   severity: { Error: T; Warning: T; Information: T },

@@ -1,3 +1,6 @@
+// Compare oxstyle and Stylelint CLI runtimes with hyperfine on initialized
+// benchmark projects, including a single-threaded oxstyle run.
+
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -42,6 +45,8 @@ function parseArgs(argv) {
   return options;
 }
 
+// Hyperfine has used both flat and nested `summary` result layouts, so accept
+// either when reading exported JSON.
 function hyperfineResults(file) {
   const data = JSON.parse(fs.readFileSync(file, 'utf8'));
   return data.results.map((result) => {
@@ -149,6 +154,7 @@ Environment:
     }
     run('hyperfine', hyperfineArgs);
 
+    // Measure single-core cost separately from rayon's default thread pool.
     const singleThreadFile = path.join(resultsDir, `${project.id}-oxstyle-1-thread.json`);
     run('hyperfine', [
       '--warmup',

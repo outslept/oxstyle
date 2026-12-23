@@ -1,3 +1,9 @@
+//! Flattened, index-addressable semantic AST used for rule dispatch.
+//!
+//! The builder walks `oxc_css_parser` nodes once, stores thin references in
+//! pre-order, and records parent links plus context flags. Rules can then query
+//! ancestors and node types without re-traversing the parser AST.
+
 use std::ops::Index;
 
 use oxc_css_parser::Span;
@@ -393,6 +399,7 @@ pub const AST_TYPE_MAX: u8 = AstType::Placeholder as u8;
 /// Total number of [`AstType`] variants.
 pub const AST_TYPE_COUNT: usize = (AST_TYPE_MAX as usize) + 1;
 
+// Compile-time guards keep the discriminant table and the 64-bit bitset in sync.
 const _: () = {
     assert!(
         AST_TYPE_MAX < 64,
@@ -416,7 +423,9 @@ const ALL_AST_TYPE_BITS: u64 = if AST_TYPE_MAX == 63 {
 pub struct AstTypesBitset(u64);
 
 impl AstTypesBitset {
+    /// Empty bitset.
     pub const EMPTY: Self = Self(0);
+    /// Bitset with every [`AstType`] bit set.
     pub const ALL: Self = Self(ALL_AST_TYPE_BITS);
 
     #[inline]
@@ -530,7 +539,9 @@ impl ExactSizeIterator for AstTypesBitsetIter {}
 pub struct AstNodeId(u32);
 
 impl AstNodeId {
+    /// Id of the stylesheet root node.
     pub const ROOT: Self = Self(0);
+    // `u32::MAX` marks `parent: None` without widening `AstNode` past 32 bytes.
     const NONE_SENTINEL: u32 = u32::MAX;
 
     #[inline]
@@ -941,6 +952,8 @@ impl<'a> CssSemanticBuilder<'a> {
         )
     }
 
+    /// Temporarily sets `parent_id` and adds `extra_flags` for a subtree, then
+    /// restores both previous values.
     #[inline]
     fn with_parent<F>(&mut self, parent_id: AstNodeId, extra_flags: NodeFlags, f: F)
     where
@@ -955,6 +968,7 @@ impl<'a> CssSemanticBuilder<'a> {
         self.current_flags = prev_flags;
     }
 
+    /// Adds context flags for a subtree without changing the current parent.
     #[inline]
     fn with_flags<F>(&mut self, extra_flags: NodeFlags, f: F)
     where
@@ -981,6 +995,7 @@ impl<'a> CssSemanticBuilder<'a> {
     }
 
     fn visit_stylesheet(&mut self, stylesheet: &'a Stylesheet<'a>) {
+        // Root node id 0; every statement is visited beneath it.
         let root_id = self.push_node(AstKind::Stylesheet(stylesheet));
         self.with_parent(root_id, NodeFlags::EMPTY, |this| {
             for stmt in stylesheet.statements {
@@ -2253,6 +2268,7 @@ impl<'a> CssSemantic<'a> {
     }
 }
 
+// Match `keyframes` and vendor-prefixed `-keyframes` as a suffix.
 #[inline]
 fn is_keyframes_at_rule_name(name: &str) -> bool {
     name.eq_ignore_ascii_case("keyframes")
@@ -2263,6 +2279,7 @@ fn is_keyframes_at_rule_name(name: &str) -> bool {
                 .is_some_and(|suffix| suffix.eq_ignore_ascii_case(b"-keyframes")))
 }
 
+// Precompute interpolation flag for identifiers without storing extra data per node.
 #[inline]
 fn interpolable_ident_flags(ident: &InterpolableIdent<'_>) -> NodeFlags {
     match ident {
@@ -2273,6 +2290,7 @@ fn interpolable_ident_flags(ident: &InterpolableIdent<'_>) -> NodeFlags {
     }
 }
 
+// Precompute interpolation flag for strings; literals keep no interpolation bit.
 #[inline]
 fn interpolable_str_flags(s: &InterpolableStr<'_>) -> NodeFlags {
     match s {

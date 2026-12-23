@@ -1,3 +1,6 @@
+// CommonJS config fixture: exercises rule options such as RegExp values after
+// loading the module through Node.
+
 module.exports = {
 	rules: {
 		'alpha-value-notation': 'number',

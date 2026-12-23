@@ -1,3 +1,6 @@
+// Compare in-process warm linting of the Rust files API example and Stylelint's
+// JS API on initialized benchmark projects.
+
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -58,6 +61,7 @@ function runCapture(command, args, env) {
   return result.stdout.trim();
 }
 
+// Rust example and warm-stylelint scripts print the same key=value lines.
 function parseOutput(output, project, engine) {
   const header = output.match(
     /files=(\d+) lines=(\d+) bytes=(\d+) threads=(\d+) warmup=(\d+) iterations=(\d+)/,
@@ -84,6 +88,7 @@ function parseOutput(output, project, engine) {
 }
 
 function exampleBinary() {
+  // Cargo appends `.exe` on Windows; `path.join` does not.
   const base = path.join(REPO_ROOT, 'target', 'release', 'examples', 'files_api_bench');
   if (process.platform === 'win32' && fs.existsSync(`${base}.exe`)) return `${base}.exe`;
   return base;
@@ -192,6 +197,7 @@ Options:
     console.log(oneThreadOutput);
     rows.push(parseOutput(oneThreadOutput, project, 'oxstyle api'));
 
+    // Unset the override so this row measures rayon's default thread pool.
     const defaultEnv = { ...process.env };
     delete defaultEnv.RAYON_NUM_THREADS;
     const defaultOutput = runCapture(rustBin, baseArgs, defaultEnv);

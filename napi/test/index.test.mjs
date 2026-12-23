@@ -1,3 +1,6 @@
+// End-to-end tests for the published JS wrapper and CLI. They require a built
+// native binding (`pnpm --dir napi run build`).
+
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -128,6 +131,7 @@ test('maps typed errors to node error codes', async (t) => {
 const cliPath = join(dirname(createRequire(import.meta.url).resolve('oxstyle')), 'cli.js')
 
 function cliProject(t, files) {
+  // Temp project per test; t.after removes it even when assertions fail.
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'oxstyle-cli-')))
   t.after(() => rmSync(cwd, { recursive: true, force: true }))
   for (const [name, contents] of Object.entries(files)) {
@@ -190,6 +194,7 @@ test('CLI expands quoted globs, subtracts exclusions, and finds the nearest JSON
   })
   const result = project.run(['top.css', '**/*.{css,scss,sass}', '!**/docker/**', 'docker/style.css', '-f', 'json'])
   assert.equal(result.status, 2, result.stderr)
+  // Formatter output goes to stderr; stdout stays reserved for fixed CSS.
   assert.equal(result.stdout, '')
   const reports = JSON.parse(result.stderr)
   assert.deepEqual(reports.map(({ source }) => source), ['.hidden/style.css', 'src/style.sass', 'src/style.scss', 'top.css'].map((name) => join(project.cwd, name)))

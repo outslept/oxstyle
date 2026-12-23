@@ -1,3 +1,6 @@
+//! Per-file config resolution: select matching overrides, apply default severity,
+//! and cache resolved configurations and compiled rule sets.
+
 use std::{
     collections::BTreeSet,
     fmt,
@@ -114,6 +117,7 @@ impl ConfigStore {
         }
     }
 
+    /// Returns the root configuration before overrides are resolved.
     pub fn config(&self) -> &Config {
         &self.config
     }
@@ -143,6 +147,8 @@ impl ConfigStore {
 
     fn build(&self, mask: u64) -> ResolvedConfig {
         let config = &self.config;
+        // Mask 0 uses the base config directly; nonzero masks select the
+        // precomputed fragment for the matching overrides.
         let (mut rules, null_rules, reference_files, mut options, default_severity) = if mask == 0 {
             let mut options = config.lint.clone();
             options.language.clone_from(&config.language_options);
@@ -204,6 +210,8 @@ impl ConfigStore {
         }
 
         let disable_scope = disable_scope(&rules, &null_rules);
+        // Include the override mask and post-merge options so files with the same
+        // effective settings share one cache key.
         let cache_key = format!(
             "{}|{}|{}|{}|{}|{}|{}|{:?}|{:?}|{:?}|{:?}|{:?}",
             config.cache_key(),

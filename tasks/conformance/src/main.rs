@@ -86,12 +86,15 @@ struct Cli {
     clean: bool,
 }
 
+/// Runs the selected extracted rules, prints the report, and either verifies or
+/// writes snapshots. Returns failure on snapshot mismatch or any case panic.
 fn execute_suite(
     cli: &Cli,
     extracted: &BTreeMap<String, Vec<TestGroup>>,
     metadata: &ExtractionMetadata,
     full_run: bool,
 ) -> ExitCode {
+    // Partial runs print failures by default; full runs only do when requested.
     let verbose = cli.verbose || !full_run || std::env::var_os("VERBOSE").is_some();
 
     let mut total = Tally::default();
@@ -154,6 +157,7 @@ fn execute_suite(
         &global_failures,
         metadata,
     );
+    // Partial runs leave `failures.snap` untouched; check mode always verifies it.
     let failures_text =
         (full_run || cli.check).then(|| render_failures_snapshot(&rule_reports, &total));
 
@@ -246,6 +250,8 @@ fn execute_suite(
 
 fn main() -> ExitCode {
     let mut cli = Cli::parse();
+    // Support the legacy `RULE` environment variable when no positional filter
+    // is supplied.
     if cli.filters.is_empty()
         && let Ok(env_rule) = std::env::var("RULE")
         && !env_rule.is_empty()
@@ -288,6 +294,8 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
 
+    // Extraction imports every suite regardless of `--suite`, so a normal run
+    // ensures all checkouts exist; `--clone` updates only the selected ones.
     let clone_targets: Vec<&Suite> = if cli.clone {
         selected.clone()
     } else {
@@ -328,6 +336,8 @@ fn main() -> ExitCode {
     let metadata = corpus.metadata;
     let mut extracted = corpus.rules;
 
+    // Rule keys use suite prefixes (`order__`, `scss__`, ...); standard rules
+    // have no prefix, so exclude the other suites explicitly.
     if selected.len() != SUITES.len() {
         extracted.retain(|rule_name, _| {
             selected.iter().any(|suite| {
@@ -345,9 +355,13 @@ fn main() -> ExitCode {
     }
 
     let full_run = cli.filters.is_empty() && selected.len() == SUITES.len();
+    // Per-case panics are captured and reported by `evaluate`; silence the
+    // default hook so they do not flood stderr before the summary.
     let prev_hook = panic::take_hook();
     panic::set_hook(Box::new(|_| {}));
 
+    // A dedicated worker with a large stack keeps deeply nested fixtures from
+    // overflowing the platform's default thread stack.
     let worker = std::thread::Builder::new()
         .name("oxstyle-conformance".to_string())
         .stack_size(WORKER_STACK_SIZE)
