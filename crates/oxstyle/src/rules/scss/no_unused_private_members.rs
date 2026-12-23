@@ -178,3 +178,141 @@ fn normalize(value: &str) -> String {
 }
 
 crate::impl_rule_runner!(ScssNoUnusedPrivateMembers, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{ScssNoUnusedPrivateMembers, normalize};
+    use crate::rules::CssRule;
+    use crate::tester::{Tester, reject_messages, reject_start};
+
+    const NAME: &str = "scss/no-unused-private-members";
+
+    fn message(member: &str) -> String {
+        format!("Expected usage of private member \"{member}\" within the stylesheet")
+    }
+
+    #[test]
+    fn configuration_requires_true() {
+        let on = json!(true);
+        let off = json!(false);
+        assert!(ScssNoUnusedPrivateMembers::from_configuration(Some(&on), None).is_some());
+        assert!(ScssNoUnusedPrivateMembers::from_configuration(Some(&off), None).is_none());
+        assert!(ScssNoUnusedPrivateMembers::from_configuration(None, None).is_none());
+    }
+
+    #[test]
+    fn normalize_replaces_underscores_with_hyphens() {
+        assert_eq!(normalize("$_a-b"), "$-a-b");
+        assert_eq!(normalize("%_foo"), "%-foo");
+        assert_eq!(normalize("-already-normalized"), "-already-normalized");
+    }
+
+    #[test]
+    fn used_private_members_are_accepted() {
+        let pass = [
+            "@function _addNums($n1, $n2) {\n  @return calc($n1 + $n2);\n}\n.sidebar {\n  margin-left: _addNums(4, 6);\n}",
+            "@mixin _reset-list($n1) {\n  margin: $n1;\n}\nnav ul {\n  @include _reset-list(2px);\n}",
+            "@mixin -dash-mixin($n1) {\n  margin: $n1;\n}\nnav {\n  @include -dash-mixin(2px);\n}",
+            "$_a: 5px;\n$-b: 2px;\n.b {\n  margin: $_a $-b;\n}",
+            "%-toolbelt:hover {\n  color: red;\n}\n.a.%-b {\n  margin: 1px;\n}\n.action-buttons {\n  @extend %-toolbelt;\n  @extend %-b;\n}",
+            "%_toolbelt {\n  color: red;\n}\n.a {\n  @extend %_toolbelt;\n}",
+            "@import 'foo';\n@function _unused() {\n  @return 1;\n}\n%_unused {\n  color: red;\n}",
+            "@mixin foo {\n  $_a-b: 1px;\n}\n@include foo;",
+            "@function _is-small($x) {\n  @return $x < 10px;\n}\n@if _is-small(5px) {\n  .a {\n    color: red;\n  }\n}",
+            "$_flag: true;\n@if $_flag {\n  .a {\n    color: red;\n  }\n}",
+            "@function _inner() {\n  @return 1;\n}\n@mixin foo($x: _inner()) {\n  color: red;\n}",
+            "$_gap: 4px;\n.a {\n  @include foo($_gap);\n}",
+            "@function _dup() {\n  @return 1;\n}\n@function _dup() {\n  @return 2;\n}\n.a {\n  width: _dup();\n}",
+            "$_total: $_a + 1;\n$-a: 2px;\n.b {\n  margin: $_total;\n}",
+        ];
+        Tester::new(NAME, json!(true), pass, [])
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn unused_functions_and_mixins_are_reported() {
+        let fail = [
+            reject_start(
+                "@function _addNums($n1, $n2) {\n  @return calc($n1 + $n2);\n}\n@function _one($n1) {\n  @return $n1;\n}\n.sidebar {\n  margin-left: _addNums(4, 6);\n}",
+                None,
+                message("-one"),
+                (4, 1),
+            ),
+            reject_start(
+                "@mixin _reset-list {\n  margin: 0;\n}",
+                None,
+                message("-reset-list"),
+                (1, 1),
+            ),
+            reject_start(
+                "@function -dash-fn() {\n  @return 1;\n}",
+                None,
+                message("-dash-fn"),
+                (1, 1),
+            ),
+            reject_start(
+                "@mixin -dash-mixin {\n  color: red;\n}",
+                None,
+                message("-dash-mixin"),
+                (1, 1),
+            ),
+        ];
+        Tester::new(NAME, json!(true), [], fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn unused_variables_and_placeholders_are_reported() {
+        let fail = [
+            reject_start(
+                "$-radius: 3px;\n\nrounded {\n  border-radius: 0px;\n}",
+                None,
+                message("$-radius"),
+                (1, 1),
+            ),
+            reject_start("$_unused: 1px;", None, message("$_unused"), (1, 1)),
+            reject_start(
+                "%_toolbelt {\n  color: red;\n}",
+                None,
+                message("%-toolbelt"),
+                (1, 1),
+            ),
+            reject_start(
+                "%-toolbelt {\n  box-sizing: border-box;\n}\n%-toolbelt:hover {\n  color: red;\n}\n.b.%-toolbelt {\n  color: blue;\n}",
+                None,
+                message("%-toolbelt"),
+                (1, 1),
+            ),
+            reject_start(
+                "%-toolbelt:hover {\n  color: red;\n}\n.a.%-b {\n  margin: 1px;\n}\n.action-buttons {\n  @extend %-toolbelt;\n  color: blue;\n}",
+                None,
+                message("%-b"),
+                (4, 1),
+            ),
+        ];
+        Tester::new(NAME, json!(true), [], fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn reports_all_types_in_selector_variable_function_mixin_order() {
+        let fail = [reject_messages(
+            "%_unused {\n  color: red;\n}\n$_unused: 1px;\n@function _unused-fn() {\n  @return 1;\n}\n@mixin _unused-mixin {\n  color: red;\n}",
+            None,
+            vec![
+                message("%-unused"),
+                message("$_unused"),
+                message("-unused-fn"),
+                message("-unused-mixin"),
+            ],
+        )];
+        Tester::new(NAME, json!(true), [], fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+}

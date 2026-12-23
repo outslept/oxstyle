@@ -304,10 +304,14 @@ impl From<CacheError> for ProjectError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::ConfigError;
+    use crate::config::{ConfigError, ResolveError};
 
     #[test]
     fn kinds_cover_the_domain_taxonomy() {
+        assert_eq!(ErrorKind::Usage.as_str(), "usage");
+        assert_eq!(ErrorKind::Config.to_string(), "config");
+        assert_eq!(ErrorKind::Io.as_str(), "io");
+        assert_eq!(ErrorKind::Lint.to_string(), "lint");
         assert_eq!(
             ProjectError::Usage(UsageError::ConfigNotObject).kind(),
             ErrorKind::Usage
@@ -357,5 +361,143 @@ mod tests {
             "\"foo\" cache strategy is unsupported. Specify either \"metadata\" or \"content\""
         );
         assert!(lint.source().is_none());
+    }
+
+    #[test]
+    fn usage_error_display_covers_every_variant() {
+        let cases = [
+            (UsageError::ConfigNotObject, "config must be an object"),
+            (
+                UsageError::ConflictingInput,
+                "Cannot use both `code` and `files` options",
+            ),
+            (
+                UsageError::MissingInput,
+                "You must pass stylelint a `files` glob or a `code` string",
+            ),
+            (UsageError::InvalidResults, "results must be an array"),
+            (
+                UsageError::UnsupportedCustomSyntax("x".into()),
+                "Unsupported customSyntax: x",
+            ),
+            (
+                UsageError::InvalidFixMode("y".into()),
+                "Invalid fix mode: y",
+            ),
+            (UsageError::InvalidGlob("bad glob".into()), "bad glob"),
+        ];
+        for (error, expected) in cases {
+            assert_eq!(error.to_string(), expected, "error: {error:?}");
+        }
+    }
+
+    #[test]
+    fn config_failure_display_and_resolve_error_conversion() {
+        let inline = ConfigFailure::Inline(ConfigError::InlineNotAnObject);
+        assert_eq!(
+            inline.to_string(),
+            "The inline configuration must be a JSON object"
+        );
+        let ignore = ConfigFailure::IgnoreFiles("bad ignore".into());
+        assert_eq!(ignore.to_string(), "bad ignore");
+        let no_config = ConfigFailure::NoConfig {
+            subject: PathBuf::from("a.css"),
+        };
+        assert_eq!(no_config.to_string(), "No configuration provided for a.css");
+
+        let resolve = ResolveError::IgnoreFiles("bad resolve ignore".into());
+        let converted = ConfigFailure::from(resolve);
+        assert!(
+            matches!(converted, ConfigFailure::IgnoreFiles(ref msg) if msg == "bad resolve ignore")
+        );
+        assert_eq!(converted.to_string(), "bad resolve ignore");
+
+        let resolve_load = ResolveError::Load {
+            path: PathBuf::from("a.json"),
+            error: ConfigError::InlineNotAnObject,
+        };
+        let project = ProjectError::from(resolve_load);
+        assert_eq!(project.kind(), ErrorKind::Config);
+        assert_eq!(
+            project.to_string(),
+            "a.json: The inline configuration must be a JSON object"
+        );
+        assert!(project.source().is_some());
+
+        let resolve_no_config = ResolveError::NoConfig {
+            subject: PathBuf::from("b.css"),
+        };
+        let project = ProjectError::from(resolve_no_config);
+        assert_eq!(project.to_string(), "No configuration provided for b.css");
+        assert!(project.source().is_none());
+    }
+
+    #[test]
+    fn io_error_variants_and_sources() {
+        let file = IoError::from_io(Path::new("a.css"), io::Error::other("boom"));
+        assert_eq!(file.to_string(), "a.css: boom");
+        assert!(file.source().is_some());
+
+        let source_error = IoError::from_source(io::Error::other("env failed"));
+        assert_eq!(source_error.to_string(), "env failed");
+        assert!(source_error.source().is_some());
+
+        let with_path = IoError::message(Some(PathBuf::from("dir")), "custom");
+        assert_eq!(with_path.to_string(), "dir: custom");
+        assert!(with_path.source().is_none());
+
+        let without_path = IoError::message(None, "custom");
+        assert_eq!(without_path.to_string(), "custom");
+        assert!(without_path.source().is_none());
+    }
+
+    #[test]
+    fn lint_error_display_and_project_helpers() {
+        let cases = [
+            (
+                LintError::NoFilesMatched,
+                "No files matching the given paths or globs were found",
+            ),
+            (
+                LintError::UnknownFormatter,
+                INVALID_FORMATTER_OPTION_MESSAGE,
+            ),
+            (
+                LintError::IgnoreMatcher("bad matcher".into()),
+                "bad matcher",
+            ),
+            (LintError::Serialization("bad json".into()), "bad json"),
+            (
+                LintError::InvalidCacheStrategy(CacheError::UnsupportedStrategy("z".into())),
+                "\"z\" cache strategy is unsupported. Specify either \"metadata\" or \"content\"",
+            ),
+        ];
+        for (error, expected) in cases {
+            assert_eq!(error.to_string(), expected, "error: {error:?}");
+        }
+
+        let io_source = ProjectError::io_source(io::Error::other("os"));
+        assert_eq!(io_source.kind(), ErrorKind::Io);
+        assert_eq!(io_source.to_string(), "os");
+        assert!(io_source.source().is_some());
+
+        let no_config = ProjectError::no_config(Path::new("file.scss"));
+        assert_eq!(no_config.kind(), ErrorKind::Config);
+        assert_eq!(
+            no_config.to_string(),
+            "No configuration provided for file.scss"
+        );
+        assert!(no_config.source().is_none());
+
+        let cache: ProjectError = CacheError::UnsupportedStrategy("legacy".into()).into();
+        assert_eq!(cache.kind(), ErrorKind::Lint);
+        assert!(cache.to_string().contains("legacy"));
+        assert!(cache.source().is_none());
+
+        let usage = ProjectError::Usage(UsageError::MissingInput);
+        assert_eq!(
+            usage.to_string(),
+            "You must pass stylelint a `files` glob or a `code` string"
+        );
     }
 }

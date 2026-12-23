@@ -98,3 +98,142 @@ impl CssRule for ScssDollarVariablePattern {
 }
 
 crate::impl_rule_runner!(ScssDollarVariablePattern, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{Tester, reject, reject_message};
+
+    const NAME: &str = "scss/dollar-variable-pattern";
+
+    #[test]
+    fn regex_sequence_pattern() {
+        let pass = [
+            "
+        p {
+          $foo: 10px;
+        }
+      ",
+            "
+        p {
+          $_foo: 10px;
+        }
+      ",
+            "
+        p {
+          $food: 10px;
+        }
+      ",
+            "p { color: red; }",
+        ];
+        let fail = [reject(
+            "
+        p {
+          $floo: 10px;
+        }
+      ",
+            None,
+            "Expected \"floo\" to match pattern \"/foo/\"",
+            (3, 11, 3, 16),
+        )];
+        Tester::new(NAME, json!("/foo/"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn string_pattern_and_strict_regex() {
+        let pass = [
+            "p { $foo: 10px; }",
+            "p { $_foo: 10px; }",
+            "p { $food: 10px; }",
+        ];
+        let fail = [
+            reject(
+                "p { $floo: 10px; }",
+                None,
+                "Expected \"floo\" to match pattern \"foo\"",
+                (1, 5, 1, 10),
+            ),
+            reject(
+                "p { $fo: 10px; }",
+                None,
+                "Expected \"fo\" to match pattern \"foo\"",
+                (1, 5, 1, 8),
+            ),
+        ];
+        Tester::new(NAME, json!("foo"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+
+        let pass = ["p { $foo: 10px; }"];
+        let fail = [
+            reject_message(
+                "p { $_foo: 10px; }",
+                None,
+                "Expected \"_foo\" to match pattern \"/^foo$/\"",
+            ),
+            reject_message(
+                "p { $food: 10px; }",
+                None,
+                "Expected \"food\" to match pattern \"/^foo$/\"",
+            ),
+            reject_message(
+                "p { $floo: 10px; }",
+                None,
+                "Expected \"floo\" to match pattern \"/^foo$/\"",
+            ),
+        ];
+        Tester::new(NAME, json!("/^foo$/"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn suit_pattern_and_ignore_local() {
+        let pass = [
+            "a { $Foo-bar: 0; }",
+            "a { $Foo-barBaz: 0; }",
+            "a { $oo-bar: 0; }",
+            "$Foo-barBaz: 0;",
+        ];
+        let fail = [reject_message(
+            "$boo-Foo-bar: 0;",
+            None,
+            "Expected \"boo-Foo-bar\" to match pattern \"/^[A-Z][a-z]+-[a-z][a-zA-Z]+$/\"",
+        )];
+        Tester::new(
+            NAME,
+            json!([
+                "/^[A-Z][a-z]+-[a-z][a-zA-Z]+$/",
+                { "ignore": "local" }
+            ]),
+            pass,
+            fail,
+        )
+        .with_custom_syntax("postcss-scss")
+        .test();
+    }
+
+    #[test]
+    fn ignore_global() {
+        let pass = ["$oo-bar: 0;", "a { $Foo-barBaz: 0; }"];
+        let fail = [reject_message(
+            "a { $boo-Foo-bar: 0; }",
+            None,
+            "Expected \"boo-Foo-bar\" to match pattern \"/^[A-Z][a-z]+-[a-z][a-zA-Z]+$/\"",
+        )];
+        Tester::new(
+            NAME,
+            json!([
+                "/^[A-Z][a-z]+-[a-z][a-zA-Z]+$/",
+                { "ignore": "global" }
+            ]),
+            pass,
+            fail,
+        )
+        .with_custom_syntax("postcss-scss")
+        .test();
+    }
+}

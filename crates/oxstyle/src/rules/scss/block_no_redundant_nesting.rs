@@ -183,3 +183,68 @@ fn flatten_fix(tree: &Tree<'_>, id: usize) -> Option<Fix> {
 }
 
 crate::impl_rule_runner!(ScssBlockNoRedundantNesting, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::single_selector;
+    use crate::tester::{Tester, reject};
+
+    const NAME: &str = "scss/block-no-redundant-nesting";
+    const MESSAGE: &str = "Unexpected nesting for single child block";
+
+    #[test]
+    fn single_selector_detects_top_level_commas() {
+        assert!(single_selector(".foo"));
+        assert!(single_selector(".foo:not(.bar, .baz)"));
+        assert!(single_selector("[data-x='a,b']"));
+        assert!(!single_selector(".foo, .bar"));
+        assert!(!single_selector(".foo, .bar:is(.a, .b)"));
+    }
+
+    #[test]
+    fn redundant_single_child_blocks_are_reported_and_fixed() {
+        let pass = [
+            ".foo .bar {}\n.foo-bar {}",
+            ".foo { color: red; }",
+            ".foo { .bar {} &-baz {} }",
+            ".foo, .bar { &-baz {} }",
+            ".foo { .bar, .baz {} }",
+            ".foo { color: red; &-baz {} }",
+            ".foo { &-baz {} @media (min-width: 10px) {} }",
+            ".foo { font: { size: 16px; } }",
+            "@media (min-width: 1px) { .foo {} }",
+        ];
+        let fail = [
+            reject(
+                ".foo {\n  .bar {}\n}",
+                ".foo .bar {\n}",
+                MESSAGE,
+                (2, 3, 2, 10),
+            ),
+            reject(
+                ".foo {\n  &-bar {\n    color: red;\n  }\n}",
+                ".foo-bar {\n    color: red;\n}",
+                MESSAGE,
+                (2, 3, 4, 4),
+            ),
+            reject(
+                ".foo:not(.bar, .baz) {\n  .bar {}\n}",
+                ".foo:not(.bar, .baz) .bar {\n}",
+                MESSAGE,
+                (2, 3, 2, 10),
+            ),
+            reject(
+                ".foo {\n  &-bar {\n    &-baz {\n      color: red;\n    }\n  }\n  .bar {}\n}",
+                ".foo {\n  &-bar-baz {\n      color: red;\n  }\n  .bar {}\n}",
+                MESSAGE,
+                (3, 5, 5, 6),
+            ),
+        ];
+        Tester::new(NAME, json!(true), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .with_fix(true)
+            .test();
+    }
+}

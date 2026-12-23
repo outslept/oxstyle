@@ -106,3 +106,171 @@ fn regex_remove_alias(params: &str) -> String {
 }
 
 crate::impl_rule_runner!(ScssAtUseNoRedundantAlias, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{FailCase, Tester, reject};
+
+    use super::{default_namespace, regex_remove_alias};
+
+    const NAME: &str = "scss/at-use-no-redundant-alias";
+    const MESSAGE: &str = "Unexpected redundant namespace.";
+
+    #[test]
+    fn accepts_non_redundant_or_absent_aliases() {
+        let pass = [
+            r#"
+      @use "foo";
+    "#,
+            r#"
+      @use "foo/bar" as foo;
+    "#,
+            r#"
+      @use 'foo/bar' as foo;
+    "#,
+            r#"
+      @use "sass:math" as *;
+    "#,
+            r#"
+      @use "sass:math";
+    "#,
+            r#"
+      @use "sass:math" as maths;
+    "#,
+        ];
+        Tester::new(NAME, json!(true), pass, [] as [FailCase<'_>; 0])
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn rejects_redundant_aliases_and_fixes_them() {
+        let fail = [
+            reject(
+                r#"
+      @use "foo" as foo;
+    "#,
+                Some(
+                    r#"
+      @use "foo";
+    "#,
+                ),
+                MESSAGE,
+                (2, 18, 2, 24),
+            ),
+            reject(
+                r#"
+      @use 'foo' as foo;
+    "#,
+                Some(
+                    r#"
+      @use 'foo';
+    "#,
+                ),
+                MESSAGE,
+                (2, 18, 2, 24),
+            ),
+            reject(
+                r#"
+      @use "src/corners" as corners;
+    "#,
+                Some(
+                    r#"
+      @use "src/corners";
+    "#,
+                ),
+                MESSAGE,
+                (2, 26, 2, 36),
+            ),
+            reject(
+                r#"
+      @use "sass:math" as math;
+    "#,
+                Some(
+                    r#"
+      @use "sass:math";
+    "#,
+                ),
+                MESSAGE,
+                (2, 24, 2, 31),
+            ),
+            reject(
+                r#"
+      @use "foo"   as   foo;
+    "#,
+                Some(
+                    r#"
+      @use "foo";
+    "#,
+                ),
+                MESSAGE,
+                (2, 20, 2, 28),
+            ),
+            reject(
+                r#"
+      @use "foo" as foo with ($baz: 1px);
+    "#,
+                Some(
+                    r#"
+      @use "foo" with ($baz: 1px);
+    "#,
+                ),
+                MESSAGE,
+                (2, 18, 2, 24),
+            ),
+            reject(
+                r#"
+      @use "sass:color" as color with (
+        $baz: 1px
+      );
+    "#,
+                Some(
+                    r#"
+      @use "sass:color" with (
+        $baz: 1px
+      );
+    "#,
+                ),
+                MESSAGE,
+                (2, 25, 2, 33),
+            ),
+            reject(
+                r#"
+      @use "foo.bar" as fooar;
+    "#,
+                Some(
+                    r#"
+      @use "foo.bar";
+    "#,
+                ),
+                MESSAGE,
+                (2, 22, 2, 30),
+            ),
+        ];
+        Tester::new(NAME, json!(true), [] as [&str; 0], fail)
+            .with_custom_syntax("postcss-scss")
+            .with_fix(true)
+            .test();
+    }
+
+    #[test]
+    fn helper_functions_handle_namespace_and_alias_removal() {
+        assert_eq!(default_namespace("foo"), "foo");
+        assert_eq!(default_namespace("/path/to/foo"), "foo");
+        assert_eq!(default_namespace("sass:math"), "math");
+        assert_eq!(default_namespace("foo.scss"), "foocss");
+        assert_eq!(default_namespace("foo.x"), "foo");
+        assert_eq!(default_namespace("foo."), "foo.");
+        assert_eq!(default_namespace("foo\""), "foo");
+
+        assert_eq!(regex_remove_alias(r#""foo" as foo"#), r#""foo""#);
+        assert_eq!(regex_remove_alias(r#""foo"   as   foo"#), r#""foo""#);
+        assert_eq!(
+            regex_remove_alias(r#""foo" as foo with ($baz: 1px)"#),
+            r#""foo" with ($baz: 1px)"#
+        );
+        assert_eq!(regex_remove_alias(r#""foo"  "#), r#""foo""#);
+    }
+}

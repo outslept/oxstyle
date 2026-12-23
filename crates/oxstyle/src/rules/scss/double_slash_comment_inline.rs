@@ -139,3 +139,101 @@ impl ScssDoubleSlashCommentInline {
 }
 
 crate::impl_rule_runner!(ScssDoubleSlashCommentInline, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{FailCase, Tester, reject_start};
+
+    const NAME: &str = "scss/double-slash-comment-inline";
+
+    #[test]
+    fn always_requires_line_comments_to_be_inline() {
+        let pass = [
+            "a {} // Inline comment, outside a ruleset.",
+            "a { // Inline comment, after {\n  width: 10px;\n}",
+            "a, // Inline comment between selectors.\nb {\n  width: 10px;\n}",
+            "a {\n  /* Non-inline CSS comment, ignored */\n  width: 10px;\n}",
+        ];
+        let fail = [
+            reject_start(
+                "a { }\n// Non-inline comment (after a ruleset)",
+                None,
+                "Expected //-comment to be inline comment",
+                (2, 1),
+            ),
+            reject_start(
+                "a {\n  // Non-inline comment (before a decl)\n  width: 10px;\n}",
+                None,
+                "Expected //-comment to be inline comment",
+                (2, 3),
+            ),
+            reject_start(
+                "a,\n// Non-inline comment between selectors\nb { }",
+                None,
+                "Expected //-comment to be inline comment",
+                (2, 1),
+            ),
+        ];
+        Tester::new(NAME, json!("always"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn never_disallows_inline_line_comments() {
+        let pass = [
+            "// comment standalone",
+            "a { color: red; }\n// Non-inline comment, outside rulesets.",
+            "a {\n  color: red; /* Inline CSS comment, ignored */\n}",
+        ];
+        let fail = [
+            reject_start(
+                "a {} // comment",
+                None,
+                "Unexpected inline //-comment",
+                (1, 6),
+            ),
+            reject_start(
+                "a {\n  width: 10px; // Inline comment, inside a ruleset.\n}",
+                None,
+                "Unexpected inline //-comment",
+                (2, 16),
+            ),
+            reject_start(
+                "a, // Inline comment, between selectors.\nb {\n  width: 10px;\n}",
+                None,
+                "Unexpected inline //-comment",
+                (1, 4),
+            ),
+        ];
+        Tester::new(NAME, json!("never"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn stylelint_commands_can_be_ignored() {
+        let no_fail: [FailCase<'static>; 0] = [];
+        let pass_always = ["a {\n  color: pink;\n  // stylelint-disable something\n  top: 0;\n}"];
+        Tester::new(
+            NAME,
+            json!(["always", { "ignore": ["stylelint-commands"] }]),
+            pass_always,
+            &no_fail,
+        )
+        .with_custom_syntax("postcss-scss")
+        .test();
+
+        let pass_never = ["a {\n  color: pink; // stylelint-disable something\n  top: 0;\n}"];
+        Tester::new(
+            NAME,
+            json!(["never", { "ignore": ["stylelint-commands"] }]),
+            pass_never,
+            &no_fail,
+        )
+        .with_custom_syntax("postcss-scss")
+        .test();
+    }
+}

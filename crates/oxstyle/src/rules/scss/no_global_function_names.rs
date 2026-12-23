@@ -184,3 +184,223 @@ fn rule_mapping(name: &str) -> Option<(&'static str, &'static str)> {
 }
 
 crate::impl_rule_runner!(ScssNoGlobalFunctionNames, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{ScssNoGlobalFunctionNames, error_message, package_of, renamed, rule_mapping};
+    use crate::rules::CssRule;
+    use crate::tester::{Tester, reject, reject_messages};
+
+    const NAME: &str = "scss/no-global-function-names";
+
+    #[test]
+    fn configuration_requires_true() {
+        let on = json!(true);
+        let off = json!(false);
+        assert!(ScssNoGlobalFunctionNames::from_configuration(Some(&on), None).is_some());
+        assert!(ScssNoGlobalFunctionNames::from_configuration(Some(&off), None).is_none());
+        assert!(ScssNoGlobalFunctionNames::from_configuration(None, None).is_none());
+    }
+
+    #[test]
+    fn error_messages_cover_packages_renames_and_rule_mappings() {
+        let generic = [
+            ("red", "Expected color.red instead of red"),
+            ("mix", "Expected color.mix instead of mix"),
+            ("map-get", "Expected map.get instead of map-get"),
+            ("map-merge", "Expected map.merge instead of map-merge"),
+            ("map-remove", "Expected map.remove instead of map-remove"),
+            ("map-keys", "Expected map.keys instead of map-keys"),
+            ("map-values", "Expected map.values instead of map-values"),
+            ("map-has-key", "Expected map.has-key instead of map-has-key"),
+            (
+                "adjust-color",
+                "Expected color.adjust instead of adjust-color",
+            ),
+            ("scale-color", "Expected color.scale instead of scale-color"),
+            (
+                "change-color",
+                "Expected color.change instead of change-color",
+            ),
+            ("quote", "Expected string.quote instead of quote"),
+            ("unquote", "Expected string.unquote instead of unquote"),
+            ("str-length", "Expected string.length instead of str-length"),
+            (
+                "percentage",
+                "Expected math.percentage instead of percentage",
+            ),
+            ("unitless", "Expected math.is-unitless instead of unitless"),
+            (
+                "comparable",
+                "Expected math.compatible instead of comparable",
+            ),
+            ("length", "Expected list.length instead of length"),
+            (
+                "list-separator",
+                "Expected list.separator instead of list-separator",
+            ),
+            ("inspect", "Expected meta.inspect instead of inspect"),
+            (
+                "selector-nest",
+                "Expected selector.nest instead of selector-nest",
+            ),
+            (
+                "selector-append",
+                "Expected selector.append instead of selector-append",
+            ),
+            (
+                "selector-replace",
+                "Expected selector.replace instead of selector-replace",
+            ),
+            (
+                "selector-unify",
+                "Expected selector.unify instead of selector-unify",
+            ),
+            (
+                "selector-parse",
+                "Expected selector.parse instead of selector-parse",
+            ),
+            (
+                "selector-extend",
+                "Expected selector.extend instead of selector-extend",
+            ),
+            (
+                "lighten",
+                "Expected color.adjust($color, $lightness: $amount) instead of lighten($color, $amount)",
+            ),
+            (
+                "adjust-hue",
+                "Expected color.adjust($color, $hue: $amount) instead of adjust-hue($color, $amount)",
+            ),
+            (
+                "darken",
+                "Expected color.adjust($color, $lightness: -$amount) instead of darken($color, $amount)",
+            ),
+            (
+                "desaturate",
+                "Expected color.adjust($color, $saturation: -$amount) instead of desaturate($color, $amount)",
+            ),
+            (
+                "opacify",
+                "Expected color.adjust($color, $alpha: -$amount) instead of opacify($color, $amount)",
+            ),
+            (
+                "transparentize",
+                "Expected color.adjust($color, $alpha: -$amount) instead of transparentize($color, $amount)",
+            ),
+        ];
+        for (name, expected) in generic {
+            assert_eq!(error_message(name).as_deref(), Some(expected), "{name}");
+        }
+
+        for name in [
+            "rgb",
+            "rgba",
+            "hsla",
+            "hsa",
+            "min",
+            "max",
+            "invert",
+            "alpha",
+            "round",
+            "var",
+            "saturate",
+            "color.red",
+            "map.get",
+            "foo",
+            "",
+        ] {
+            assert_eq!(error_message(name), None, "{name}");
+        }
+        assert_eq!(package_of("red"), Some("color"));
+        assert_eq!(package_of("saturate"), None);
+        assert_eq!(renamed("map-get"), Some("get"));
+        assert_eq!(renamed("saturate"), Some("adjust"));
+        assert_eq!(renamed("red"), None);
+        assert_eq!(
+            rule_mapping("saturate"),
+            Some((
+                "saturate($color, $amount)",
+                "adjust($color, $saturation: $amount)"
+            ))
+        );
+        assert_eq!(rule_mapping("red"), None);
+    }
+
+    #[test]
+    fn allowed_functions_are_accepted() {
+        let pass = [
+            "a {\n  background: rgb(27, 224, 63);\n}",
+            "a {\n  background: rgba(27, 224, 63, 0);\n}",
+            "a {\n  background: hsla(27, 224, 63, 0);\n}",
+            "a {\n  background: hsa(27, 224, 63);\n}",
+            "a {\n  min-width: min(30vw, 300px);\n}",
+            "a {\n  min-width: max(30vw, 300px);\n}",
+            "a {\n  filter: invert(1);\n}",
+            "a {\n  filter: saturate(140%);\n}",
+            "a {\n  filter: alpha(opacity=50);\n}",
+            "@use \"sass:color\";\na {\n  background: color.red(#6b717f);\n}",
+            "@use \"sass:map\";\na {\n  b: map.get((), 1);\n}",
+            "@use \"sass:meta\";\n@function is-number($value) {\n  @return meta.type-of($value) == 'number';\n}",
+            "a {\n  margin: round(to-zero, -105px, 10px);\n}",
+            "a {\n  content: \"red(1)\";\n}",
+            "a {\n  /* red(1) */\n  width: var(--red);\n}",
+        ];
+        Tester::new(NAME, json!(true), pass, [])
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn global_functions_in_declarations_and_at_rules_are_reported() {
+        let fail = [
+            reject(
+                "a {\n  background: red(#6b717f);\n}",
+                None,
+                "Expected color.red instead of red",
+                (2, 15, 2, 18),
+            ),
+            reject_messages(
+                "a {\n  background: adjust-color(#6b717f, $red: 15);\n}",
+                None,
+                vec!["Expected color.adjust instead of adjust-color".to_string()],
+            ),
+            reject_messages(
+                "a {\n  background: map-get($m, red(#fff));\n}",
+                None,
+                vec![
+                    "Expected map.get instead of map-get".to_string(),
+                    "Expected color.red instead of red".to_string(),
+                ],
+            ),
+            reject_messages(
+                "@debug map-get($m, \"a\");",
+                None,
+                vec!["Expected map.get instead of map-get".to_string()],
+            ),
+            reject_messages(
+                "@if type-of($x) == 'number' {\n  .a {\n    color: red;\n  }\n}",
+                None,
+                vec!["Expected meta.type-of instead of type-of".to_string()],
+            ),
+            reject_messages(
+                "a {\n  background: lighten(#6b717f, 10%);\n}",
+                None,
+                vec![
+                    "Expected color.adjust($color, $lightness: $amount) instead of lighten($color, $amount)"
+                        .to_string(),
+                ],
+            ),
+            reject_messages(
+                "a {\n  width: str-length(\"a\");\n}",
+                None,
+                vec!["Expected string.length instead of str-length".to_string()],
+            ),
+        ];
+        Tester::new(NAME, json!(true), [], fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+}

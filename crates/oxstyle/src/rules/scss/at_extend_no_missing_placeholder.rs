@@ -89,3 +89,77 @@ impl CssRule for ScssAtExtendNoMissingPlaceholder {
 }
 
 crate::impl_rule_runner!(ScssAtExtendNoMissingPlaceholder, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{Tester, reject, reject_message};
+
+    const NAME: &str = "scss/at-extend-no-missing-placeholder";
+    const MESSAGE: &str =
+        "Expected a placeholder selector (e.g. %placeholder) to be used in @extend";
+
+    #[test]
+    fn non_placeholder_extends_are_reported() {
+        let pass = [
+            "
+      p {
+        @extend %placeholder;
+      }
+    ",
+            "
+      p {
+        @extend #{$dynamically_generated_placeholder_name};
+      }
+    ",
+            "
+      p {
+        @extend %foo-#{$dynamically_generated_placeholder_name};
+      }
+    ",
+        ];
+        let fail = [
+            reject(
+                "
+      p {
+        @extend span;
+      }
+    ",
+                None,
+                MESSAGE,
+                (3, 17, 3, 21),
+            ),
+            reject_message(
+                "
+      p {
+        @extend #some-identifier;
+      }
+    ",
+                None,
+                MESSAGE,
+            ),
+            reject_message(
+                "
+      p {
+        @extend .some-class;
+      }
+    ",
+                None,
+                MESSAGE,
+            ),
+            reject_message(
+                "
+      p {
+        @extend .blah-#{$dynamically_generated_name};
+      }
+    ",
+                None,
+                MESSAGE,
+            ),
+        ];
+        Tester::new(NAME, json!(true), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+}

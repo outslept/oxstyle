@@ -116,3 +116,457 @@ impl CssRule for ScssAtFunctionNamedArguments {
 }
 
 crate::impl_rule_runner!(ScssAtFunctionNamedArguments, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{Tester, reject, reject_warnings};
+
+    const NAME: &str = "scss/at-function-named-arguments";
+    const EXPECTED: &str = "Expected a named parameter to be used in function call";
+    const REJECTED: &str = "Unexpected a named parameter in function call";
+
+    #[test]
+    fn always_requires_named_arguments() {
+        let pass = [
+            r#"
+      .b {
+        border: reset();
+      }
+      "#,
+            r#"
+      .b {
+        background-image: linear-gradient(0deg, blue, green 40%, red);
+      }
+      "#,
+            r#"
+      .b {
+        transform: translateX(40px) translatey(10px);
+      }
+      "#,
+            r#"
+      .b {
+        border: reset($value: 40px);
+      }
+      "#,
+            r#"
+      .b {
+        border: reset($value: 40px, $second-value: 10px, $color: 'black');
+      }
+      "#,
+            r#"
+      $color: #123456;
+
+      $rgb: (
+        "r": red($red: $color),
+        "g": green($green: $color),
+        "b": blue($blue: $color)
+      );
+      "#,
+        ];
+        let fail = [
+            reject(
+                r#"
+      .b {
+        border: reset(40px);
+      }
+    "#,
+                None,
+                EXPECTED,
+                (3, 23, 3, 27),
+            ),
+            reject(
+                r#"
+      .b {
+        border: reset($duration);
+      }
+    "#,
+                None,
+                EXPECTED,
+                (3, 23, 3, 32),
+            ),
+            reject(
+                r#"
+      .b {
+        border: reset(30 * 25ms);
+      }
+    "#,
+                None,
+                EXPECTED,
+                (3, 23, 3, 32),
+            ),
+            reject_warnings(
+                r#"
+      .b {
+        border: reset(40px, 10px);
+      }
+    "#,
+                None,
+                vec![(EXPECTED, (3, 23, 3, 27)), (EXPECTED, (3, 29, 3, 33))],
+            ),
+            reject_warnings(
+                r#"
+      .b {
+        border: reset(
+          40px,
+          10px
+        );
+      }
+    "#,
+                None,
+                vec![(EXPECTED, (4, 11, 4, 15)), (EXPECTED, (5, 11, 5, 15))],
+            ),
+            reject_warnings(
+                r#"
+      .b {
+        border: reset($value: 40px, 10px, 'black');
+      }
+    "#,
+                None,
+                vec![(EXPECTED, (3, 37, 3, 41)), (EXPECTED, (3, 43, 3, 50))],
+            ),
+            reject_warnings(
+                r#"
+      .b {
+        border: reset(40px, $value: 10px, 'black');
+      }
+    "#,
+                None,
+                vec![(EXPECTED, (3, 23, 3, 27)), (EXPECTED, (3, 43, 3, 50))],
+            ),
+        ];
+        Tester::new(NAME, json!("always"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn never_disallows_named_arguments() {
+        let pass = [
+            r#"
+      .b {
+        background-image: linear-gradient(0deg, blue, green 40%, red);
+      }
+      "#,
+            r#"
+      .b {
+        transform: translateX(40px) translatey(10px);
+      }
+      "#,
+            r#"
+      .b {
+        border: reset();
+      }
+      "#,
+            r#"
+      .b {
+        border: reset(40px, 10px);
+      }
+      "#,
+            r#"
+      .b {
+        border: reset(
+          40px,
+          10px
+        );
+      }
+      "#,
+            r#"
+      .c {
+        background-image: test(url("data:image/svg+xml;charset=utf8,%3C"));
+      }
+      "#,
+            r#"
+      $color: #123456;
+
+      $rgb: (
+        "r": red($color),
+        "g": green($color),
+        "b": blue($color)
+      );
+      "#,
+        ];
+        let fail = [
+            reject(
+                r#"
+      .b {
+        border: reset($value: 40px);
+      }
+      "#,
+                None,
+                REJECTED,
+                (3, 23, 3, 35),
+            ),
+            reject(
+                r#"
+      .b {
+        border: reset($value: $other-value);
+      }
+      "#,
+                None,
+                REJECTED,
+                (3, 23, 3, 43),
+            ),
+            reject(
+                r#"
+      .b {
+        border: reset($value: #{$other-value});
+      }
+      "#,
+                None,
+                REJECTED,
+                (3, 23, 3, 46),
+            ),
+            reject(
+                r#"
+      .b {
+        animation: anim($duration: 30 * 25ms);
+      }
+      "#,
+                None,
+                REJECTED,
+                (3, 25, 3, 45),
+            ),
+            reject(
+                r#"
+      .b {
+        border: reset($color: 'black');
+      }
+      "#,
+                None,
+                REJECTED,
+                (3, 23, 3, 38),
+            ),
+            reject_warnings(
+                r#"
+      .b {
+        border: reset($value: 40px, $second-value: 10px, $color: 'black');
+      }
+      "#,
+                None,
+                vec![
+                    (REJECTED, (3, 23, 3, 35)),
+                    (REJECTED, (3, 37, 3, 56)),
+                    (REJECTED, (3, 58, 3, 73)),
+                ],
+            ),
+            reject(
+                r#"
+      .b {
+        border: reset(40px, $value: 10px, 'black');
+      }
+    "#,
+                None,
+                REJECTED,
+                (3, 29, 3, 41),
+            ),
+            reject_warnings(
+                r#"
+      $color: #123456;
+
+      $rgb: (
+        "r": red($red: $color),
+        "g": green($green: $color),
+        "b": blue($green: $color)
+      );
+      "#,
+                None,
+                vec![
+                    (REJECTED, (5, 18, 5, 30)),
+                    (REJECTED, (6, 20, 6, 34)),
+                    (REJECTED, (7, 19, 7, 33)),
+                ],
+            ),
+        ];
+        Tester::new(NAME, json!("never"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn ignore_single_argument_skips_calls_with_exactly_one_argument() {
+        let pass = [
+            r#"
+      .b {
+        border: reset();
+      }
+      "#,
+            r#"
+      .b {
+        border: reset(40px);
+      }
+    "#,
+            r#"
+      .b {
+        border: reset($duration);
+      }
+    "#,
+            r#"
+      .b {
+        border: reset($value: 40px);
+      }
+      "#,
+        ];
+        let fail = [reject(
+            r#"
+      .b {
+        border: reset($value: 40px, 10px);
+      }
+    "#,
+            None,
+            EXPECTED,
+            (3, 37, 3, 41),
+        )];
+        Tester::new(
+            NAME,
+            json!(["always", { "ignore": "single-argument" }]),
+            pass,
+            fail,
+        )
+        .with_custom_syntax("postcss-scss")
+        .test();
+
+        let pass = [
+            r#"
+      .b {
+        border: reset();
+      }
+      "#,
+            r#"
+      .b {
+        border: reset(40px, 10px);
+      }
+    "#,
+            r#"
+      .b {
+        border: reset($value: 40px);
+      }
+      "#,
+        ];
+        let fail = [reject_warnings(
+            r#"
+      .b {
+        border: reset($value: 40px, $second-value: 10px, $color: 'black');
+      }
+      "#,
+            None,
+            vec![
+                (REJECTED, (3, 23, 3, 35)),
+                (REJECTED, (3, 37, 3, 56)),
+                (REJECTED, (3, 58, 3, 73)),
+            ],
+        )];
+        Tester::new(
+            NAME,
+            json!(["never", { "ignore": ["single-argument"] }]),
+            pass,
+            fail,
+        )
+        .with_custom_syntax("postcss-scss")
+        .test();
+    }
+
+    #[test]
+    fn ignore_functions_matches_literal_and_regex_names() {
+        let pass = [
+            r#"
+      .b {
+        border: reset($value: 40px);
+      }
+      "#,
+            r#"
+      .b {
+        content: map-get($map, key);
+      }
+      "#,
+            r#"
+      .b {
+        content: my-func($map, key);
+      }
+      "#,
+            r#"
+      .b {
+        content: MY-FUNC($map, key);
+      }
+      "#,
+            r#"
+      .b {
+        content: ffunct($map, key);
+      }
+      "#,
+        ];
+        let fail = [
+            reject(
+                r#"
+      .b {
+        border: reset(40px);
+      }
+    "#,
+                None,
+                EXPECTED,
+                (3, 23, 3, 27),
+            ),
+            reject_warnings(
+                r#"
+      .b {
+        content: FFUNCT($map, key);
+      }
+    "#,
+                None,
+                vec![(EXPECTED, (3, 25, 3, 29)), (EXPECTED, (3, 31, 3, 34))],
+            ),
+            reject_warnings(
+                r#"
+      .b {
+        content: fmap-get($map, key);
+      }
+    "#,
+                None,
+                vec![(EXPECTED, (3, 27, 3, 31)), (EXPECTED, (3, 33, 3, 36))],
+            ),
+        ];
+        Tester::new(
+            NAME,
+            json!(["always", { "ignoreFunctions": ["map-get", "/^my-/i", "/funct$/"] }]),
+            pass,
+            fail,
+        )
+        .with_custom_syntax("postcss-scss")
+        .test();
+    }
+
+    #[test]
+    fn ignore_functions_handles_interpolated_function_names() {
+        let pass = [
+            r#"
+      .b {
+        --my-var: scale-color(#fff, $lightness: -75%);
+    }
+    "#,
+            r#"
+      .b {
+        --my-var: #{scale-color(#fff, $lightness: -75%)};
+    }
+    "#,
+        ];
+        let fail = [reject(
+            r#"
+      .b {
+        --my-var: color.scale(#fff, $lightness: -75%);
+      }
+      "#,
+            None,
+            REJECTED,
+            (3, 37, 3, 53),
+        )];
+        Tester::new(
+            NAME,
+            json!(["never", { "ignoreFunctions": ["scale-color"] }]),
+            pass,
+            fail,
+        )
+        .with_custom_syntax("postcss-scss")
+        .test();
+    }
+}

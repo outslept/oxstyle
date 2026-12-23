@@ -83,3 +83,93 @@ impl CssRule for ScssAtImportPartialExtensionDisallowedList {
 }
 
 crate::impl_rule_runner!(ScssAtImportPartialExtensionDisallowedList, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{Tester, reject, reject_messages};
+
+    const NAME: &str = "scss/at-import-partial-extension-disallowed-list";
+
+    #[test]
+    fn disallowed_extensions_are_reported() {
+        let pass = [
+            "@import \"fff\";",
+            "@import 'fff';",
+            "@import ' fff ';",
+            "@import \"fff\", \"score\";",
+            "@import url(\"path/_file.css\");",
+            "@import \"_file.css\";",
+            "@import \"http://_file.scss\";",
+            "@import \"//_file.scss\";",
+            "@import \"_file.scss\" screen;",
+            "@import \"_file.scss\"screen;",
+            "@import _file.scss tv, screen;",
+            "@import \"fff.foo\";",
+        ];
+        let fail = [
+            reject(
+                "@import \"fff.scss\";",
+                None,
+                "Unexpected extension \".scss\" in imported partial name",
+                (1, 14, 1, 18),
+            ),
+            reject(
+                "@import \"fff.scss \";",
+                None,
+                "Unexpected extension \".scss\" in imported partial name",
+                (1, 14, 1, 18),
+            ),
+            reject(
+                "@import \" fff.scss \";",
+                None,
+                "Unexpected extension \".scss\" in imported partial name",
+                (1, 15, 1, 19),
+            ),
+            reject(
+                "@import \"df/fff.scss\";",
+                None,
+                "Unexpected extension \".scss\" in imported partial name",
+                (1, 17, 1, 21),
+            ),
+            reject(
+                "@import \"df\\fff.scss\";",
+                None,
+                "Unexpected extension \".scss\" in imported partial name",
+                (1, 17, 1, 21),
+            ),
+            reject(
+                "@import \"df/fff\", '_1.scss';",
+                None,
+                "Unexpected extension \".scss\" in imported partial name",
+                (1, 23, 1, 27),
+            ),
+            reject(
+                "@import \"fff.SCsS\";",
+                None,
+                "Unexpected extension \".SCsS\" in imported partial name",
+                (1, 14, 1, 18),
+            ),
+        ];
+        Tester::new(NAME, json!([["scss", "/less/"]]), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn multiple_matching_patterns_report_once_per_match() {
+        let fail = [reject_messages(
+            "@import \"fff.scss\";",
+            None,
+            vec![
+                "Unexpected extension \".scss\" in imported partial name".to_string(),
+                "Unexpected extension \".scss\" in imported partial name".to_string(),
+            ],
+        )];
+        let no_pass: [&str; 0] = [];
+        Tester::new(NAME, json!([["scss", "/s/"]]), no_pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+}

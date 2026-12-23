@@ -77,3 +77,77 @@ impl CssRule for ScssOperatorNoNewlineBefore {
 }
 
 crate::impl_rule_runner!(ScssOperatorNoNewlineBefore, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{Tester, reject, reject_start};
+
+    const NAME: &str = "scss/operator-no-newline-before";
+
+    #[test]
+    fn newlines_before_operators_are_reported() {
+        let pass = [
+            "a { width: 1 +1; }",
+            "a { width: s1- +1; }",
+            "
+      a {
+        width: 10px +
+          1;
+      }
+    ",
+            "
+      a {
+        width: 10px
+          -1;
+      }
+    ",
+            "
+      a {
+        width: 10px +
+          1 + 1;
+      }
+    ",
+            "
+        :root {
+          --foo: '{{}}';
+        }
+      ",
+            "
+      @font-face {
+        font-family: 'Ampersand';
+        src: local('Times New Roman');
+        unicode-range: U+26;
+      }
+      ",
+        ];
+        let fail = [
+            reject(
+                "
+      a {
+        width: 10px
+        + 1;
+      }
+    ",
+                None,
+                "Unexpected newline before \"+\"",
+                (4, 9, 4, 10),
+            ),
+            reject_start(
+                "
+      a {
+        width: 10px
++ 1;
+      }
+    ",
+                None,
+                "Unexpected newline before \"+\"",
+                (4, 1),
+            ),
+        ];
+        Tester::new(NAME, json!(true), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+}

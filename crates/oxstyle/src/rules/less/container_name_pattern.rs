@@ -179,11 +179,42 @@ mod tests {
             [
                 ".a { container: card / inline-size; }",
                 "@container card (min-width: 1px) {}",
+                "@container foo-test and (width > 500px) {}",
+                "@container @container-name (width < 400px) {}",
+                ".a { container-name: @container-name; }",
+                ".a { container: @container-var / inline-size; }",
+                ".a { color: red; container-type: inline-size; }",
+                ".a { container-name: foo-bar; }",
+                ".a { container-name: kebab-case; }",
             ],
+            [
+                reject_message(
+                    ".a { container-name: Card; }",
+                    None,
+                    "Expected \"Card\" to match pattern \"^[a-z-]+$\"",
+                ),
+                reject_message(
+                    ".a { container-name: snake_case; }",
+                    None,
+                    "Expected \"snake_case\" to match pattern \"^[a-z-]+$\"",
+                ),
+                reject_message(
+                    ".b { container-name: Invalid; }",
+                    None,
+                    "Expected \"Invalid\" to match pattern \"^[a-z-]+$\"",
+                ),
+            ],
+        )
+        .with_custom_syntax("postcss-less")
+        .test();
+        Tester::new(
+            LessContainerNamePattern::NAME,
+            json!("^[a-z-]+$"),
+            ["@container @container-sm {}"],
             [reject_message(
-                ".a { container-name: Card; }",
+                "@container CamelCase {}",
                 None,
-                "Expected \"Card\" to match pattern \"^[a-z-]+$\"",
+                "Expected \"CamelCase\" to match pattern \"^[a-z-]+$\"",
             )],
         )
         .with_custom_syntax("postcss-less")

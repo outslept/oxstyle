@@ -93,3 +93,174 @@ impl CssRule for ScssAtElseIfParenthesesSpaceBefore {
 }
 
 crate::impl_rule_runner!(ScssAtElseIfParenthesesSpaceBefore, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{Tester, reject};
+
+    const NAME: &str = "scss/at-else-if-parentheses-space-before";
+    const EXPECTED: &str = "Expected a single space before parentheses in else-if declaration";
+    const REJECTED: &str = "Unexpected whitespace before parentheses in else-if declaration";
+
+    #[test]
+    fn always_requires_a_single_space_before_parentheses() {
+        let pass = [
+            r#"
+      @else if ($bar) {
+      }
+    "#,
+            r#"
+      @else if $bar {
+      }
+    "#,
+            r#"
+      @else if ($bar == 0 or ($bar > 5 and $bar < 10)) {
+      }
+    "#,
+            r#"
+      @else if $bar == 0 or($bar > 5 and $bar < 10) {
+      }
+    "#,
+            r#"
+      @bar foo ($n) {
+      }
+    "#,
+        ];
+        let fail = [
+            reject(
+                r#"
+      @else if($foo) {
+      }
+    "#,
+                Some(
+                    r#"
+      @else if ($foo) {
+      }
+    "#,
+                ),
+                EXPECTED,
+                (2, 15, 2, 16),
+            ),
+            reject(
+                r#"
+      @else if  ($foo) {
+      }
+    "#,
+                Some(
+                    r#"
+      @else if ($foo) {
+      }
+    "#,
+                ),
+                EXPECTED,
+                (2, 17, 2, 18),
+            ),
+            reject(
+                r#"
+      @else if($bar == 0 or ($bar > 5 and $bar < 10)) {
+      }
+    "#,
+                Some(
+                    r#"
+      @else if ($bar == 0 or ($bar > 5 and $bar < 10)) {
+      }
+    "#,
+                ),
+                EXPECTED,
+                (2, 15, 2, 16),
+            ),
+            reject(
+                "\n      @else\n      if\n      ($foo) {\n      }\n    ",
+                Some("\n      @else\n      if ($foo) {\n      }\n    "),
+                EXPECTED,
+                (4, 7, 4, 8),
+            ),
+        ];
+        Tester::new(NAME, json!("always"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .with_fix(true)
+            .test();
+    }
+
+    #[test]
+    fn never_rejects_whitespace_before_parentheses() {
+        let pass = [
+            r#"
+      @else if($bar) {
+      }
+    "#,
+            r#"
+      @else if $bar {
+      }
+    "#,
+            r#"
+      @else if($bar == 0 or ($bar > 5 and $bar < 10)) {
+      }
+    "#,
+            r#"
+      @else if $bar == 0 or($bar > 5 and $bar < 10) {
+      }
+    "#,
+            r#"
+      @bar foo($n) {
+      }
+    "#,
+        ];
+        let fail = [
+            reject(
+                r#"
+      @else if ($foo) {
+      }
+    "#,
+                Some(
+                    r#"
+      @else if($foo) {
+      }
+    "#,
+                ),
+                REJECTED,
+                (2, 16, 2, 17),
+            ),
+            reject(
+                r#"
+      @else if ($bar == 0 or ($bar > 5 and $bar < 10)) {
+      }
+    "#,
+                Some(
+                    r#"
+      @else if($bar == 0 or ($bar > 5 and $bar < 10)) {
+      }
+    "#,
+                ),
+                REJECTED,
+                (2, 16, 2, 17),
+            ),
+            reject(
+                r#"
+      @else if  ($foo) {
+      }
+    "#,
+                Some(
+                    r#"
+      @else if($foo) {
+      }
+    "#,
+                ),
+                REJECTED,
+                (2, 17, 2, 18),
+            ),
+            reject(
+                "\n      @else\n      if\n      ($foo) {\n      }\n    ",
+                Some("\n      @else\n      if($foo) {\n      }\n    "),
+                REJECTED,
+                (4, 7, 4, 8),
+            ),
+        ];
+        Tester::new(NAME, json!("never"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .with_fix(true)
+            .test();
+    }
+}

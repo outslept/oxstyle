@@ -114,3 +114,213 @@ fn at_root_fix(ctx: &LintContext<'_>, tree: &Tree<'_>, id: usize, no_params: boo
 }
 
 crate::impl_rule_runner!(ScssAtRootNoRedundant, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{FailCase, Tester, reject, reject_message};
+
+    const NAME: &str = "scss/at-root-no-redundant";
+    const MESSAGE: &str = "Unexpected @at-root rule";
+
+    #[test]
+    fn accepts_non_redundant_at_root_rules() {
+        let pass = [
+            r#"
+      .a { @at-root .b { c: d } }
+      "#,
+            r#"
+      .a { @at-root .b#{&} { c: d; } }
+      "#,
+            r#"
+      .a { @at-root .b { .c & { d: e; } } }
+      "#,
+            r#"
+      @keyframes slidein {
+        from {
+          @include foo;
+          transform: translateX(0%);
+        }
+
+        to {
+          transform: translateX(100%);
+        }
+      }"#,
+            r#"
+      .foo {
+        @at-root .bar,
+        &baz {
+          a: b;
+        }
+      }
+      "#,
+            r#"
+      .a { @at-root c &, .a#{&}.b { c: d } }
+      "#,
+        ];
+        Tester::new(NAME, json!(true), pass, [] as [FailCase<'_>; 0])
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn rejects_redundant_at_root_rules_and_fixes_them() {
+        let fail = [
+            reject(
+                r#"
+      @at-root .a { b: c; }
+      "#,
+                Some(
+                    r#"
+      .a { b: c; }
+      "#,
+                ),
+                MESSAGE,
+                (2, 7, 2, 15),
+            ),
+            reject(
+                r#"
+      .a { @at-root .b & { c: d; } }"#,
+                Some(
+                    r#"
+      .a { .b & { c: d; } }"#,
+                ),
+                MESSAGE,
+                (2, 12, 2, 20),
+            ),
+            reject_message(
+                r#"
+      .a { @at-root .b & #{.c} { d: e; } }"#,
+                Some(
+                    r#"
+      .a { .b & #{.c} { d: e; } }"#,
+                ),
+                MESSAGE,
+            ),
+            reject_message(
+                r#"
+      .a { @at-root .b#{&} & { c: d; } }"#,
+                Some(
+                    r#"
+      .a { .b#{&} & { c: d; } }"#,
+                ),
+                MESSAGE,
+            ),
+            reject_message(
+                r#"
+      @keyframes slidein {
+        @at-root from {
+          transform: translateX(0%);
+        }
+
+        to {
+          transform: translateX(100%);
+        }
+      }"#,
+                Some(
+                    r#"
+      @keyframes slidein {
+        from {
+          transform: translateX(0%);
+        }
+
+        to {
+          transform: translateX(100%);
+        }
+      }"#,
+                ),
+                MESSAGE,
+            ),
+            reject_message(
+                r#"
+      @keyframes slidein {
+        from {
+          transform: translateX(0%);
+             @at-root from {
+              transform: translateX(100%);
+             }
+             to {
+                transform: translateX(0%);
+              }
+        }
+
+        to {
+          transform: translateX(100%);
+        }
+      }"#,
+                Some(
+                    r#"
+      @keyframes slidein {
+        from {
+          transform: translateX(0%);
+             from {
+              transform: translateX(100%);
+             }
+             to {
+                transform: translateX(0%);
+              }
+        }
+
+        to {
+          transform: translateX(100%);
+        }
+      }"#,
+                ),
+                MESSAGE,
+            ),
+            reject_message(
+                r#"
+      .foo {
+        @at-root &.bar,
+        &baz {
+          a: b;
+        }
+      }
+      "#,
+                Some(
+                    r#"
+      .foo {
+        &.bar,
+        &baz {
+          a: b;
+        }
+      }
+      "#,
+                ),
+                MESSAGE,
+            ),
+            reject_message(
+                r#"
+      .a { @at-root .a & .b, .c & { c: d } }"#,
+                Some(
+                    r#"
+      .a { .a & .b, .c & { c: d } }"#,
+                ),
+                MESSAGE,
+            ),
+            reject_message(
+                r#"
+      @at-root {
+        .foo {
+          color: red;
+        }
+      }
+      "#,
+                Some(
+                    r#"
+        .foo {
+          color: red;
+        }
+      "#,
+                ),
+                MESSAGE,
+            ),
+            reject("@at-root {}", Some(""), MESSAGE, (1, 1, 1, 9)),
+        ];
+        Tester::new(NAME, json!(true), [] as [&str; 0], fail)
+            .with_custom_syntax("postcss-scss")
+            .with_fix(true)
+            .test();
+    }
+}

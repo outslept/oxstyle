@@ -159,3 +159,176 @@ pub(super) fn check_conditional_brace_newline(
         let _ = newline;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{Tester, reject_message};
+
+    const NAME: &str = "scss/at-if-closing-brace-newline-after";
+    const EXPECTED: &str = "Expected newline after \"}\" of @if statement";
+    const REJECTED: &str = "Unexpected newline after \"}\" of @if statement";
+
+    #[test]
+    fn always_last_in_chain_requires_newline_without_following_else() {
+        let pass = [
+            r#"a {
+      @if ($x == 1) {}
+      width: 10px;
+    }"#,
+            r#"a {
+      @if ($x == 1) {}
+
+      width: 10px;
+    }"#,
+            r#"a {
+      @if ($x == 1) {
+
+      } @else {}
+
+      width: 10px;
+    }"#,
+            r#"a {
+      @if ($x == 1) {
+
+      } @elseif {
+
+      } @else {}
+
+      width: 10px;
+    }"#,
+            r#"@if ($x == 1) {}"#,
+        ];
+        let fail = [
+            reject_message(
+                r#"a {
+      @if ($x == 1) {
+
+      } width: 10px;
+    }"#,
+                Some(
+                    r#"a {
+      @if ($x == 1) {
+
+      }
+width: 10px;
+    }"#,
+                ),
+                EXPECTED,
+            ),
+            reject_message(
+                r#"a {
+      @if ($x == 1) {
+
+      }
+      @else { }
+    }"#,
+                Some(
+                    r#"a {
+      @if ($x == 1) {
+
+      } @else { }
+    }"#,
+                ),
+                REJECTED,
+            ),
+            reject_message(
+                r#"a {
+      @if ($x == 1) {
+
+      }
+
+      @else { }
+    }"#,
+                Some(
+                    r#"a {
+      @if ($x == 1) {
+
+      } @else { }
+    }"#,
+                ),
+                REJECTED,
+            ),
+            reject_message(
+                r#"a {
+      @if ($x == 1) {
+
+      } @include x;
+    }"#,
+                Some(
+                    r#"a {
+      @if ($x == 1) {
+
+      }
+@include x;
+    }"#,
+                ),
+                EXPECTED,
+            ),
+        ];
+        Tester::new(NAME, json!("always-last-in-chain"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .with_fix(true)
+            .test();
+    }
+
+    #[test]
+    fn disable_fix_reports_without_changing_source() {
+        let pass = [
+            r#"a {
+      @if ($x == 1) {}
+      width: 10px;
+    }"#,
+            r#"a {
+      @if ($x == 1) {
+      } @else {}
+      width: 10px;
+    }"#,
+        ];
+        let fail = [
+            reject_message(
+                r#"a {
+      @if ($x == 1) {
+
+      } width: 10px;
+    }"#,
+                None,
+                EXPECTED,
+            ),
+            reject_message(
+                r#"a {
+      @if ($x == 1) {
+
+      }
+      @else { }
+    }"#,
+                None,
+                REJECTED,
+            ),
+        ];
+        Tester::new(
+            NAME,
+            json!(["always-last-in-chain", { "disableFix": true }]),
+            pass,
+            fail,
+        )
+        .with_custom_syntax("postcss-scss")
+        .with_fix(true)
+        .test();
+    }
+
+    #[test]
+    fn uses_crlf_when_the_source_contains_crlf() {
+        let pass: [&str; 0] = [];
+        let fail = [reject_message(
+            "@if ($x == 1) {\r\n} width: 10px;",
+            Some("@if ($x == 1) {\r\n}\r\nwidth: 10px;"),
+            EXPECTED,
+        )];
+        Tester::new(NAME, json!("always-last-in-chain"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .with_fix(true)
+            .test();
+    }
+}

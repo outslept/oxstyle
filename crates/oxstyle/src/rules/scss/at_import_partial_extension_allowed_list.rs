@@ -131,3 +131,134 @@ pub(super) fn ends_with_media(path: &str) -> bool {
         b' ' | b'\t' | b'\n' | b'\r' | b',' | b')' | b'"' | b'\''
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{ends_with_media, extname, partial_extension, strip_quotes};
+    use crate::tester::{Tester, reject};
+
+    const NAME: &str = "scss/at-import-partial-extension-allowed-list";
+
+    #[test]
+    fn allowed_extensions_are_accepted_and_others_reported() {
+        let pass = [
+            "@import \"fff\";",
+            "@import 'fff';",
+            "@import ' fff ';",
+            "@import \"fff\", \"score\";",
+            "@import \"fff.scss \";",
+            "@import \" fff.scss \";",
+            "@import \"df/fff.scss\";",
+            "@import \"df\\fff.scss\";",
+            "@import \"df/fff\", '_1.scss';",
+            "@import url(\"path/_file.css\");",
+            "@import \"_file.css\";",
+            "@import \"http://_file.scss\";",
+            "@import \"//_file.scss\";",
+            "@import \"_file.scss\" screen;",
+            "@import _file.scss tv, screen;",
+        ];
+        let fail = [
+            reject(
+                "@import \"fff.less\";",
+                None,
+                "Unexpected extension \".less\" in imported partial name",
+                (1, 14, 1, 18),
+            ),
+            reject(
+                "@import \"fff.scssy \";",
+                None,
+                "Unexpected extension \".scssy\" in imported partial name",
+                (1, 14, 1, 19),
+            ),
+            reject(
+                "@import \" fff.less \";",
+                None,
+                "Unexpected extension \".less\" in imported partial name",
+                (1, 15, 1, 19),
+            ),
+            reject(
+                "@import \"df/fff.less\";",
+                None,
+                "Unexpected extension \".less\" in imported partial name",
+                (1, 17, 1, 21),
+            ),
+            reject(
+                "@import \"df/fff\", '_1.less';",
+                None,
+                "Unexpected extension \".less\" in imported partial name",
+                (1, 23, 1, 27),
+            ),
+        ];
+        Tester::new(NAME, json!(["scss"]), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn allowed_list_supports_regex_patterns() {
+        let pass = [
+            "@import \"fff.scss\";",
+            "@import \"fff.SCsS\";",
+            "@import \"fff.less\";",
+            "@import \"fff.LESS\";",
+            "@import \"fff\",\n  \"fff.ruthless\";",
+        ];
+        let fail = [
+            reject(
+                "@import \"fff.foo\";",
+                None,
+                "Unexpected extension \".foo\" in imported partial name",
+                (1, 14, 1, 17),
+            ),
+            reject(
+                "@import \" fff.scss1 \";",
+                None,
+                "Unexpected extension \".scss1\" in imported partial name",
+                (1, 15, 1, 20),
+            ),
+            reject(
+                "@import \"fff\", \"fff.moi\";",
+                None,
+                "Unexpected extension \".moi\" in imported partial name",
+                (1, 21, 1, 24),
+            ),
+        ];
+        Tester::new(NAME, json!([["scss", "/less/"]]), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn path_helpers_handle_quotes_extensions_and_media() {
+        assert_eq!(strip_quotes(" \"foo.scss\" "), "foo.scss");
+        assert_eq!(strip_quotes("'foo.scss'"), "foo.scss");
+        assert_eq!(strip_quotes("  foo.scss  "), "foo.scss");
+        assert_eq!(strip_quotes("\"partial"), "partial");
+
+        assert_eq!(extname("path/foo.scss"), "scss");
+        assert_eq!(extname("path\\foo.scss"), "scss");
+        assert_eq!(extname("foo"), "");
+        assert_eq!(extname(".hidden"), "");
+        assert_eq!(extname("foo."), "");
+        assert_eq!(extname("foo"), "");
+
+        assert_eq!(
+            partial_extension("\"path/foo.scss\""),
+            Some(("scss", "path/foo.scss"))
+        );
+        assert_eq!(partial_extension("\"foo\""), None);
+        assert_eq!(partial_extension("\"url(foo.scss)\""), None);
+        assert_eq!(partial_extension("\"foo.css\""), None);
+        assert_eq!(partial_extension("\"http://foo.scss\""), None);
+        assert_eq!(partial_extension("\"foo.scss\" screen"), None);
+
+        assert!(ends_with_media("foo.scss screen"));
+        assert!(ends_with_media("foo.scss tv"));
+        assert!(!ends_with_media("foo.scss tv,"));
+        assert!(!ends_with_media("foo.scss"));
+        assert!(!ends_with_media(""));
+    }
+}

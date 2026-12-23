@@ -145,3 +145,175 @@ impl CssRule for ScssDoubleSlashCommentEmptyLineBefore {
 }
 
 crate::impl_rule_runner!(ScssDoubleSlashCommentEmptyLineBefore, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{FailCase, Tester, reject_start};
+
+    const NAME: &str = "scss/double-slash-comment-empty-line-before";
+
+    #[test]
+    fn always_requires_empty_line_before_line_comments() {
+        let pass = [
+            "// First node, ignored",
+            "a { color: pink; /* CSS comment */\n  top: 0; }",
+            "a {} /* CSS comment */",
+            "a {} // Inline comment",
+            "a {}\n\n// comment with empty line before it",
+            "a {}\r\n\r\n// comment with Win empty line",
+            "a {}\n\r\n// comment with mixed empty line",
+            "a { color: pink;\n\n  // comment with proper empty line\n  top: 0; }",
+            "a {\n\n  // First-nested, empty line before\n  color: pink;\n}",
+        ];
+        let fail = [
+            reject_start(
+                "// comment 1\n// comment 2",
+                "// comment 1\n\n// comment 2",
+                "Expected empty line before comment",
+                (2, 1),
+            ),
+            reject_start(
+                "// comment\r\n// comment",
+                "// comment\r\n\r\n// comment",
+                "Expected empty line before comment",
+                (2, 1),
+            ),
+            reject_start(
+                "a { color: pink;\n  // comment w/o empty line\n  top: 0; }",
+                "a { color: pink;\n\n  // comment w/o empty line\n  top: 0; }",
+                "Expected empty line before comment",
+                (2, 3),
+            ),
+            reject_start(
+                "a {\n  // First-nested, no empty line before.\n  color: pink;\n}",
+                "a {\n\n  // First-nested, no empty line before.\n  color: pink;\n}",
+                "Expected empty line before comment",
+                (2, 3),
+            ),
+        ];
+        Tester::new(NAME, json!("always"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .with_fix(true)
+            .test();
+    }
+
+    #[test]
+    fn never_disallows_empty_line_before_line_comments() {
+        let pass = [
+            "a {\n  // comment\n  color: pink;\n}",
+            "a {\n  color: pink;\n  // comment\n}",
+        ];
+        let fail = [
+            reject_start(
+                "a {\n\n  // comment\n  color: pink;\n}",
+                "a {\n  // comment\n  color: pink;\n}",
+                "Unexpected empty line before comment",
+                (3, 3),
+            ),
+            reject_start(
+                "// comment 1\n\n// comment 2",
+                "// comment 1\n// comment 2",
+                "Unexpected empty line before comment",
+                (3, 1),
+            ),
+        ];
+        Tester::new(NAME, json!("never"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .with_fix(true)
+            .test();
+    }
+
+    #[test]
+    fn except_first_nested_reverses_nested_first_comment() {
+        let pass = ["a {\n  // First nested, no empty line.\n  color: pink;\n}"];
+        let fail = [reject_start(
+            "a {\n\n  // First-nested, with empty line (rejected).\n  color: pink;\n}",
+            "a {\n  // First-nested, with empty line (rejected).\n  color: pink;\n}",
+            "Unexpected empty line before comment",
+            (3, 3),
+        )];
+        Tester::new(
+            NAME,
+            json!(["always", { "except": ["first-nested"] }]),
+            pass,
+            fail,
+        )
+        .with_custom_syntax("postcss-scss")
+        .with_fix(true)
+        .test();
+    }
+
+    #[test]
+    fn except_inside_block_reverses_expectation_inside_blocks() {
+        let pass = ["a {\n  // Inside block, no empty line.\n  color: pink;\n}"];
+        let fail = [reject_start(
+            "@if 1 == 2 {\n\n  // Inside at-rule block, with empty line (rejected).\n  p { color: pink; }\n}",
+            "@if 1 == 2 {\n  // Inside at-rule block, with empty line (rejected).\n  p { color: pink; }\n}",
+            "Unexpected empty line before comment",
+            (3, 3),
+        )];
+        Tester::new(
+            NAME,
+            json!(["always", { "except": ["inside-block"] }]),
+            pass,
+            fail,
+        )
+        .with_custom_syntax("postcss-scss")
+        .with_fix(true)
+        .test();
+
+        let pass_never = ["a {\n\n  // Inside block needs empty line.\n  color: pink;\n}"];
+        let fail_never = [reject_start(
+            "a {\n  // Inside block without empty line.\n  color: pink;\n}",
+            "a {\n\n  // Inside block without empty line.\n  color: pink;\n}",
+            "Expected empty line before comment",
+            (2, 3),
+        )];
+        Tester::new(
+            NAME,
+            json!(["never", { "except": ["inside-block"] }]),
+            pass_never,
+            fail_never,
+        )
+        .with_custom_syntax("postcss-scss")
+        .with_fix(true)
+        .test();
+    }
+
+    #[test]
+    fn ignore_options_skip_matching_comments() {
+        let no_fail: [FailCase<'static>; 0] = [];
+        let pass_stylelint =
+            ["a {\n  color: pink;\n  // stylelint-disable something\n  top: 0;\n}"];
+        Tester::new(
+            NAME,
+            json!(["always", { "ignore": ["stylelint-commands"] }]),
+            pass_stylelint,
+            &no_fail,
+        )
+        .with_custom_syntax("postcss-scss")
+        .test();
+
+        let pass_between = ["// comment 1\n// comment 2\n// comment 3\nbody { color: red; }"];
+        Tester::new(
+            NAME,
+            json!(["always", { "ignore": ["between-comments"] }]),
+            pass_between,
+            &no_fail,
+        )
+        .with_custom_syntax("postcss-scss")
+        .test();
+
+        let pass_inside = ["a {\n// comment inside block\n  color: pink;\n}"];
+        Tester::new(
+            NAME,
+            json!(["always", { "ignore": ["inside-block"] }]),
+            pass_inside,
+            &no_fail,
+        )
+        .with_custom_syntax("postcss-scss")
+        .test();
+    }
+}

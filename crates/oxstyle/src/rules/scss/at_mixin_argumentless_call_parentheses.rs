@@ -102,3 +102,157 @@ impl CssRule for ScssAtMixinArgumentlessCallParentheses {
 }
 
 crate::impl_rule_runner!(ScssAtMixinArgumentlessCallParentheses, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{Tester, reject};
+
+    const NAME: &str = "scss/at-mixin-argumentless-call-parentheses";
+
+    fn expected(name: &str) -> String {
+        format!("Expected parentheses in mixin \"{name}\" call")
+    }
+
+    fn rejected(name: &str) -> String {
+        format!("Unexpected parentheses in argumentless mixin \"{name}\" call")
+    }
+
+    #[test]
+    fn never_disallows_parentheses_without_arguments() {
+        let pass = [
+            "\n        @include foo ;\n      ",
+            "\n        @include foo;\n      ",
+            "\n        @include foo using ($argument) ;\n      ",
+            "\n        @include foo using($argument) ;\n      ",
+            "\n        @include foo (\"()\") ;\n      ",
+            "\n        @include foo (\"()\") using($argument) ;\n      ",
+            "\n        @include using using ($argument);\n      ",
+            "\n        @include focusing using ($argument);\n      ",
+            "\n        @include focusing (\"()\") using ($argument);\n      ",
+        ];
+        let fail = [
+            reject(
+                "\n        @include foo () ;\n      ",
+                Some("\n        @include foo ;\n      "),
+                rejected("foo"),
+                (2, 18, 2, 21),
+            ),
+            reject(
+                "\n        @include foo () using ($argument) ;\n      ",
+                Some("\n        @include foo using ($argument) ;\n      "),
+                rejected("foo"),
+                (2, 18, 2, 21),
+            ),
+            reject(
+                "\n        @include foo ()using($argument) ;\n      ",
+                Some("\n        @include foo using($argument) ;\n      "),
+                rejected("foo"),
+                (2, 18, 2, 21),
+            ),
+            reject(
+                "\n        @include foo()using($argument) ;\n      ",
+                Some("\n        @include foo using($argument) ;\n      "),
+                rejected("foo"),
+                (2, 18, 2, 21),
+            ),
+            reject(
+                "\n        @include using () ;\n      ",
+                Some("\n        @include using ;\n      "),
+                rejected("using"),
+                (2, 18, 2, 23),
+            ),
+            reject(
+                "\n        @include using ( ) using ($argument) ;\n      ",
+                Some("\n        @include using using ($argument) ;\n      "),
+                rejected("using"),
+                (2, 18, 2, 23),
+            ),
+            reject(
+                "\n        @include using()using($argument) ;\n      ",
+                Some("\n        @include using using($argument) ;\n      "),
+                rejected("using"),
+                (2, 18, 2, 23),
+            ),
+            reject(
+                "\n        @include foo(\n        ) ;\n      ",
+                Some("\n        @include foo ;\n      "),
+                rejected("foo"),
+                (2, 18, 2, 21),
+            ),
+        ];
+        Tester::new(NAME, json!("never"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .with_fix(true)
+            .test();
+    }
+
+    #[test]
+    fn always_requires_parentheses_when_no_arguments_are_passed() {
+        let pass = [
+            "\n        @include foo ();\n      ",
+            "\n        @include foo () using ($argument);\n      ",
+            "\n        @include foo ()using($argument);\n      ",
+            "\n        @include foo ( );\n      ",
+            "\n        @include foo( 10)\n      ",
+            "\n        @include foo( 10) using ($argument)\n      ",
+            "\n        @include foo\n        (10) using ($argument)\n      ",
+            "\n        @include foo\n        (10)\n        using ($argument)\n      ",
+        ];
+        let fail = [
+            reject(
+                "\n        @include foo;\n      ",
+                Some("\n        @include foo();\n      "),
+                expected("foo"),
+                (2, 18, 2, 21),
+            ),
+            reject(
+                "\n        @include foo ;\n      ",
+                Some("\n        @include foo() ;\n      "),
+                expected("foo"),
+                (2, 18, 2, 21),
+            ),
+            reject(
+                "\n        @include foo\n      ",
+                Some("\n        @include foo()\n      "),
+                expected("foo"),
+                (2, 18, 2, 21),
+            ),
+            reject(
+                "\n        @include foo using ($argument);\n      ",
+                Some("\n        @include foo() using ($argument);\n      "),
+                expected("foo"),
+                (2, 18, 2, 21),
+            ),
+            reject(
+                "\n        @include foo using($argument);\n      ",
+                Some("\n        @include foo() using($argument);\n      "),
+                expected("foo"),
+                (2, 18, 2, 21),
+            ),
+            reject(
+                "\n        @include using;\n      ",
+                Some("\n        @include using();\n      "),
+                expected("using"),
+                (2, 18, 2, 23),
+            ),
+            reject(
+                "\n        @include focusing;\n      ",
+                Some("\n        @include focusing();\n      "),
+                expected("focusing"),
+                (2, 18, 2, 26),
+            ),
+            reject(
+                "\n        @include focusing using($argument);\n      ",
+                Some("\n        @include focusing() using($argument);\n      "),
+                expected("focusing"),
+                (2, 18, 2, 26),
+            ),
+        ];
+        Tester::new(NAME, json!("always"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .with_fix(true)
+            .test();
+    }
+}

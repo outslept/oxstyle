@@ -106,3 +106,245 @@ impl CssRule for ScssFunctionDisallowedList {
 }
 
 crate::impl_rule_runner!(ScssFunctionDisallowedList, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{Tester, reject, reject_message, reject_messages};
+
+    const NAME: &str = "scss/function-disallowed-list";
+
+    #[test]
+    fn single_disallowed_function() {
+        let pass = ["
+        @use \"sass:math\"
+        .a { margin-left: math.round(100.5); }
+      "];
+        let fail = [reject(
+            "
+            @use \"sass:math\"
+            .a { margin-left: math.random(100); }
+          ",
+            None,
+            "Unexpected function \"random\"",
+            (3, 36, 3, 42),
+        )];
+        Tester::new(NAME, json!("random"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn array_of_strings_and_regexes() {
+        let pass = [
+            "
+      @use \"sass:math\"
+      .a { margin-left: math.round(100.5); }
+    ",
+            "
+          @function funcName($num){@return $num;}
+          .a { margin-left: funcName(3); }
+        ",
+        ];
+        let fail = [
+            reject(
+                "
+          @use \"sass:math\"
+          .a { margin-left: math.random(100); }
+        ",
+                None,
+                "Unexpected function \"random\"",
+                (3, 34, 3, 40),
+            ),
+            reject(
+                "
+        @function test($num){@return $num;}
+        .a { margin-left: test(3); }
+      ",
+                None,
+                "Unexpected function \"test\"",
+                (3, 27, 3, 31),
+            ),
+            reject(
+                "
+        @function random($num){@return $num;}
+        .a { margin-left: random(5); }
+      ",
+                None,
+                "Unexpected function \"random\"",
+                (3, 27, 3, 33),
+            ),
+        ];
+        Tester::new(NAME, json!([["random", "/test/"]]), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn at_return_expression_is_checked() {
+        let fail = [reject_message(
+            "
+        @use \"sass:math\"
+        @function get-random-value() {
+          @return math.random(100.5);
+        }
+        .a { margin-left: get-random-value(); }
+      ",
+            None,
+            "Unexpected function \"random\"",
+        )];
+        Tester::new(NAME, json!("random"), [], fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn at_rule_params_are_checked() {
+        let pass = ["
+        @use \"sass:math\";
+        .a {
+          @if math.round(100.5) > 50 { margin-left: 10px; }
+        }
+      "];
+        let fail = [
+            reject_message(
+                "
+        @use \"sass:math\";
+        .a {
+          @if math.random(100) > 50 { margin-left: 10px; }
+        }
+      ",
+                None,
+                "Unexpected function \"random\"",
+            ),
+            reject_message(
+                "
+        @use \"sass:math\";
+        .a {
+          @if $a { margin-left: 10px; }
+          @else if math.random(100) > 50 { margin-left: 20px; }
+        }
+      ",
+                None,
+                "Unexpected function \"random\"",
+            ),
+            reject_message(
+                "
+        @use \"sass:math\";
+        @media (width >= #{math.random(100)}) { .a { margin-left: 10px; } }
+      ",
+                None,
+                "Unexpected function \"random\"",
+            ),
+            reject_message(
+                "
+        @use \"sass:math\";
+        @each $i in math.random(3) { .a { margin-left: 10px; } }
+      ",
+                None,
+                "Unexpected function \"random\"",
+            ),
+            reject_message(
+                "
+        @use \"sass:math\";
+        @mixin min-width($value) { @media (width >= #{$value}) { @content; } }
+        @include min-width(math.random(100)) { .a { margin-left: 10px; } }
+      ",
+                None,
+                "Unexpected function \"random\"",
+            ),
+            reject_message(
+                "
+        @use \"sass:math\";
+        @mixin min-width($value: math.random(100)) { @content; }
+      ",
+                None,
+                "Unexpected function \"random\"",
+            ),
+            reject_message(
+                "
+        @use \"sass:math\";
+        @function min-width($value: math.random(100)) { @return $value; }
+      ",
+                None,
+                "Unexpected function \"random\"",
+            ),
+        ];
+        Tester::new(NAME, json!("random"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn mixin_and_function_declaration_names_are_skipped() {
+        let pass = [
+            "
+        @mixin min-width($value) { @media (width >= #{$value}) { @content; } }
+        @include min-width(100px) { .a { margin-left: 10px; } }
+      ",
+            "
+        @function min-width($value) { @return $value; }
+      ",
+        ];
+        let fail = [reject_message(
+            "
+        .a { margin-left: min-width(100px); }
+      ",
+            None,
+            "Unexpected function \"min-width\"",
+        )];
+        Tester::new(NAME, json!("min-width"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn duplicate_matchers_report_once_per_match() {
+        let fail = [reject_messages(
+            "a { color: random(1); }",
+            None,
+            vec![
+                "Unexpected function \"random\"".to_string(),
+                "Unexpected function \"random\"".to_string(),
+            ],
+        )];
+        Tester::new(NAME, json!([["random", "/random/"]]), [], fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn known_functions_are_skipped_except_random_and_regexp() {
+        let pass = [
+            "a { width: calc(1px); }",
+            "a { width: round(1.5); }",
+            "a { width: rgb(0, 0, 0); }",
+        ];
+        let fail = [
+            reject_message(
+                "a { width: random(1); }",
+                None,
+                "Unexpected function \"random\"",
+            ),
+            reject_message(
+                "a { width: regexp(\"x\"); }",
+                None,
+                "Unexpected function \"regexp\"",
+            ),
+            reject_message(
+                "a { width: math.round(1.5); }",
+                None,
+                "Unexpected function \"round\"",
+            ),
+        ];
+        Tester::new(
+            NAME,
+            json!([["calc", "round", "random", "regexp"]]),
+            pass,
+            fail,
+        )
+        .with_custom_syntax("postcss-scss")
+        .test();
+    }
+}

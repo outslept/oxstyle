@@ -102,3 +102,84 @@ impl CssRule for ScssDoubleSlashCommentWhitespaceInside {
 }
 
 crate::impl_rule_runner!(ScssDoubleSlashCommentWhitespaceInside, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{Tester, reject_start};
+
+    const NAME: &str = "scss/double-slash-comment-whitespace-inside";
+
+    #[test]
+    fn always_requires_space_after_slashes() {
+        let pass = [
+            "// Comment with one space",
+            "//    Comment with multiple spaces",
+            "/// 3-slash comment with space",
+            "/*CSS comment*/",
+            "///",
+            "/// ",
+            "//",
+        ];
+        let fail = [
+            reject_start(
+                "//Comment with no whitespace",
+                "// Comment with no whitespace",
+                "Expected a space after //",
+                (1, 3),
+            ),
+            reject_start(
+                "///3-slash comment with no whitespace",
+                "/// 3-slash comment with no whitespace",
+                "Expected a space after //",
+                (1, 4),
+            ),
+            reject_start(
+                "a { color: red; //comment\n}",
+                "a { color: red; // comment\n}",
+                "Expected a space after //",
+                (1, 19),
+            ),
+        ];
+        Tester::new(NAME, json!("always"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .with_fix(true)
+            .test();
+    }
+
+    #[test]
+    fn never_disallows_space_after_slashes() {
+        let pass = [
+            "//Comment with no whitespace",
+            "///3-slash comment with no whitespace",
+            "/*   CSS comment  */",
+            "///",
+            "/// ",
+        ];
+        let fail = [
+            reject_start(
+                "// Comment with one space",
+                "//Comment with one space",
+                "Unexpected space after //",
+                (1, 3),
+            ),
+            reject_start(
+                "//    Comment with multiple spaces",
+                "//Comment with multiple spaces",
+                "Unexpected space after //",
+                (1, 3),
+            ),
+            reject_start(
+                "  /// 3-slash comment with space",
+                "  ///3-slash comment with space",
+                "Unexpected space after //",
+                (1, 6),
+            ),
+        ];
+        Tester::new(NAME, json!("never"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .with_fix(true)
+            .test();
+    }
+}

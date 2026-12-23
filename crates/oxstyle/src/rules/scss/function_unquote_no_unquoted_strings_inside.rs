@@ -118,3 +118,85 @@ fn variable_kinds<'a>(tree: &super::common::Tree<'a>) -> FxHashMap<&'a str, &'st
 }
 
 crate::impl_rule_runner!(ScssFunctionUnquoteNoUnquotedStringsInside, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{Tester, reject};
+
+    const NAME: &str = "scss/function-unquote-no-unquoted-strings-inside";
+    const MESSAGE: &str = "Unquote function used with an already-unquoted string";
+
+    #[test]
+    fn unquoted_strings_inside_unquote_are_reported_and_fixed() {
+        let pass = [
+            "
+        p {
+          font-family: unquote();
+        }
+      ",
+            "
+        p {
+          font-family: unquote(\"Helvetica\");
+        }
+      ",
+            "
+        $font: \"Helvetica\";
+        p {
+          font-family: unquote($font);
+        }
+      ",
+        ];
+        let fail = [
+            reject(
+                "
+        p {
+          font-family: unquote(Helvetica);
+        }
+      ",
+                "
+        p {
+          font-family: Helvetica;
+        }
+      ",
+                MESSAGE,
+                (3, 24, 3, 31),
+            ),
+            reject(
+                "
+        $font: Helvetica;
+        p {
+          font-family: unquote($font);
+        }
+      ",
+                "
+        $font: Helvetica;
+        p {
+          font-family: $font;
+        }
+      ",
+                MESSAGE,
+                (4, 24, 4, 31),
+            ),
+            reject(
+                "
+      a {
+        border: outset unquote(#f33);
+      }
+      ",
+                "
+      a {
+        border: outset #f33;
+      }
+      ",
+                MESSAGE,
+                (3, 24, 3, 31),
+            ),
+        ];
+        Tester::new(NAME, json!(true), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .with_fix(true)
+            .test();
+    }
+}

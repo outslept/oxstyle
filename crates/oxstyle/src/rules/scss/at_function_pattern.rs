@@ -74,3 +74,231 @@ impl CssRule for ScssAtFunctionPattern {
 }
 
 crate::impl_rule_runner!(ScssAtFunctionPattern, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{Tester, reject, reject_message};
+
+    const NAME: &str = "scss/at-function-pattern";
+
+    #[test]
+    fn regex_sequence_pattern() {
+        let pass = [
+            "
+        @function foo () {
+        }
+      ",
+            "
+        @function foo ($links: 10){
+        }
+      ",
+            "
+        @function _foo ($n) {
+        }
+      ",
+            "
+        @function food ($n) {
+        }
+      ",
+            "
+        @function  foo ($n) {
+        }
+      ",
+            "
+        @functio1n fowdo ($n) {
+        }
+      ",
+            "
+        @function
+        foo
+        ($n) {
+        }
+      ",
+            "
+        @function
+        foo (
+          $n
+        ) {}
+      ",
+        ];
+        let fail = [reject(
+            "
+        @function floo ($n) {
+        }
+      ",
+            None,
+            "Expected \"floo\" to match pattern \"/foo/\"",
+            (2, 19, 2, 23),
+        )];
+        Tester::new(NAME, json!("/foo/"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn string_pattern() {
+        let pass = [
+            "
+        @function foo ($p) {
+        }
+      ",
+            "
+        @function _foo ($p) {
+        }
+      ",
+            "
+        @function food ($p) {
+        }
+      ",
+        ];
+        let fail = [
+            reject(
+                "
+        @function floo ($p) {
+        }
+      ",
+                None,
+                "Expected \"floo\" to match pattern \"foo\"",
+                (2, 19, 2, 23),
+            ),
+            reject(
+                "
+        @function fo ($p) {
+        }
+      ",
+                None,
+                "Expected \"fo\" to match pattern \"foo\"",
+                (2, 19, 2, 21),
+            ),
+        ];
+        Tester::new(NAME, json!("foo"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn strict_regex_pattern_and_multiline_names() {
+        let pass = [
+            "
+        @function foo ($options: ()) {}
+      ",
+            "
+        @function foo ($options: (), $lol: ()) {}
+      ",
+            "
+        @function foo ($a: (), $b: .1meh, $c: foo(buzzz)) {
+          color: red;
+        }
+      ",
+            "
+        @function foo ($p) {
+        }
+      ",
+            "
+        @function
+        foo
+        ($p) {
+        }
+      ",
+        ];
+        let fail = [
+            reject(
+                "
+        @function _foo ($p) {
+        }
+      ",
+                None,
+                "Expected \"_foo\" to match pattern \"/^foo$/\"",
+                (2, 19, 2, 23),
+            ),
+            reject(
+                "
+        @function food ($p) {
+        }
+      ",
+                None,
+                "Expected \"food\" to match pattern \"/^foo$/\"",
+                (2, 19, 2, 23),
+            ),
+            reject(
+                "
+        @function floo ($p) {
+        }
+      ",
+                None,
+                "Expected \"floo\" to match pattern \"/^foo$/\"",
+                (2, 19, 2, 23),
+            ),
+            reject(
+                "
+        @function 1
+        foo
+        ($p) {
+        }
+      ",
+                None,
+                "Expected \"1\n        foo\" to match pattern \"/^foo$/\"",
+                (2, 19, 3, 12),
+            ),
+        ];
+        Tester::new(NAME, json!("/^foo$/"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn suit_pattern() {
+        let pass = ["@function Foo-bar  ( $p: 1 ) {}", "@function Foo-barBaz {}"];
+        let fail = [
+            reject(
+                "@function boo-Foo-bar ( $p) {}",
+                None,
+                "Expected \"boo-Foo-bar\" to match pattern \"/^[A-Z][a-z]+-[a-z][a-zA-Z]+$/\"",
+                (1, 11, 1, 22),
+            ),
+            reject(
+                "@function foo-bar ($p) {}",
+                None,
+                "Expected \"foo-bar\" to match pattern \"/^[A-Z][a-z]+-[a-z][a-zA-Z]+$/\"",
+                (1, 11, 1, 18),
+            ),
+            reject(
+                "@function Foo-Bar ($p) {}",
+                None,
+                "Expected \"Foo-Bar\" to match pattern \"/^[A-Z][a-z]+-[a-z][a-zA-Z]+$/\"",
+                (1, 11, 1, 18),
+            ),
+        ];
+        Tester::new(NAME, json!("/^[A-Z][a-z]+-[a-z][a-zA-Z]+$/"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn pattern_at_beginning_and_no_parentheses() {
+        let pass = ["@function foo ($p) { }", "@function food ($p) {}"];
+        let fail = [
+            reject_message(
+                "@function _foo ($p) {}",
+                None,
+                "Expected \"_foo\" to match pattern \"/^foo/\"",
+            ),
+            reject_message(
+                "@function floo ($p) {}",
+                None,
+                "Expected \"floo\" to match pattern \"/^foo/\"",
+            ),
+            reject(
+                "@function floo {}",
+                None,
+                "Expected \"floo\" to match pattern \"/^foo/\"",
+                (1, 11, 1, 15),
+            ),
+        ];
+        Tester::new(NAME, json!("/^foo/"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+}

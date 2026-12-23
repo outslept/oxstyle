@@ -92,12 +92,17 @@ mod tests {
         Tester::new(
             LessColorNoHex::NAME,
             json!([true]),
-            ["@a: red;"],
-            [reject_message(
-                "@a: #fff;",
-                None,
-                "Unexpected hex color \"#fff\"",
-            )],
+            [
+                "@a: red;",
+                "@a: rgb(255, 255, 255);",
+                "@media (min-width: 1px) { a { color: #fff; } }",
+            ],
+            [
+                reject_message("@a: #fff;", None, "Unexpected hex color \"#fff\""),
+                reject_message("@a: #FFFFFF;", None, "Unexpected hex color \"#FFFFFF\""),
+                reject_message("@a: #FFF;", None, "Unexpected hex color \"#FFF\""),
+                reject_message("@foo;", None, "invalid variable \"foo\""),
+            ],
         )
         .with_custom_syntax("postcss-less")
         .test();

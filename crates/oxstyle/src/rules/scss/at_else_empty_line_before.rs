@@ -95,3 +95,61 @@ impl CssRule for ScssAtElseEmptyLineBefore {
 }
 
 crate::impl_rule_runner!(ScssAtElseEmptyLineBefore, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{Tester, reject, reject_message};
+
+    const NAME: &str = "scss/at-else-empty-line-before";
+    const MESSAGE: &str = "Unexpected empty line before @else";
+
+    #[test]
+    fn empty_lines_before_else_are_reported_and_fixed() {
+        let pass = [
+            "a {
+      @if ($x == 1) {
+        // ...
+      } @else if ($x == 2) {
+        // ...
+      } @else {}
+    }",
+            "a {
+     @if ($x == 1) {
+        // ...
+      }
+      @else ($x == 2) {
+        // ...
+      }
+    }",
+        ];
+        let fail = [
+            reject(
+                "a {
+      @if ($x == 1) {
+        // ...
+      }
+
+      @else {}
+    }",
+                "a {
+      @if ($x == 1) {
+        // ...
+      } @else {}
+    }",
+                MESSAGE,
+                (6, 7, 6, 12),
+            ),
+            reject_message(
+                "a { @if ($x == 1) { } \n\n @else if ($x == 2) { } \n @else { } }",
+                "a { @if ($x == 1) { } @else if ($x == 2) { } \n @else { } }",
+                MESSAGE,
+            ),
+        ];
+        Tester::new(NAME, json!("never"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .with_fix(true)
+            .test();
+    }
+}

@@ -115,11 +115,45 @@ mod tests {
         Tester::new(
             LessNoDuplicateVariables::NAME,
             json!([true]),
-            ["a { @x: 1; @y: 2; }"],
+            [
+                "a { @x: 1; @y: 2; }",
+                "@a: 1;",
+                "@spacer-directions: top, right, bottom, left;\n@spacer-values: 1, 2, 3, 4;\n@x: 9;",
+                "@a: 1;\na { @a: 2; }",
+            ],
+            [
+                reject_message(
+                    "a { @x: 1; @x: 2; }",
+                    None,
+                    "unexpected duplicate property in \"x\"",
+                ),
+                reject_message(
+                    "@a: 1;\n@a: 2;",
+                    None,
+                    "unexpected duplicate property in \"a\"",
+                ),
+                reject_message(
+                    "@each: 1;\n@each: 2;",
+                    None,
+                    "unexpected duplicate property in \"each\"",
+                ),
+                reject_message(
+                    "a { @x: 1; @x: 2; }",
+                    None,
+                    "unexpected duplicate property in \"x\"",
+                ),
+            ],
+        )
+        .with_custom_syntax("postcss-less")
+        .test();
+        Tester::new(
+            LessNoDuplicateVariables::NAME,
+            json!([true]),
+            [],
             [reject_message(
-                "a { @x: 1; @x: 2; }",
+                "a { @foo; }",
                 None,
-                "unexpected duplicate property in \"x\"",
+                "Unexpected Invalid variable  \"foo\"",
             )],
         )
         .with_custom_syntax("postcss-less")

@@ -108,3 +108,134 @@ impl CssRule for ScssDimensionNoNonNumericValues {
 }
 
 crate::impl_rule_runner!(ScssDimensionNoNonNumericValues, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::UNITS;
+    use crate::tester::{Tester, reject, reject_message};
+
+    const NAME: &str = "scss/dimension-no-non-numeric-values";
+
+    #[test]
+    fn every_known_unit_is_checked() {
+        for unit in UNITS {
+            let pass_code = format!("p {{ padding: 1 * 1{unit}; }}");
+            Tester::new(NAME, json!(true), [pass_code.as_str()], [])
+                .with_custom_syntax("postcss-scss")
+                .test();
+
+            let fail_code = format!(
+                "
+      p {{
+        padding: #{{$value}}{unit};
+      }}
+      "
+            );
+            let message = format!(
+                "Expected \"$value * 1{unit}\" instead of \"#{{$value}}{unit}\". Consider writing \"value\" in terms of {unit} originally."
+            );
+            let fail = [reject(
+                fail_code.as_str(),
+                None,
+                message,
+                (3, 18, 3, 27 + unit.len()),
+            )];
+            Tester::new(NAME, json!(true), [], fail)
+                .with_custom_syntax("postcss-scss")
+                .test();
+        }
+    }
+
+    #[test]
+    fn non_interpolated_and_unknown_units_are_accepted() {
+        let pass = [
+            "
+    p {
+      padding: 1 * 1px;
+    }
+    ",
+            "$pad: 2; $doublePad: px#{$pad}px;",
+            "$pad: 2; $doublePad: #{$pad}pxx;",
+            "$pad: \"2\";
+      $string: \"#{$pad}px\";",
+            "
+      @include media-breakpoint-up($grid-gutter-breakpoint) {
+        --#{$variable-prefix}gutter-x: #{$gutter * 2};
+      }",
+            "a { color: #{$color}; }",
+            "a { color: #zzz; }",
+        ];
+        Tester::new(NAME, json!(true), pass, [])
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn expressions_and_mixed_values_are_reported() {
+        let fail = [
+            reject(
+                "$pad: 2; $padAndMore: #{$pad + 5}px;",
+                None,
+                "Expected \"$value * 1px\" instead of \"#{$value}px\". Consider writing \"value\" in terms of px originally.",
+                (1, 23, 1, 36),
+            ),
+            reject(
+                "
+      p {
+        padding: ($foo * 1rem) #{$foo}px;
+      }
+      ",
+                None,
+                "Expected \"$value * 1px\" instead of \"#{$value}px\". Consider writing \"value\" in terms of px originally.",
+                (3, 32, 3, 41),
+            ),
+            reject(
+                "
+      p {
+        padding: ($foo * 1rem) #{$foo}px 4vmin;
+      }
+      ",
+                None,
+                "Expected \"$value * 1px\" instead of \"#{$value}px\". Consider writing \"value\" in terms of px originally.",
+                (3, 32, 3, 41),
+            ),
+            reject(
+                "
+      p {
+        padding: 1em #{$foo}vmin;
+      }
+      ",
+                None,
+                "Expected \"$value * 1vmin\" instead of \"#{$value}vmin\". Consider writing \"value\" in terms of vmin originally.",
+                (3, 22, 3, 33),
+            ),
+            reject(
+                "
+      p {
+        padding: 1em #{$foo}vmin 2rem;
+      }
+      ",
+                None,
+                "Expected \"$value * 1vmin\" instead of \"#{$value}vmin\". Consider writing \"value\" in terms of vmin originally.",
+                (3, 22, 3, 33),
+            ),
+        ];
+        Tester::new(NAME, json!(true), [], fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn mixed_first_unit_and_reported_message_use_the_matched_unit() {
+        let fail = [reject_message(
+            "$foo: 1; a { margin: #{$foo}px #{$foo}em; }",
+            None,
+            "Expected \"$value * 1px\" instead of \"#{$value}px\". Consider writing \"value\" in terms of px originally.",
+        )];
+        Tester::new(NAME, json!(true), [], fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+}

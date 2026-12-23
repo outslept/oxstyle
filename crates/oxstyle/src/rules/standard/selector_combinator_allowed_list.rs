@@ -376,7 +376,7 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::rejected_message;
+    use super::{for_each_top_level_combinator, is_non_standard_rule_prelude, rejected_message};
     use crate::tester::{Tester, reject, reject_warnings};
     use serde_json::json;
 
@@ -432,6 +432,83 @@ mod tests {
             &fail_tilde,
         )
         .test();
+    }
+
+    #[test]
+    fn non_standard_preludes_are_identified() {
+        assert!(is_non_standard_rule_prelude("a:"));
+        assert!(is_non_standard_rule_prelude("a) when (width > 1px)"));
+        assert!(is_non_standard_rule_prelude(".mixin(@x)"));
+        assert!(is_non_standard_rule_prelude("#id(x)"));
+        assert!(is_non_standard_rule_prelude("a, .foo(bar)"));
+        assert!(!is_non_standard_rule_prelude("a > b"));
+        assert!(!is_non_standard_rule_prelude("a:not(b)"));
+        assert!(!is_non_standard_rule_prelude("a.b"));
+        assert!(!is_non_standard_rule_prelude(""));
+    }
+
+    #[test]
+    fn top_level_combinator_scanner_covers_comments_strings_and_nesting() {
+        fn scan(source: &str) -> Vec<(u32, u32, String)> {
+            let mut out = Vec::new();
+            for_each_top_level_combinator(source, 100, |span, normalized| {
+                out.push((span.start, span.end, normalized.to_string()));
+            });
+            out
+        }
+
+        assert_eq!(scan("a b"), vec![(101, 102, " ".to_string())]);
+        assert_eq!(scan("a > b"), vec![(102, 103, ">".to_string())]);
+        assert_eq!(scan("a>b"), vec![(101, 102, ">".to_string())]);
+        assert_eq!(scan("a  b"), vec![(101, 103, " ".to_string())]);
+        assert_eq!(scan("a + b"), vec![(102, 103, "+".to_string())]);
+        assert_eq!(scan("a ~ b"), vec![(102, 103, "~".to_string())]);
+        assert_eq!(scan("a || b"), vec![(102, 104, "||".to_string())]);
+        assert!(scan("").is_empty());
+        assert!(scan("> a").is_empty());
+        assert!(scan("a >").is_empty());
+        assert!(scan("a, b").is_empty());
+        assert!(scan("a , b").is_empty());
+        assert!(scan("a\\ b").is_empty());
+
+        let commented = scan("a /* c */ b");
+        assert_eq!(commented.len(), 1);
+        assert_eq!(commented[0].2, " ");
+        assert_eq!(commented[0].0, 101);
+        let line_commented = scan("a // c\nb");
+        assert_eq!(line_commented.len(), 1);
+        assert_eq!(line_commented[0].2, " ");
+        assert!(scan("a /* unterminated").is_empty());
+
+        assert_eq!(scan("a[title='x y'] b")[0].2, " ");
+        assert_eq!(scan("a[x=\"y\"] b")[0].2, " ");
+        assert!(scan("a[x=\"] y\"] b").iter().any(|c| c.2 == " "));
+        assert!(scan("a[x=[nested]] b").iter().any(|c| c.2 == " "));
+        assert!(scan("a[x=\"escaped \\\" ]\"] b").iter().any(|c| c.2 == " "));
+        assert!(scan("a\\+b c").iter().any(|c| c.2 == " "));
+
+        let not_parens = scan("a:not(b > c) d");
+        assert_eq!(not_parens.len(), 1);
+        assert_eq!(not_parens[0].2, " ");
+        assert_eq!(not_parens[0].0, 112);
+
+        let has = scan("a:has(> b + c) {}");
+        assert!(has.iter().any(|c| c.2 == "+"));
+        let has_nested = scan("a:has(:not(x > y) + z)");
+        assert!(has_nested.iter().any(|c| c.2 == "+"));
+        let has_attr_string = scan("a:has([x=\"y)\"]) > b");
+        assert!(!has_attr_string.is_empty());
+        let has_escaped_paren = scan("a:has(a\\) + b)");
+        assert!(has_escaped_paren.iter().any(|c| c.2 == "+"));
+        let has_string = scan("a:has(a[title=\"+\"] + b)");
+        assert!(has_string.iter().any(|c| c.2 == "+"));
+        let has_nested_parens = scan("a:has((x + y) > z)");
+        assert!(has_nested_parens.iter().any(|c| c.2 == ">"));
+        assert!(scan("a:has() b").iter().any(|c| c.2 == " "));
+        assert!(scan("a:has(x /* c */ > b) c").iter().any(|c| c.2 == ">"));
+
+        assert_eq!(scan("a | b")[0].2, " ");
+        assert_eq!(scan("a:not(b\\) > c) d")[0].2, " ");
     }
 
     #[test]

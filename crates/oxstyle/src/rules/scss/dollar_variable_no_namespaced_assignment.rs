@@ -65,3 +65,40 @@ impl CssRule for ScssDollarVariableNoNamespacedAssignment {
 }
 
 crate::impl_rule_runner!(ScssDollarVariableNoNamespacedAssignment, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{Tester, reject_message};
+
+    const NAME: &str = "scss/dollar-variable-no-namespaced-assignment";
+
+    #[test]
+    fn namespaced_assignments_are_reported() {
+        let pass = [
+            "
+      p {
+        $foo: 10px;
+      }
+    ",
+            "
+      p {
+        a: imported.$foo;
+      }
+    ",
+        ];
+        let fail = [reject_message(
+            "
+      p {
+        imported.$foo: 10px;
+      }
+    ",
+            None,
+            "Unexpected assignment to a namespaced $ variable",
+        )];
+        Tester::new(NAME, json!(true), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+}

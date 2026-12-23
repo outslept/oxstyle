@@ -96,3 +96,256 @@ impl CssRule for ScssFunctionColorChannel {
 }
 
 crate::impl_rule_runner!(ScssFunctionColorChannel, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{Tester, reject};
+
+    const NAME: &str = "scss/function-color-channel";
+    const MESSAGE: &str = "Expected the color.channel function to be used";
+
+    #[test]
+    fn color_channel_functions_are_reported() {
+        let pass = [
+            "
+        @use 'sass:color';
+        p {
+          opacity: color.channel(hsl(80deg 30% 50%), \"opacity\");
+        }
+      ",
+            "
+        p {
+          color: scale-color(blue, $alpha: -40%);
+        }
+      ",
+            "
+        p {
+          filter: opacity(50%);
+        }
+      ",
+            "
+        p {
+          filter: drop-shadow(0 0 5px black) opacity(50%);
+        }
+      ",
+            "
+        p {
+          opacity: opacity-lite(#e1d7d2);
+        }
+      ",
+        ];
+        let fail = [
+            reject(
+                "
+        @use 'sass:color';
+        p {
+          opacity: color.alpha(#e1d7d2);
+        }
+      ",
+                None,
+                MESSAGE,
+                (4, 20, 4, 31),
+            ),
+            reject(
+                "
+        p {
+          opacity: alpha(#e1d7d2);
+        }
+      ",
+                None,
+                MESSAGE,
+                (3, 20, 3, 25),
+            ),
+            reject(
+                "
+        p {
+          opacity: opacity(#e1d7d2);
+        }
+      ",
+                None,
+                MESSAGE,
+                (3, 20, 3, 27),
+            ),
+            reject(
+                "
+        @use 'sass:color';
+        p {
+          opacity: color.blackness(#e1d7d2);
+        }
+      ",
+                None,
+                MESSAGE,
+                (4, 20, 4, 35),
+            ),
+            reject(
+                "
+        p {
+          opacity: blackness(#e1d7d2);
+        }
+      ",
+                None,
+                MESSAGE,
+                (3, 20, 3, 29),
+            ),
+            reject(
+                "
+        @use 'sass:color';
+        p {
+          opacity: color.blue(#e1d7d2);
+        }
+      ",
+                None,
+                MESSAGE,
+                (4, 20, 4, 30),
+            ),
+            reject(
+                "
+        p {
+          opacity: blue(#e1d7d2);
+        }
+      ",
+                None,
+                MESSAGE,
+                (3, 20, 3, 24),
+            ),
+            reject(
+                "
+        @use 'sass:color';
+        p {
+          opacity: color.green(#e1d7d2);
+        }
+      ",
+                None,
+                MESSAGE,
+                (4, 20, 4, 31),
+            ),
+            reject(
+                "
+        p {
+          opacity: green(#e1d7d2);
+        }
+      ",
+                None,
+                MESSAGE,
+                (3, 20, 3, 25),
+            ),
+            reject(
+                "
+        @use 'sass:color';
+        p {
+          opacity: color.hue(#e1d7d2);
+        }
+      ",
+                None,
+                MESSAGE,
+                (4, 20, 4, 29),
+            ),
+            reject(
+                "
+        p {
+          opacity: hue(#e1d7d2);
+        }
+      ",
+                None,
+                MESSAGE,
+                (3, 20, 3, 23),
+            ),
+            reject(
+                "
+        @use 'sass:color';
+        p {
+          opacity: color.lightness(#e1d7d2);
+        }
+      ",
+                None,
+                MESSAGE,
+                (4, 20, 4, 35),
+            ),
+            reject(
+                "
+        p {
+          opacity: lightness(#e1d7d2);
+        }
+      ",
+                None,
+                MESSAGE,
+                (3, 20, 3, 29),
+            ),
+            reject(
+                "
+        @use 'sass:color';
+        p {
+          opacity: color.red(#e1d7d2);
+        }
+      ",
+                None,
+                MESSAGE,
+                (4, 20, 4, 29),
+            ),
+            reject(
+                "
+        p {
+          opacity: red(#e1d7d2);
+        }
+      ",
+                None,
+                MESSAGE,
+                (3, 20, 3, 23),
+            ),
+            reject(
+                "
+        @use 'sass:color';
+        p {
+          opacity: color.saturation(#e1d7d2);
+        }
+      ",
+                None,
+                MESSAGE,
+                (4, 20, 4, 36),
+            ),
+            reject(
+                "
+        p {
+          opacity: saturation(#e1d7d2);
+        }
+      ",
+                None,
+                MESSAGE,
+                (3, 20, 3, 30),
+            ),
+            reject(
+                "
+        @use 'sass:color';
+        p {
+          opacity: color.whiteness(#e1d7d2);
+        }
+      ",
+                None,
+                MESSAGE,
+                (4, 20, 4, 35),
+            ),
+        ];
+        Tester::new(NAME, json!(true), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn multiple_calls_in_one_declaration_are_reported() {
+        use crate::tester::reject_messages;
+
+        let fail = [reject_messages(
+            "a { color: color.red(red(#fff)); }",
+            None,
+            vec![
+                "Expected the color.channel function to be used".to_string(),
+                "Expected the color.channel function to be used".to_string(),
+            ],
+        )];
+        Tester::new(NAME, json!(true), [], fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+}

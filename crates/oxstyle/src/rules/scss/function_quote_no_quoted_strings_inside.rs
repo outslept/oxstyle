@@ -117,3 +117,94 @@ fn variable_kinds<'a>(tree: &super::common::Tree<'a>) -> FxHashMap<&'a str, &'st
 }
 
 crate::impl_rule_runner!(ScssFunctionQuoteNoQuotedStringsInside, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{Tester, reject, reject_warnings};
+
+    const NAME: &str = "scss/function-quote-no-quoted-strings-inside";
+    const MESSAGE: &str = "Quote function used with an already-quoted string";
+
+    #[test]
+    fn quoted_strings_inside_quote_are_reported_and_fixed() {
+        let pass = [
+            "
+        p {
+          font-family: quote();
+        }
+      ",
+            "
+        p {
+          font-family: quote(Helvetica);
+        }
+      ",
+            "
+        $font: Helvetica;
+        p {
+          font-family: quote($font);
+        }
+      ",
+        ];
+        let fail = [
+            reject(
+                "
+        p {
+          font-family: quote(\"Helvetica\");
+        }
+      ",
+                "
+        p {
+          font-family: \"Helvetica\";
+        }
+      ",
+                MESSAGE,
+                (3, 24, 3, 29),
+            ),
+            reject(
+                "
+        $font: \"Helvetica\";
+        p {
+          font-family: quote($font);
+        }
+      ",
+                "
+        $font: \"Helvetica\";
+        p {
+          font-family: $font;
+        }
+      ",
+                MESSAGE,
+                (4, 24, 4, 29),
+            ),
+            reject_warnings(
+                "
+      $area-row: \"1\";
+      @if $template {
+        $template: $template quote($area-row);
+      }
+      @else {
+        $template: quote($area-row);
+      }
+      ",
+                Some(
+                    "
+      $area-row: \"1\";
+      @if $template {
+        $template: $template $area-row;
+      }
+      @else {
+        $template: $area-row;
+      }
+      ",
+                ),
+                vec![(MESSAGE, (4, 30, 4, 35)), (MESSAGE, (7, 20, 7, 25))],
+            ),
+        ];
+        Tester::new(NAME, json!(true), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .with_fix(true)
+            .test();
+    }
+}

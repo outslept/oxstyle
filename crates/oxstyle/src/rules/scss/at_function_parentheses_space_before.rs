@@ -85,3 +85,170 @@ impl CssRule for ScssAtFunctionParenthesesSpaceBefore {
 }
 
 crate::impl_rule_runner!(ScssAtFunctionParenthesesSpaceBefore, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{Tester, reject};
+
+    const NAME: &str = "scss/at-function-parentheses-space-before";
+    const EXPECTED: &str = "Expected a single space before parentheses in function declaration";
+    const REJECTED: &str = "Unexpected whitespace before parentheses in function declaration";
+
+    #[test]
+    fn always_requires_a_single_space_before_parentheses() {
+        let pass = [
+            r#"
+      @function foo () {
+      }
+    "#,
+            r#"
+      @function foo ($links: 10){
+      }
+    "#,
+            r#"
+      @function  foo ($n) {
+      }
+    "#,
+            r#"
+      @functio1n foo ($n) {
+      }
+    "#,
+        ];
+        let fail = [
+            reject(
+                r#"
+      @function foo($n) {
+      }
+    "#,
+                Some(
+                    r#"
+      @function foo ($n) {
+      }
+    "#,
+                ),
+                EXPECTED,
+                (2, 20, 2, 21),
+            ),
+            reject(
+                r#"
+      @function  foo($n) {
+      }
+    "#,
+                Some(
+                    r#"
+      @function  foo ($n) {
+      }
+    "#,
+                ),
+                EXPECTED,
+                (2, 21, 2, 22),
+            ),
+            reject(
+                r#"
+      @function foo-bar($n) {
+      }
+    "#,
+                Some(
+                    r#"
+      @function foo-bar ($n) {
+      }
+    "#,
+                ),
+                EXPECTED,
+                (2, 24, 2, 25),
+            ),
+            reject(
+                "\n      @function\n      foo\n      ($n) {\n      }\n    ",
+                Some("\n      @function\n      foo ($n) {\n      }\n    "),
+                EXPECTED,
+                (4, 7, 4, 8),
+            ),
+        ];
+        Tester::new(NAME, json!("always"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .with_fix(true)
+            .test();
+    }
+
+    #[test]
+    fn never_rejects_whitespace_before_parentheses() {
+        let pass = [
+            r#"
+      @function foo() {
+      }
+    "#,
+            r#"
+      @function foo($links: 10){
+      }
+    "#,
+            r#"
+      @function  foo($n) {
+      }
+    "#,
+            r#"
+      @functio1n foo($n) {
+      }
+    "#,
+            r#"
+      @function foo-bar() {
+      }
+    "#,
+        ];
+        let fail = [
+            reject(
+                r#"
+      @function foo ($n) {
+      }
+    "#,
+                Some(
+                    r#"
+      @function foo($n) {
+      }
+    "#,
+                ),
+                REJECTED,
+                (2, 21, 2, 22),
+            ),
+            reject(
+                r#"
+      @function foo  ($n) {
+      }
+    "#,
+                Some(
+                    r#"
+      @function foo($n) {
+      }
+    "#,
+                ),
+                REJECTED,
+                (2, 22, 2, 23),
+            ),
+            reject(
+                r#"
+      @function foo-bar ($n) {
+      }
+    "#,
+                Some(
+                    r#"
+      @function foo-bar($n) {
+      }
+    "#,
+                ),
+                REJECTED,
+                (2, 25, 2, 26),
+            ),
+            reject(
+                "\n      @function\n      foo\n      ($n) {\n      }\n    ",
+                Some("\n      @function\n      foo($n) {\n      }\n    "),
+                REJECTED,
+                (4, 7, 4, 8),
+            ),
+        ];
+        Tester::new(NAME, json!("never"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .with_fix(true)
+            .test();
+    }
+}

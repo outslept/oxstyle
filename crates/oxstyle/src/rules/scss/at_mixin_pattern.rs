@@ -74,3 +74,239 @@ impl CssRule for ScssAtMixinPattern {
 }
 
 crate::impl_rule_runner!(ScssAtMixinPattern, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{Tester, reject, reject_message};
+
+    const NAME: &str = "scss/at-mixin-pattern";
+
+    #[test]
+    fn regex_sequence_pattern() {
+        let pass = [
+            "
+        @mixin foo {
+        }
+      ",
+            "
+        @mixin foo () {
+        }
+      ",
+            "
+        @mixin foo ($links: 10){
+        }
+      ",
+            "
+        @mixin _foo ($n) {
+        }
+      ",
+            "
+        @mixin food ($n) {
+        }
+      ",
+            "
+        @mixin  foo ($n) {
+        }
+      ",
+            "
+        @mix4in fowdo ($n) {
+        }
+      ",
+            "
+        @mixin
+        foo
+        ($n) {
+        }
+      ",
+            "
+        @function floo ($n) {
+        }
+      ",
+        ];
+        let fail = [reject(
+            "
+        @mixin floo ($n) {
+        }
+      ",
+            None,
+            "Expected \"floo\" to match pattern \"/foo/\"",
+            (2, 16, 2, 20),
+        )];
+        Tester::new(NAME, json!("/foo/"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn string_pattern() {
+        let pass = [
+            "
+        @mixin foo ($p) {
+        }
+      ",
+            "
+        @mixin _foo ($p) {
+        }
+      ",
+            "
+        @mixin food ($p) {
+        }
+      ",
+        ];
+        let fail = [
+            reject(
+                "
+        @mixin floo ($p) {
+        }
+      ",
+                None,
+                "Expected \"floo\" to match pattern \"foo\"",
+                (2, 16, 2, 20),
+            ),
+            reject(
+                "
+        @mixin fo ($p) {
+        }
+      ",
+                None,
+                "Expected \"fo\" to match pattern \"foo\"",
+                (2, 16, 2, 18),
+            ),
+        ];
+        Tester::new(NAME, json!("foo"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn strict_regex_pattern_and_multiline_names() {
+        let pass = [
+            "
+        @mixin foo ($options: ()) {}
+      ",
+            "
+        @mixin foo ($options: (), $lol: ()) {}
+      ",
+            "
+        @mixin foo ($a: (), $b: .1meh, $c: foo(buzzz)) {
+          color: red;
+        }
+      ",
+            "
+        @mixin foo {
+        }
+      ",
+            "
+        @mixin
+        foo
+        ($p) {
+        }
+      ",
+            "
+        @mixin
+        foo (
+          $p
+        ) {}
+      ",
+        ];
+        let fail = [
+            reject(
+                "
+        @mixin _foo {
+        }
+      ",
+                None,
+                "Expected \"_foo\" to match pattern \"/^foo$/\"",
+                (2, 16, 2, 20),
+            ),
+            reject(
+                "
+        @mixin food {
+        }
+      ",
+                None,
+                "Expected \"food\" to match pattern \"/^foo$/\"",
+                (2, 16, 2, 20),
+            ),
+            reject(
+                "
+        @mixin floo {
+        }
+      ",
+                None,
+                "Expected \"floo\" to match pattern \"/^foo$/\"",
+                (2, 16, 2, 20),
+            ),
+            reject(
+                "
+        @mixin 1
+        foo
+        ($p) {
+        }
+      ",
+                None,
+                "Expected \"1\n        foo\" to match pattern \"/^foo$/\"",
+                (2, 16, 3, 12),
+            ),
+        ];
+        Tester::new(NAME, json!("/^foo$/"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn suit_pattern() {
+        let pass = ["@mixin Foo-bar  ( $p: 1 ) {}", "@mixin Foo-barBaz {}"];
+        let fail = [
+            reject(
+                "@mixin boo-Foo-bar ( $p) {}",
+                None,
+                "Expected \"boo-Foo-bar\" to match pattern \"/^[A-Z][a-z]+-[a-z][a-zA-Z]+$/\"",
+                (1, 8, 1, 19),
+            ),
+            reject(
+                "@mixin foo-bar ($p) {}",
+                None,
+                "Expected \"foo-bar\" to match pattern \"/^[A-Z][a-z]+-[a-z][a-zA-Z]+$/\"",
+                (1, 8, 1, 15),
+            ),
+            reject(
+                "@mixin Foo-Bar ($p) {}",
+                None,
+                "Expected \"Foo-Bar\" to match pattern \"/^[A-Z][a-z]+-[a-z][a-zA-Z]+$/\"",
+                (1, 8, 1, 15),
+            ),
+        ];
+        Tester::new(NAME, json!("/^[A-Z][a-z]+-[a-z][a-zA-Z]+$/"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn pattern_at_beginning_and_argumentless_mixin() {
+        let pass = ["@mixin foo { }", "@mixin food {}"];
+        let fail = [
+            reject_message(
+                "@mixin _foo ($p) {}",
+                None,
+                "Expected \"_foo\" to match pattern \"/^foo/\"",
+            ),
+            reject_message(
+                "@mixin floo ($p) {}",
+                None,
+                "Expected \"floo\" to match pattern \"/^foo/\"",
+            ),
+            reject(
+                "@mixin floo {}",
+                None,
+                "Expected \"floo\" to match pattern \"/^foo/\"",
+                (1, 8, 1, 12),
+            ),
+        ];
+        Tester::new(NAME, json!("/^foo/"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+}

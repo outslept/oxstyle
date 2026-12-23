@@ -61,3 +61,88 @@ impl CssRule for ScssNoDollarVariables {
 }
 
 crate::impl_rule_runner!(ScssNoDollarVariables, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{Tester, reject_messages, reject_start};
+
+    const NAME: &str = "scss/no-dollar-variables";
+
+    #[test]
+    fn dollar_variables_are_reported() {
+        let pass = [
+            "a { color: blue; }",
+            "a { @less: 0; @less: @less + 1; }",
+            "a { --custom-property: 0; --custom-property: 1; }",
+        ];
+        let fail = [
+            reject_start(
+                "
+      $a: 1;
+    ",
+                None,
+                "Unexpected dollar variable $a",
+                (2, 7),
+            ),
+            reject_messages(
+                "
+      $a: 1;
+
+      $b: 2;
+    ",
+                None,
+                vec![
+                    "Unexpected dollar variable $a".to_owned(),
+                    "Unexpected dollar variable $b".to_owned(),
+                ],
+            ),
+            reject_start(
+                "
+      .b {
+        $a: 1;
+      }
+    ",
+                None,
+                "Unexpected dollar variable $a",
+                (3, 9),
+            ),
+            reject_start(
+                "
+      %b {
+        $a: 1;
+      }
+    ",
+                None,
+                "Unexpected dollar variable $a",
+                (3, 9),
+            ),
+            reject_start(
+                "
+      @mixin test() {
+        $a: 1;
+      }
+    ",
+                None,
+                "Unexpected dollar variable $a",
+                (3, 9),
+            ),
+            reject_start(
+                "
+      .b {
+        .c {
+          $a: 1;
+        }
+      }
+    ",
+                None,
+                "Unexpected dollar variable $a",
+                (4, 11),
+            ),
+        ];
+        Tester::new(NAME, json!(true), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+}

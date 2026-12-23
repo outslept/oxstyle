@@ -68,3 +68,72 @@ impl CssRule for ScssAtUseNoUnnamespaced {
 }
 
 crate::impl_rule_runner!(ScssAtUseNoUnnamespaced, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{Tester, reject};
+
+    const NAME: &str = "scss/at-use-no-unnamespaced";
+    const MESSAGE: &str = "Unexpected @use without namespace";
+
+    #[test]
+    fn unnamespaced_use_is_reported() {
+        let pass = [
+            "
+      @use \"foo\";
+    ",
+            "
+      @use \"foo\" as bar;
+    ",
+        ];
+        let fail = [
+            reject(
+                "
+      @use \"foo\" as *;
+    ",
+                None,
+                MESSAGE,
+                (2, 18, 2, 22),
+            ),
+            reject(
+                "
+      @use \"foo\"as*;
+    ",
+                None,
+                MESSAGE,
+                (2, 17, 2, 20),
+            ),
+            reject(
+                "
+      @use \"foo\"   as   *  ;
+    ",
+                None,
+                MESSAGE,
+                (2, 20, 2, 26),
+            ),
+            reject(
+                "
+      @use \"foo\" as * with ($baz: 1px);
+    ",
+                None,
+                MESSAGE,
+                (2, 18, 2, 22),
+            ),
+            reject(
+                "
+      @use \"foo\" as * with (
+        $baz: 1px
+      );
+    ",
+                None,
+                MESSAGE,
+                (2, 18, 2, 22),
+            ),
+        ];
+        Tester::new(NAME, json!(true), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+}

@@ -54,3 +54,97 @@ impl CssRule for ScssCommentNoEmpty {
 }
 
 crate::impl_rule_runner!(ScssCommentNoEmpty, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{Tester, reject_message, reject_start};
+
+    const NAME: &str = "scss/comment-no-empty";
+    const MESSAGE: &str = "Unexpected empty comment";
+
+    #[test]
+    fn empty_comments_are_reported() {
+        let pass = ["// comment", "//* comment", "/* comment */"];
+        let fail = [
+            reject_start(
+                "
+      /**/
+    ",
+                None,
+                MESSAGE,
+                (2, 7),
+            ),
+            reject_start(
+                "
+        /*
+        */
+    ",
+                None,
+                MESSAGE,
+                (2, 9),
+            ),
+            reject_start(
+                "
+        /*
+
+        */
+      ",
+                None,
+                MESSAGE,
+                (2, 9),
+            ),
+            reject_message(
+                "
+        //
+      ",
+                None,
+                MESSAGE,
+            ),
+            reject_start(
+                "
+        //
+      ",
+                None,
+                MESSAGE,
+                (2, 9),
+            ),
+            reject_start(
+                "
+        //\t
+      ",
+                None,
+                MESSAGE,
+                (2, 9),
+            ),
+            reject_start(
+                "
+        width: 100px; //
+      ",
+                None,
+                MESSAGE,
+                (2, 23),
+            ),
+            reject_start(
+                "
+        width: 100px; /* */
+      ",
+                None,
+                MESSAGE,
+                (2, 23),
+            ),
+            reject_start(
+                "
+      /* */width: 100px;
+      ",
+                None,
+                MESSAGE,
+                (2, 7),
+            ),
+        ];
+        Tester::new(NAME, json!(true), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+}

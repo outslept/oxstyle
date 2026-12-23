@@ -103,3 +103,69 @@ impl CssRule for ScssDeclarationNestedPropertiesNoDividedGroups {
 }
 
 crate::impl_rule_runner!(ScssDeclarationNestedPropertiesNoDividedGroups, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{FailCase, Tester, reject_warnings};
+
+    const NAME: &str = "scss/declaration-nested-properties-no-divided-groups";
+    const MESSAGE: &str =
+        "Expected all nested properties of \"background\" namespace to be in one nested group";
+
+    #[test]
+    fn divided_groups_are_reported() {
+        let pass = [
+            "a { background: no-repeat; margin: 1px; }",
+            "a { background: url(img.png) center { size: auto; } background-repeat: no-repeat; }",
+            "a { background: url(img.png) center { size: auto; } background :red { repeat: no-repeat; } }",
+            "a { background: url(img.png) center { size: auto; } margin: 10px { left: 1px; } }",
+            "a { background: url(img.png) center { size: auto; } @media (color) { background: red { repeat: no-repeat; } } }",
+            "a { &:not(.other-class) { } &:not(.another-class) { } }",
+        ];
+        let fail = [
+            reject_warnings(
+                "a {\n  background: red {\n    size: auto;\n  }\n  background: blue {\n    repeat: no-repeat;\n  }\n}",
+                None,
+                vec![(MESSAGE, (2, 3, 2, 13)), (MESSAGE, (5, 3, 5, 13))],
+            ),
+            reject_warnings(
+                "a {\n  background: red {\n    size: auto;\n  }\n  background: {\n    repeat: no-repeat;\n  }\n}",
+                None,
+                vec![(MESSAGE, (2, 3, 2, 13)), (MESSAGE, (5, 3, 5, 13))],
+            ),
+            reject_warnings(
+                "a {\n  background: red {\n    size: auto;\n  }\n  margin: 10px {\n    left: 1px;\n  }\n  background: blue {\n    position: center;\n  }\n}",
+                None,
+                vec![(MESSAGE, (2, 3, 2, 13)), (MESSAGE, (8, 3, 8, 13))],
+            ),
+            reject_warnings(
+                "a {\n  background: red {\n    size: auto;\n  }\n  background: blue {\n    repeat: no-repeat;\n  }\n  background: green {\n    position: center;\n  }\n}",
+                None,
+                vec![
+                    (MESSAGE, (2, 3, 2, 13)),
+                    (MESSAGE, (5, 3, 5, 13)),
+                    (MESSAGE, (8, 3, 8, 13)),
+                ],
+            ),
+        ];
+        Tester::new(NAME, json!(true), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn non_group_selectors_and_declarations_are_ignored() {
+        let pass = [
+            "a { background: red; }",
+            "a { background: red { size: auto; } }",
+            "a { b: c; }",
+            "a { .child:not(.other) { color: red; } }",
+        ];
+        let no_fail: [FailCase<'static>; 0] = [];
+        Tester::new(NAME, json!(true), pass, no_fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+}

@@ -150,3 +150,163 @@ pub(super) fn check_conditional_brace_space(
         );
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{Tester, reject_message};
+
+    const NAME: &str = "scss/at-if-closing-brace-space-after";
+    const EXPECTED: &str = "Expected single space after \"}\" of @if statement";
+    const REJECTED: &str = "Unexpected space after \"}\" of @if statement";
+
+    #[test]
+    fn always_intermediate_requires_a_space_before_else() {
+        let pass = [
+            r#"a {
+      @if ($x == 1) {}
+      width: 10px;
+    }"#,
+            r#"a {
+      @if ($x == 1) {}width: 10px;
+    }"#,
+            r#"a {
+      @if ($x == 1) {
+
+      } @else {}
+
+      width: 10px;
+    }"#,
+            r#"a {
+      @if ($x == 1) { }@include x;
+    }"#,
+            r#"@if ($x == 1) {}"#,
+        ];
+        let fail = [
+            reject_message(
+                r#"a {
+      @if ($x == 1) {
+
+      }@else {}
+    }"#,
+                Some(
+                    r#"a {
+      @if ($x == 1) {
+
+      } @else {}
+    }"#,
+                ),
+                EXPECTED,
+            ),
+            reject_message(
+                r#"a {
+      @if ($x == 1) {
+
+      }
+      @else { }
+    }"#,
+                Some(
+                    r#"a {
+      @if ($x == 1) {
+
+      } @else { }
+    }"#,
+                ),
+                EXPECTED,
+            ),
+            reject_message(
+                r#"a {
+      @if ($x == 1) {
+
+      }  @else { }
+    }"#,
+                Some(
+                    r#"a {
+      @if ($x == 1) {
+
+      } @else { }
+    }"#,
+                ),
+                EXPECTED,
+            ),
+        ];
+        Tester::new(NAME, json!("always-intermediate"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .with_fix(true)
+            .test();
+    }
+
+    #[test]
+    fn never_intermediate_rejects_space_or_newline_before_else() {
+        let pass = [
+            r#"a {
+      @if ($x == 1) {}
+      width: 10px;
+    }"#,
+            r#"a {
+      @if ($x == 1) {} width: 10px;
+    }"#,
+            r#"a {
+      @if ($x == 1) {
+
+      }@else {}
+
+      width: 10px;
+    }"#,
+            r#"@if ($x == 1) {}"#,
+        ];
+        let fail = [
+            reject_message(
+                r#"a {
+      @if ($x == 1) {
+
+      } @else {}
+    }"#,
+                Some(
+                    r#"a {
+      @if ($x == 1) {
+
+      }@else {}
+    }"#,
+                ),
+                REJECTED,
+            ),
+            reject_message(
+                r#"a {
+      @if ($x == 1) {
+
+      }
+      @else { }
+    }"#,
+                Some(
+                    r#"a {
+      @if ($x == 1) {
+
+      }@else { }
+    }"#,
+                ),
+                REJECTED,
+            ),
+            reject_message(
+                r#"a {
+      @if ($x == 1) {
+
+      }  @else { }
+    }"#,
+                Some(
+                    r#"a {
+      @if ($x == 1) {
+
+      }@else { }
+    }"#,
+                ),
+                REJECTED,
+            ),
+        ];
+        Tester::new(NAME, json!("never-intermediate"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .with_fix(true)
+            .test();
+    }
+}

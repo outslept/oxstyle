@@ -81,3 +81,78 @@ impl CssRule for ScssDollarVariableDefault {
 }
 
 crate::impl_rule_runner!(ScssDollarVariableDefault, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{Tester, reject_start};
+
+    const NAME: &str = "scss/dollar-variable-default";
+
+    #[test]
+    fn variables_need_default_flag() {
+        let pass = [
+            "a { color: blue }",
+            "$var: 10px !default",
+            "a { $var: 10px !default }",
+            ".class { a { $var: 10px !default } }",
+        ];
+        let fail = [
+            reject_start(
+                "$var: 10px",
+                None,
+                "Expected !default flag for \"$var\"",
+                (1, 1),
+            ),
+            reject_start(
+                "
+        $global: 10px !default;
+        a {
+          $local-var: 10px;
+        }
+      ",
+                None,
+                "Expected !default flag for \"$local-var\"",
+                (4, 11),
+            ),
+            reject_start(
+                "
+        $global: 10px !default;
+        .class {
+          a {
+            $nested-var: 10px;
+          }
+        }
+      ",
+                None,
+                "Expected !default flag for \"$nested-var\"",
+                (5, 13),
+            ),
+        ];
+        Tester::new(NAME, json!(true), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn ignoring_local_variables() {
+        let pass = [
+            "a { color: blue }",
+            "$var: 10px !default",
+            "a { $var: 10px !default }",
+            ".class { a { $var: 10px !default } }",
+            "a { $var: 10px }",
+            ".class { a { $var: 10px } }",
+        ];
+        let fail = [reject_start(
+            "$var: 10px",
+            None,
+            "Expected !default flag for \"$var\"",
+            (1, 1),
+        )];
+        Tester::new(NAME, json!([true, { "ignore": "local" }]), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+}

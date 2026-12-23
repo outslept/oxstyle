@@ -112,24 +112,43 @@ mod tests {
         Tester::new(
             LessColorHexCase::NAME,
             json!(["lower"]),
-            ["@a: #fff;", "@a: #ffffff;"],
-            [reject_message(
-                "@a: #FFF;",
-                None,
-                "Expected \"#FFF\" to be \"#fff\"",
-            )],
+            ["@a: #fff;", "@a: #ffffff;", "@a: red;"],
+            [
+                reject_message("@a: #FFF;", None, "Expected \"#FFF\" to be \"#fff\""),
+                reject_message(
+                    "@a: #FFFFFF;",
+                    None,
+                    "Expected \"#FFFFFF\" to be \"#ffffff\"",
+                ),
+                reject_message("@a: #AaA;", None, "Expected \"#AaA\" to be \"#aaa\""),
+            ],
         )
         .with_custom_syntax("postcss-less")
         .test();
         Tester::new(
             LessColorHexCase::NAME,
             json!(["upper"]),
-            ["@a: #FFF;", "@a: #FFFFFF;"],
-            [reject_message(
-                "@a: #fff;",
-                None,
-                "Expected \"#fff\" to be \"#FFF\"",
-            )],
+            [
+                "@a: #FFF;",
+                "@a: #FFFFFF;",
+                "@media (min-width: 1px) { a { color: red; } }",
+            ],
+            [
+                reject_message("@a: #fff;", None, "Expected \"#fff\" to be \"#FFF\""),
+                reject_message(
+                    "@a: #ffffff;",
+                    None,
+                    "Expected \"#ffffff\" to be \"#FFFFFF\"",
+                ),
+            ],
+        )
+        .with_custom_syntax("postcss-less")
+        .test();
+        Tester::new(
+            LessColorHexCase::NAME,
+            json!(["lower"]),
+            [],
+            [reject_message("@foo;", None, "invalid variable \"foo\"")],
         )
         .with_custom_syntax("postcss-less")
         .test();

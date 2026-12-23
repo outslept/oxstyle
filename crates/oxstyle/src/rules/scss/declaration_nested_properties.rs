@@ -174,3 +174,141 @@ fn push_candidate(
 }
 
 crate::impl_rule_runner!(ScssDeclarationNestedProperties, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{Tester, reject_start, reject_warnings};
+
+    const NAME: &str = "scss/declaration-nested-properties";
+
+    #[test]
+    fn always_requires_namespaced_properties_to_be_nested() {
+        let pass = [
+            ".funky { background: no-repeat; margin: 1px; }",
+            ".funky { -webkit-box-sizing: border-box; -webkit-box-shadow: 1px 0 0 red; }",
+            "a { font: { size: 10px; weight: 400; } }",
+            "a { background: { color: red; }; }",
+            "a { background: red { color: red; } }",
+            "a { background: red { color: red; } background: blue { color: blue; } }",
+        ];
+        let fail = [
+            reject_warnings(
+                "a {\n  background-color: red;\n  background-repeat: no-repeat;\n}",
+                None,
+                vec![
+                    (
+                        "Expected property \"background-color\" to be in a nested form",
+                        (2, 3, 2, 19),
+                    ),
+                    (
+                        "Expected property \"background-repeat\" to be in a nested form",
+                        (3, 3, 3, 20),
+                    ),
+                ],
+            ),
+            reject_start(
+                "a {\n  background: red {\n    color: red;\n  }\n  background-position: center;\n}",
+                None,
+                "Expected property \"background-position\" to be in a nested form",
+                (5, 3),
+            ),
+        ];
+        Tester::new(NAME, json!("always"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn always_except_only_of_namespace_reverses_single_members() {
+        let pass = [
+            "a { position: absolute; background-color: red; }",
+            "a { background: red { origin: padding-box; repeat: no-repeat; } }",
+            "a { background: red { origin: padding-box; repeat: no-repeat; } }",
+        ];
+        let fail = [
+            reject_warnings(
+                "a {\n  background-color: red;\n  background-repeat: no-repeat;\n}",
+                None,
+                vec![
+                    (
+                        "Expected property \"background-color\" to be in a nested form",
+                        (2, 3, 2, 19),
+                    ),
+                    (
+                        "Expected property \"background-repeat\" to be in a nested form",
+                        (3, 3, 3, 20),
+                    ),
+                ],
+            ),
+            reject_start(
+                "a {\n  background: red {\n    origin: padding-box;\n  }\n}",
+                None,
+                "Unexpected nested property \"background\"",
+                (2, 3),
+            ),
+            reject_warnings(
+                "a {\n  background: {\n    origin: padding-box;\n  }\n  background: {\n    color: red;\n  }\n}",
+                None,
+                vec![
+                    ("Unexpected nested property \"background\"", (2, 3, 2, 13)),
+                    ("Unexpected nested property \"background\"", (5, 3, 5, 13)),
+                ],
+            ),
+            reject_start(
+                "a {\n  background: red {\n    origin: padding-box;\n    repeat: repeat-x;\n  }\n  background-position: center;\n}",
+                None,
+                "Expected property \"background-position\" to be in a nested form",
+                (6, 3),
+            ),
+        ];
+        Tester::new(
+            NAME,
+            json!(["always", { "except": "only-of-namespace" }]),
+            pass,
+            fail,
+        )
+        .with_custom_syntax("postcss-scss")
+        .test();
+    }
+
+    #[test]
+    fn never_rejects_nested_property_syntax() {
+        let pass = [
+            "a { background: red; }",
+            "a { background-color: red; background-repeat: no-repeat; }",
+            "a { background:red { repeat: no-repeat; color: blue; } }",
+            ".class { &:not(.other-class) { } }",
+        ];
+        let fail = [
+            reject_start(
+                "a {\n  background: red {\n    repeat: no-repeat;\n  }\n}",
+                None,
+                "Unexpected nested property \"background\"",
+                (2, 3),
+            ),
+            reject_start(
+                "a {\n  background: {\n    repeat: no-repeat;\n  }\n}",
+                None,
+                "Unexpected nested property \"background\"",
+                (2, 3),
+            ),
+            reject_start(
+                "a {\n  b {\n    @media (color) {\n      background: {\n        repeat: no-repeat;\n      }\n    }\n  }\n}",
+                None,
+                "Unexpected nested property \"background\"",
+                (4, 7),
+            ),
+            reject_start(
+                "a {\n  -webkit: {\n    box-sizing: border-box;\n  }\n}",
+                None,
+                "Unexpected nested property \"-webkit\"",
+                (2, 3),
+            ),
+        ];
+        Tester::new(NAME, json!("never"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+}

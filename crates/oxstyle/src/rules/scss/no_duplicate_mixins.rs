@@ -94,3 +94,143 @@ pub(super) fn at_rule_base_name(params: &str) -> String {
 }
 
 crate::impl_rule_runner!(ScssNoDuplicateMixins, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{Tester, reject};
+
+    const NAME: &str = "scss/no-duplicate-mixins";
+
+    #[test]
+    fn duplicate_mixins_are_reported() {
+        let pass = [
+            "
+      @mixin font-size-default {
+        font-size: 16px;
+      }
+    ",
+            "
+      @mixin font-size-default {
+        font-size: 16px;
+      }
+      @mixin font-size-lg {
+        font-size: 18px;
+      }
+    ",
+            "
+      .ComponentA {
+        @mixin activeState() {
+          background: #000;
+        }
+        .button {
+          @include activeState;
+        }
+      }
+
+      .ComponentB {
+        @mixin activeState() {
+          background: #fff;
+        }
+        .button {
+          @include activeState;
+        }
+      }
+      ",
+        ];
+        let fail = [
+            reject(
+                "
+      @mixin font-size-default {
+        font-size: 16px;
+      }
+      @mixin font-size-default {
+        font-size: 18px;
+      }
+    ",
+                None,
+                "Unexpected duplicate mixin font-size-default",
+                (5, 14, 5, 31),
+            ),
+            reject(
+                "
+      @mixin font-size-default {
+        font-size: 16px;
+      }
+      @mixin font-size-sm {
+        font-size: 14px;
+      }
+      @mixin font-size-default {
+        font-size: 18px;
+      }
+    ",
+                None,
+                "Unexpected duplicate mixin font-size-default",
+                (8, 14, 8, 31),
+            ),
+            reject(
+                "
+      @mixin font-size {
+        font-size: 16px;
+      }
+      @mixin font-size($var) {
+        font-size: $var;
+      }
+    ",
+                None,
+                "Unexpected duplicate mixin font-size",
+                (5, 14, 5, 23),
+            ),
+            reject(
+                "
+      @mixin font-size($property, $value) {
+        #{$property}: $value;
+      }
+      @mixin font-size($var) {
+        font-size: $var;
+      }
+    ",
+                None,
+                "Unexpected duplicate mixin font-size",
+                (5, 14, 5, 23),
+            ),
+            reject(
+                "
+      @mixin font-size {
+        color: blue;
+      }
+
+      .b {
+        @mixin font-size {
+          color: red;
+        }
+        @include font-size;
+      }
+    ",
+                None,
+                "Unexpected duplicate mixin font-size",
+                (7, 16, 7, 25),
+            ),
+            reject(
+                "
+      .b {
+        @mixin font-size {
+          color: blue;
+        }
+        @mixin font-size {
+          color: red;
+        }
+        @include font-size;
+      }
+    ",
+                None,
+                "Unexpected duplicate mixin font-size",
+                (6, 16, 6, 25),
+            ),
+        ];
+        Tester::new(NAME, json!(true), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+}

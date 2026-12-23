@@ -173,3 +173,81 @@ fn direct_interpolation_word(inner: &str) -> Option<(usize, usize)> {
 }
 
 crate::impl_rule_runner!(ScssFunctionCalculationNoInterpolation, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{Tester, reject};
+
+    const NAME: &str = "scss/function-calculation-no-interpolation";
+
+    #[test]
+    fn interpolated_calculation_functions_are_reported() {
+        let pass = [
+            ".a { .b: calc(1 + 1); }",
+            "
+      $c: 1;
+      .a { .b: abc(#{$c} + 1px); }
+      ",
+            "
+      $c: 1;
+      .a { .b: calc(abc(#{$c})); }
+      ",
+            "
+      $c: 1;
+      --test-d: calc(#{$c} + 1);
+      ",
+        ];
+        let fail = [
+            reject(
+                "
+      $c: 1;
+      .a { .b: calc(#{$c} + 1); }
+      ",
+                None,
+                "Unexpected interpolation in \"calc\"",
+                (3, 21, 3, 26),
+            ),
+            reject(
+                "
+      $c: 1;
+      .a { .b: calc(#{$c + 1}); }
+      ",
+                None,
+                "Unexpected interpolation in \"calc\"",
+                (3, 21, 3, 25),
+            ),
+            reject(
+                "
+      $c: 1;
+      .a { .b: calc(max(#{$c})); }
+      ",
+                None,
+                "Unexpected interpolation in \"max\"",
+                (3, 25, 3, 30),
+            ),
+            reject(
+                "
+      $c: 1;
+      .a { .b: min(#{$c} + 1px); }
+      ",
+                None,
+                "Unexpected interpolation in \"min\"",
+                (3, 20, 3, 25),
+            ),
+            reject(
+                "
+      $c: 1;
+      .a { .b: clamp(#{$c} + #{$d}); }
+      ",
+                None,
+                "Unexpected interpolation in \"clamp\"",
+                (3, 22, 3, 27),
+            ),
+        ];
+        Tester::new(NAME, json!(true), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+}

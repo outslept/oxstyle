@@ -85,3 +85,174 @@ impl CssRule for ScssAtMixinParenthesesSpaceBefore {
 }
 
 crate::impl_rule_runner!(ScssAtMixinParenthesesSpaceBefore, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{Tester, reject};
+
+    const NAME: &str = "scss/at-mixin-parentheses-space-before";
+    const EXPECTED: &str = "Expected a single space before parentheses in mixin declaration";
+    const REJECTED: &str = "Unexpected whitespace before parentheses in mixin declaration";
+
+    #[test]
+    fn always_requires_a_single_space_before_parentheses() {
+        let pass = [
+            r#"
+      @mixin foo () {
+      }
+    "#,
+            r#"
+      @mixin foo {
+      }
+    "#,
+            r#"
+      @mixin foo ($links: 10){
+      }
+    "#,
+            r#"
+      @mixin  foo ($n) {
+      }
+    "#,
+            r#"
+      @bar foo ($n) {
+      }
+    "#,
+        ];
+        let fail = [
+            reject(
+                r#"
+      @mixin foo($n) {
+      }
+    "#,
+                Some(
+                    r#"
+      @mixin foo ($n) {
+      }
+    "#,
+                ),
+                EXPECTED,
+                (2, 17, 2, 18),
+            ),
+            reject(
+                r#"
+      @mixin  foo($n) {
+      }
+    "#,
+                Some(
+                    r#"
+      @mixin  foo ($n) {
+      }
+    "#,
+                ),
+                EXPECTED,
+                (2, 18, 2, 19),
+            ),
+            reject(
+                r#"
+      @mixin foo-bar($n) {
+      }
+    "#,
+                Some(
+                    r#"
+      @mixin foo-bar ($n) {
+      }
+    "#,
+                ),
+                EXPECTED,
+                (2, 21, 2, 22),
+            ),
+            reject(
+                "\n      @mixin\n      foo\n      ($n) {\n      }\n    ",
+                Some("\n      @mixin\n      foo ($n) {\n      }\n    "),
+                EXPECTED,
+                (4, 7, 4, 8),
+            ),
+        ];
+        Tester::new(NAME, json!("always"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .with_fix(true)
+            .test();
+    }
+
+    #[test]
+    fn never_rejects_whitespace_before_parentheses() {
+        let pass = [
+            r#"
+      @mixin foo() {
+      }
+    "#,
+            r#"
+      @mixin foo($links: 10){
+      }
+    "#,
+            r#"
+      @mixin  foo($n) {
+      }
+    "#,
+            r#"
+      @bar foo($n) {
+      }
+    "#,
+            r#"
+      @mixin foo-bar() {
+      }
+    "#,
+        ];
+        let fail = [
+            reject(
+                r#"
+      @mixin foo ($n) {
+      }
+    "#,
+                Some(
+                    r#"
+      @mixin foo($n) {
+      }
+    "#,
+                ),
+                REJECTED,
+                (2, 18, 2, 19),
+            ),
+            reject(
+                r#"
+      @mixin foo  ($n) {
+      }
+    "#,
+                Some(
+                    r#"
+      @mixin foo($n) {
+      }
+    "#,
+                ),
+                REJECTED,
+                (2, 19, 2, 20),
+            ),
+            reject(
+                r#"
+      @mixin foo-bar ($n) {
+      }
+    "#,
+                Some(
+                    r#"
+      @mixin foo-bar($n) {
+      }
+    "#,
+                ),
+                REJECTED,
+                (2, 22, 2, 23),
+            ),
+            reject(
+                "\n      @mixin\n      foo\n      ($n) {\n      }\n    ",
+                Some("\n      @mixin\n      foo($n) {\n      }\n    "),
+                REJECTED,
+                (4, 7, 4, 8),
+            ),
+        ];
+        Tester::new(NAME, json!("never"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .with_fix(true)
+            .test();
+    }
+}

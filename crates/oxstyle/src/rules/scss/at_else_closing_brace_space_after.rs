@@ -145,3 +145,161 @@ impl CssRule for ScssAtElseClosingBraceSpaceAfter {
 }
 
 crate::impl_rule_runner!(ScssAtElseClosingBraceSpaceAfter, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{Tester, reject_message};
+
+    const NAME: &str = "scss/at-else-closing-brace-space-after";
+    const EXPECTED: &str = "Expected single space after \"}\" of @else statement";
+    const REJECTED: &str = "Unexpected space after \"}\" of @else statement";
+
+    #[test]
+    fn always_intermediate_requires_a_space_before_the_next_else() {
+        let pass = [
+            r#"a {
+      @if ($x == 1) {}
+      width: 10px;
+    }"#,
+            r#"a {
+      @if ($x == 1) { }
+      @else { }
+      width: 10px;
+    }"#,
+            r#"a {
+      @if ($x == 1) { } @else if ($x ==2) { } @else { }
+    }"#,
+            r#"a {
+      @if ($x == 1) { } @else ($x ==2) {}@include x;
+    }"#,
+        ];
+        let fail = [
+            reject_message(
+                r#"a {
+      @if ($x == 1) { } @else ($x ==2) {
+
+      }@else {}
+    }"#,
+                Some(
+                    r#"a {
+      @if ($x == 1) { } @else ($x ==2) {
+
+      } @else {}
+    }"#,
+                ),
+                EXPECTED,
+            ),
+            reject_message(
+                r#"a {
+      @if ($x == 1) { } @else ($x ==2) {
+
+      }
+      @else { }
+    }"#,
+                Some(
+                    r#"a {
+      @if ($x == 1) { } @else ($x ==2) {
+
+      } @else { }
+    }"#,
+                ),
+                EXPECTED,
+            ),
+            reject_message(
+                r#"a {
+      @if ($x == 1) { } @else ($x ==2) {
+
+      }  @else { }
+    }"#,
+                Some(
+                    r#"a {
+      @if ($x == 1) { } @else ($x ==2) {
+
+      } @else { }
+    }"#,
+                ),
+                EXPECTED,
+            ),
+        ];
+        Tester::new(NAME, json!("always-intermediate"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .with_fix(true)
+            .test();
+    }
+
+    #[test]
+    fn never_intermediate_disallows_whitespace_before_the_next_else() {
+        let pass = [
+            r#"a {
+      @if ($x == 1) {} @else ($x ==2) {}
+      width: 10px;
+    }"#,
+            r#"a {
+      @if ($x == 1) {} @else ($x ==2) {}width: 10px;
+    }"#,
+            r#"a {
+      @if ($x == 1) {} @else ($x ==2) {
+
+      }@else {}
+
+      width: 10px;
+    }"#,
+            r#"a {
+      @if ($x == 1) {} @else ($x ==2) {
+      }@else {}
+    }"#,
+        ];
+        let fail = [
+            reject_message(
+                r#"a {
+      @if ($x == 1) {} @else ($x ==2) {
+
+      } @else {}
+    }"#,
+                Some(
+                    r#"a {
+      @if ($x == 1) {} @else ($x ==2) {
+
+      }@else {}
+    }"#,
+                ),
+                REJECTED,
+            ),
+            reject_message(
+                r#"a {
+      @if ($x == 1) {} @else ($x ==2) {
+
+      }
+      @else { }
+    }"#,
+                Some(
+                    r#"a {
+      @if ($x == 1) {} @else ($x ==2) {
+
+      }@else { }
+    }"#,
+                ),
+                REJECTED,
+            ),
+            reject_message(
+                r#"a {
+      @if ($x == 1) {
+      } @else ($x ==2) {}  @else { }
+    }"#,
+                Some(
+                    r#"a {
+      @if ($x == 1) {
+      } @else ($x ==2) {}@else { }
+    }"#,
+                ),
+                REJECTED,
+            ),
+        ];
+        Tester::new(NAME, json!("never-intermediate"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .with_fix(true)
+            .test();
+    }
+}

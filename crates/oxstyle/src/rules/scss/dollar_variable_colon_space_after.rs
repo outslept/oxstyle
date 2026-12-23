@@ -121,3 +121,236 @@ impl CssRule for ScssDollarVariableColonSpaceAfter {
 }
 
 crate::impl_rule_runner!(ScssDollarVariableColonSpaceAfter, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{Tester, reject_start};
+
+    const NAME: &str = "scss/dollar-variable-colon-space-after";
+
+    #[test]
+    fn always_requires_single_space_after_colon() {
+        let pass = [
+            "a { width:10px }",
+            "a { $var: 10px }",
+            "a { $var : 10px }",
+            "a { $var\n: 10px }",
+            "a { $var\r\n: 10px }",
+            "$var: 10px;",
+            "$var : 10px",
+            "$var: url(data:application/font-woff;...);",
+            "@function ($a:10) {}",
+        ];
+        let fail = [
+            reject_start(
+                "a { $var :10px; }",
+                "a { $var : 10px; }",
+                "Expected single space after \":\"",
+                (1, 10),
+            ),
+            reject_start(
+                "a { $var :  10px; }",
+                "a { $var : 10px; }",
+                "Expected single space after \":\"",
+                (1, 10),
+            ),
+            reject_start(
+                "a { $var :\t10px; }",
+                "a { $var : 10px; }",
+                "Expected single space after \":\"",
+                (1, 10),
+            ),
+            reject_start(
+                "a { $var :\n10px; }",
+                "a { $var : 10px; }",
+                "Expected single space after \":\"",
+                (1, 10),
+            ),
+            reject_start(
+                "a { $var :\r\n10px; }",
+                "a { $var : 10px; }",
+                "Expected single space after \":\"",
+                (1, 10),
+            ),
+            reject_start(
+                "a { $var:10px; }",
+                "a { $var: 10px; }",
+                "Expected single space after \":\"",
+                (1, 9),
+            ),
+            reject_start(
+                "$var :10px;",
+                "$var : 10px;",
+                "Expected single space after \":\"",
+                (1, 6),
+            ),
+            reject_start(
+                "$var :  10px;",
+                "$var : 10px;",
+                "Expected single space after \":\"",
+                (1, 6),
+            ),
+            reject_start(
+                "$var :\t10px;",
+                "$var : 10px;",
+                "Expected single space after \":\"",
+                (1, 6),
+            ),
+            reject_start(
+                "$var :\n10px;",
+                "$var : 10px;",
+                "Expected single space after \":\"",
+                (1, 6),
+            ),
+            reject_start(
+                "$var :\r\n10px;",
+                "$var : 10px;",
+                "Expected single space after \":\"",
+                (1, 6),
+            ),
+            reject_start(
+                "$var:10px;",
+                "$var: 10px;",
+                "Expected single space after \":\"",
+                (1, 5),
+            ),
+        ];
+        Tester::new(NAME, json!("always"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .with_fix(true)
+            .test();
+    }
+
+    #[test]
+    fn never_disallows_space_after_colon() {
+        let pass = [
+            "a { $var:10px }",
+            "a { $var :10px }",
+            "a { $var\n:10px }",
+            "a { $var\r\n:10px }",
+            "$map:(key: value)",
+        ];
+        let fail = [
+            reject_start(
+                "a { $var : 10px; }",
+                "a { $var :10px; }",
+                "Unexpected whitespace after \":\"",
+                (1, 10),
+            ),
+            reject_start(
+                "a { $var:  10px; }",
+                "a { $var:10px; }",
+                "Unexpected whitespace after \":\"",
+                (1, 9),
+            ),
+            reject_start(
+                "a { $var :\t10px; }",
+                "a { $var :10px; }",
+                "Unexpected whitespace after \":\"",
+                (1, 10),
+            ),
+            reject_start(
+                "a { $var :\n10px; }",
+                "a { $var :10px; }",
+                "Unexpected whitespace after \":\"",
+                (1, 10),
+            ),
+            reject_start(
+                "a { $var :\r\n10px; }",
+                "a { $var :10px; }",
+                "Unexpected whitespace after \":\"",
+                (1, 10),
+            ),
+        ];
+        Tester::new(NAME, json!("never"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .with_fix(true)
+            .test();
+    }
+
+    #[test]
+    fn always_single_line_only_checks_single_line_values() {
+        let pass = [
+            "a { $var: 10px }",
+            "$transition: color 1s,\n\twidth 2s;",
+            "$transition:color 1s,\n\twidth 2s;",
+            "$transition:color 1s,\r\n\twidth 2s;",
+            "a { $transition:\tcolor 1s,\n\twidth 2s; }",
+        ];
+        let fail = [
+            reject_start(
+                "a { $var :10px; }",
+                "a { $var : 10px; }",
+                "Expected single space after \":\" with a single-line value",
+                (1, 10),
+            ),
+            reject_start(
+                "a { $var :  10px; }",
+                "a { $var : 10px; }",
+                "Expected single space after \":\" with a single-line value",
+                (1, 10),
+            ),
+            reject_start(
+                "a { $var :\t10px; }",
+                "a { $var : 10px; }",
+                "Expected single space after \":\" with a single-line value",
+                (1, 10),
+            ),
+            reject_start(
+                "a { $var :\n10px; }",
+                "a { $var : 10px; }",
+                "Expected single space after \":\" with a single-line value",
+                (1, 10),
+            ),
+            reject_start(
+                "a { $var:10px; }",
+                "a { $var: 10px; }",
+                "Expected single space after \":\" with a single-line value",
+                (1, 9),
+            ),
+        ];
+        Tester::new(NAME, json!("always-single-line"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .with_fix(true)
+            .test();
+    }
+
+    #[test]
+    fn at_least_one_space_accepts_multiple_spaces() {
+        let pass = [
+            "a { width:10px }",
+            "a { $var: 10px }",
+            "a { $var : 10px }",
+            "a { $var\n: 10px }",
+            "$var: 10px;",
+            "$var:    10px;",
+            "@function ($a:10) {}",
+        ];
+        let fail = [
+            reject_start(
+                "a { $var :10px; }",
+                "a { $var : 10px; }",
+                "Expected at least one space after \":\"",
+                (1, 10),
+            ),
+            reject_start(
+                "$var :10px;",
+                "$var : 10px;",
+                "Expected at least one space after \":\"",
+                (1, 6),
+            ),
+            reject_start(
+                "$var:10px;",
+                "$var: 10px;",
+                "Expected at least one space after \":\"",
+                (1, 5),
+            ),
+        ];
+        Tester::new(NAME, json!("at-least-one-space"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .with_fix(true)
+            .test();
+    }
+}

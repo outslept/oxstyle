@@ -920,3 +920,320 @@ fn is_preceding_operator(string: &str, index: usize) -> bool {
     }
     prev.is_some_and(|i| math_operator_char_type(string, i, false) == "op")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ops(input: &str) -> Vec<&str> {
+        find_operators(input, false)
+            .into_iter()
+            .map(|op| &input[op.start..op.end])
+            .collect()
+    }
+
+    fn ops_after_colon(input: &str) -> Vec<&str> {
+        find_operators(input, true)
+            .into_iter()
+            .map(|op| &input[op.start..op.end])
+            .collect()
+    }
+
+    #[test]
+    fn find_operators_classifies_arithmetic_and_comparisons() {
+        assert_eq!(ops("1 + 2"), ["+"]);
+        assert_eq!(ops("1+2"), ["+"]);
+        assert_eq!(ops("1 +2"), Vec::<&str>::new());
+        assert_eq!(ops_after_colon("1 +2"), ["+"]);
+        assert_eq!(ops("1 - 2"), ["-"]);
+        assert_eq!(ops("1-2"), ["-"]);
+        assert_eq!(ops("1 -2"), Vec::<&str>::new());
+        assert_eq!(ops_after_colon("1 -2"), Vec::<&str>::new());
+        assert_eq!(ops("1- 2"), ["-"]);
+        assert_eq!(ops("1px- 2"), Vec::<&str>::new());
+        assert_eq!(ops("2*3"), ["*"]);
+        assert_eq!(ops("2 * 3"), ["*"]);
+        assert_eq!(ops("2 *3"), ["*"]);
+        assert_eq!(ops("2* 3"), ["*"]);
+
+        assert_eq!(ops("$var != 1"), ["!="]);
+        assert_eq!(ops("$var !=1"), ["!="]);
+        assert_eq!(ops("$var ==1"), ["=="]);
+        assert_eq!(ops("$var >= 1"), [">="]);
+        assert_eq!(ops("$var <= 1"), ["<="]);
+        assert_eq!(ops("$var < 1"), ["<"]);
+        assert_eq!(ops("$var > 1"), [">"]);
+        assert_eq!(ops("$var <1"), ["<"]);
+        assert_eq!(ops("$var = 1"), Vec::<&str>::new());
+
+        assert_eq!(ops("-1"), Vec::<&str>::new());
+        assert_eq!(ops("1 + -2"), ["+"]);
+        assert_eq!(ops("($var + 1)"), ["+"]);
+        assert_eq!(ops("#{1 + 2}"), ["+"]);
+        assert_eq!(ops("\"1 + 2\""), Vec::<&str>::new());
+        assert_eq!(ops("'1 * 2'"), Vec::<&str>::new());
+        assert_eq!(ops("\"escaped \\\" 1+2\""), Vec::<&str>::new());
+        assert_eq!(ops("\"#{1 + 2}\""), ["+"]);
+        assert_eq!(ops("calc(1px + 2px)"), ["+"]);
+        assert_eq!(ops("calc(1px+2px)"), ["+"]);
+        assert_eq!(ops("url(\"x+1\")"), Vec::<&str>::new());
+        assert_eq!(ops("url(a+b.png)"), ["+"]);
+        assert_eq!(ops("1 + \"text\""), ["+"]);
+        assert_eq!(ops("1 + \"text + more\""), ["+"]);
+        assert_eq!(ops("a (1 + 2)"), ["+"]);
+        assert_eq!(ops("10px -(1 + 1)"), ["-", "+"]);
+        assert_eq!(ops("(10px)- 1"), ["-"]);
+        assert_eq!(ops("type($var)< 1"), ["<"]);
+        assert_eq!(ops("type($var) >1"), [">"]);
+        assert_eq!(ops("attr(data-color type(<color>))"), Vec::<&str>::new());
+        assert_eq!(
+            ops("attr(data-size type(<length> | <percentage>))"),
+            Vec::<&str>::new()
+        );
+        assert_eq!(
+            ops("attr(data-color type(<color>), red)"),
+            Vec::<&str>::new()
+        );
+        assert_eq!(ops("TYPE(<COLOR>) > 1"), [">"]);
+    }
+
+    #[test]
+    fn find_operators_handles_slashes_percent_and_adjacent_tokens() {
+        assert_eq!(ops("10px / 2px"), Vec::<&str>::new());
+        assert_eq!(ops_after_colon("10px / 2px"), ["/"]);
+        assert_eq!(ops("10px/2px"), Vec::<&str>::new());
+        assert_eq!(ops("10px/ 2px"), Vec::<&str>::new());
+        assert_eq!(ops("10px /2px"), Vec::<&str>::new());
+        assert_eq!(ops("(10px)/ 1"), ["/"]);
+        assert_eq!(ops("$var/ 1"), ["/"]);
+        assert_eq!(ops("2px /-fn()"), ["/"]);
+        assert_eq!(ops("2px / fn()"), ["/"]);
+        assert_eq!(ops("url(a/b)"), Vec::<&str>::new());
+        assert_eq!(ops("url(#{1 / 2})"), ["/"]);
+        assert_eq!(ops("1 / 2"), Vec::<&str>::new());
+        assert_eq!(ops_after_colon("1 / 2"), ["/"]);
+        assert_eq!(ops("1/2"), Vec::<&str>::new());
+        assert_eq!(ops_after_colon("1/2"), ["/"]);
+
+        assert_eq!(ops("10 % 2"), Vec::<&str>::new());
+        assert_eq!(ops("10 %2"), ["%"]);
+        assert_eq!(ops("$var% 2"), ["%"]);
+        assert_eq!(ops("fn()% 2"), ["%"]);
+        assert_eq!(ops("(10 + 1)% 2"), ["+", "%"]);
+        assert_eq!(ops("10% 2"), Vec::<&str>::new());
+        assert_eq!(ops("#{1 %1}"), ["%"]);
+        assert_eq!(ops("10 %"), Vec::<&str>::new());
+        assert_eq!(ops("%2"), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn find_operators_handles_multiplication_inside_calls_and_hex() {
+        assert_eq!(ops("foo(1 * 2)"), ["*"]);
+        assert_eq!(ops("foo(* 2)"), ["*"]);
+        assert_eq!(ops("#fff - #000"), ["-"]);
+        assert_eq!(ops("1- #fff"), ["-"]);
+        assert_eq!(ops("#0f0- 1"), ["-"]);
+        assert_eq!(ops("#0f0- #0ff"), ["-"]);
+        assert_eq!(ops("1 -#ffc"), Vec::<&str>::new());
+        assert_eq!(ops("1 -#ffff"), Vec::<&str>::new());
+        assert_eq!(ops("#ff4 -#ffc"), ["-"]);
+        assert_eq!(ops("1 + #ffc"), ["+"]);
+        assert_eq!(ops("1 + $var"), ["+"]);
+        assert_eq!(ops("1 +$var"), ["+"]);
+        assert_eq!(ops_after_colon("1 +$var"), ["+"]);
+        assert_eq!(ops("1 + fn()"), ["+"]);
+        assert_eq!(ops("1 +fn()"), ["+"]);
+        assert_eq!(ops("1 -$var"), ["-"]);
+        assert_eq!(ops_after_colon("1 -$var"), ["-"]);
+        assert_eq!(ops("1 - $var"), ["-"]);
+    }
+
+    #[test]
+    fn character_classifiers_match_their_contexts() {
+        assert_eq!(math_operator_char_type("+", 0, false), "sign");
+        assert_eq!(math_operator_char_type("x+", 1, false), "op");
+        assert_eq!(math_operator_char_type("", 0, false), "char");
+        assert_eq!(math_operator_char_type_for("\\+", 1, '+', false), "char");
+        assert_eq!(math_operator_char_type_for("x", 0, 'x', false), "char");
+
+        assert!(is_string_after("\"x\""));
+        assert!(is_string_after("'x'"));
+        assert!(is_string_after("abc"));
+        assert!(is_string_after("-foo"));
+        assert!(is_string_after("foo)"));
+        assert!(is_string_after("foo, bar"));
+        assert!(is_string_after("foo "));
+        assert!(!is_string_after(""));
+        assert!(!is_string_after("1"));
+        assert!(!is_string_after("foo+bar"));
+        assert!(!is_string_after("-"));
+        assert!(is_string_after("--foo"));
+        assert!(is_string_after("-_foo"));
+
+        assert_eq!(number_prefix("123"), Some((3, false)));
+        assert_eq!(number_prefix(".5"), Some((2, false)));
+        assert_eq!(number_prefix("1.5"), Some((3, false)));
+        assert_eq!(number_prefix("1."), Some((1, false)));
+        assert_eq!(number_prefix(".x"), None);
+        assert_eq!(number_prefix("."), None);
+        assert_eq!(number_prefix("+5"), Some((1, true)));
+        assert_eq!(number_prefix("--5"), Some((1, true)));
+        assert_eq!(number_prefix("x"), None);
+
+        assert!(is_number_after("2").is && !is_number_after("2").ops_between);
+        assert!(!is_number_after("2px").is);
+        assert!(is_number_after("2 ").is);
+        assert!(is_number_after("2)").is);
+        assert!(is_number_after("2}").is);
+        assert!(is_number_after("2,").is);
+        assert!(is_number_after("+2").is && is_number_after("+2").ops_between);
+        assert!(!is_number_after("").is);
+
+        assert!(is_value_with_unit_after("2px").is);
+        assert!(is_value_with_unit_after("2px)").is);
+        assert!(!is_value_with_unit_after("2 px").is);
+        assert!(is_value_with_unit_after("2px foo").is);
+        assert!(!is_value_with_unit_after("2").is);
+        assert!(!is_value_with_unit_after("2px!").is);
+
+        assert!(is_number_before("1"));
+        assert!(is_number_before(" 1"));
+        assert!(is_number_before("1.5"));
+        assert!(is_number_before(".5"));
+        assert!(is_number_before("(1"));
+        assert!(is_number_before("/1"));
+        assert!(is_number_before("a 1"));
+        assert!(!is_number_before("a1"));
+        assert!(!is_number_before("1."));
+        assert!(!is_number_before(""));
+        assert!(!is_number_before("a-1"));
+
+        assert!(is_value_with_unit_before("1px"));
+        assert!(is_value_with_unit_before("1.5px"));
+        assert!(is_value_with_unit_before("a 1px"));
+        assert!(!is_value_with_unit_before("foo"));
+        assert!(!is_value_with_unit_before("1"));
+        assert!(!is_value_with_unit_before("a1px"));
+
+        assert!(is_variable_after("$var").is);
+        assert!(is_variable_after("+$var").is && is_variable_after("+$var").ops_between);
+        assert!(!is_variable_after("foo").is);
+        assert!(is_variable_before("$var"));
+        assert!(is_variable_before("a + $var"));
+        assert!(!is_variable_before("var"));
+
+        assert!(is_function_after("fn()").is);
+        assert!(is_function_after("fn(").is);
+        assert!(is_function_after("+ fn(").is && is_function_after("+ fn(").ops_between);
+        assert!(is_function_after("+fn(").is);
+        assert!(!is_function_after("1").is);
+        assert!(is_function_before("fn()"));
+        assert!(is_function_before("fn() "));
+        assert!(is_function_before("a.b()"));
+        assert!(!is_function_before("fn("));
+
+        assert!(is_hex_color_after("#fff"));
+        assert!(is_hex_color_after("#ffffff"));
+        assert!(is_hex_color_after("#fff)"));
+        assert!(is_hex_color_after("#fff+"));
+        assert!(!is_hex_color_after("#ff"));
+        assert!(!is_hex_color_after("#ffff"));
+        assert!(!is_hex_color_after("#ggg"));
+        assert!(is_hex_color_before("#fff"));
+        assert!(!is_hex_color_before("a #fff"));
+        assert!(is_hex_color_before("a/#fff"));
+        assert!(!is_hex_color_before("a#fff"));
+        assert!(!is_hex_color_before("#ffff"));
+        assert!(!is_hex_color_before("a #ffffff"));
+        assert!(is_hex_color_before("a+#ffffff"));
+
+        assert!(is_preceding_operator("1 + 2", 4));
+        assert!(!is_preceding_operator("a ", 2));
+        assert!(!is_preceding_operator("", 0));
+
+        assert!(is_at_start(" + 1", 1));
+        assert!(is_at_start("(+1)", 1));
+        assert!(!is_at_start("1+1", 1));
+        assert!(is_at_end("1 + ", 2));
+        assert!(is_at_end("1+)", 2));
+        assert!(!is_at_end("1 + 2", 2));
+
+        assert!(is_inside_parens("( 1 + 2 )", 5));
+        assert!(!is_inside_parens("1 + 2", 2));
+        assert!(is_inside_interpolation("#{1 + 2}", 5));
+        assert!(!is_inside_interpolation("#{1} + 2", 5));
+        assert!(!is_inside_interpolation("1 + 2", 2));
+
+        assert!(is_interpolation_after("#{x}").is);
+        assert!(is_interpolation_after("+ #{").is && is_interpolation_after("+ #{").ops_between);
+        assert!(!is_interpolation_after("foo").is);
+        assert!(is_parens_after("(1)").is);
+        assert!(is_parens_after("+ (1)").is && is_parens_after("+ (1)").ops_between);
+        assert!(!is_parens_after("x").is);
+        assert!(is_parens_before("(x)"));
+        assert!(is_parens_before("(x) "));
+        assert!(!is_parens_before("x"));
+        assert!(is_interpolation_before("x}").is);
+        assert!(is_interpolation_before("x} +").is && is_interpolation_before("x} +").ops_between);
+        assert!(!is_interpolation_before("x").is);
+
+        assert!(is_comparison_operator_before("a >= "));
+        assert!(is_comparison_operator_before("a <= "));
+        assert!(is_comparison_operator_before("a != "));
+        assert!(is_comparison_operator_before("a == "));
+        assert!(is_comparison_operator_before("a < "));
+        assert!(is_comparison_operator_before("a > "));
+        assert!(!is_comparison_operator_before("a + "));
+        assert!(!is_comparison_operator_before("a"));
+
+        assert!(is_no_operand_before("(& + 1", 3));
+        assert!(is_no_operand_before("a{& + 1", 4));
+        assert!(is_no_operand_before("a,& + 1", 4));
+        assert!(is_no_operand_before("a]& + 1", 4));
+        assert!(is_no_operand_before(" + 1", 1));
+        assert!(!is_no_operand_before("a + 1", 2));
+    }
+
+    #[test]
+    fn function_call_detection_and_names() {
+        let inner = is_inside_function_call("calc(1 + 2)", 7);
+        assert!(inner.is);
+        assert_eq!(inner.fn_name, Some("calc"));
+        let inner = is_inside_function_call("foo.bar(1 + 2)", 11);
+        assert!(inner.is);
+        assert_eq!(inner.fn_name, Some("bar"));
+        let inner = is_inside_function_call("1é foo(1 + 2)", 10);
+        assert!(inner.is);
+        assert_eq!(inner.fn_name, Some("foo"));
+        assert!(!is_inside_function_call("1 + 2", 2).is);
+        assert!(!is_inside_function_call("calc(1 + 2", 7).is);
+        assert!(is_inside_type_function_call("attr(type(<color>))", 10));
+        assert!(is_inside_type_function_call("type(<color>)", 5));
+        assert!(!is_inside_type_function_call("xtype(<color>)", 6));
+        assert!(!is_inside_type_function_call("type(x) < 1", 9));
+
+        assert_eq!(function_name_in_ascii_before("foo(1"), Some("foo"));
+        assert_eq!(function_name_in_ascii_before("foo:bar(1"), Some(":bar"));
+        assert_eq!(function_name_in_ascii_before("x calc(1"), Some("calc"));
+        assert_eq!(function_name_in_ascii_before("foo(bar(1"), Some("bar"));
+        assert_eq!(function_name_in_ascii_before("x"), None);
+        assert_eq!(function_name_in_ascii_before("foo(-1"), Some("foo"));
+        assert!(has_star_call("foo(*)", "foo"));
+        assert!(!has_star_call("foo(*)", "bar"));
+        assert!(!has_star_call("foo(*)", ""));
+        assert!(!has_star_call("foo( * )", "foo"));
+        assert!(!has_star_call("foo(*", "foo"));
+        assert!(!has_star_call("foo()", "foo"));
+        assert!(has_star_call("xfoo(*) foo(*)", "foo"));
+    }
+
+    #[test]
+    fn leading_operator_scanner_and_number_prefixes() {
+        assert_eq!(scan_leading_operators(" +*- 5"), ("5", true));
+        assert_eq!(scan_leading_operators("5"), ("5", false));
+        assert_eq!(scan_leading_operators("  "), ("", false));
+        assert_eq!(number_prefix("-  .5px"), Some((2, true)));
+        assert_eq!(number_prefix("+12.25"), Some((5, true)));
+        assert_eq!(number_prefix("1.a"), Some((1, false)));
+    }
+}

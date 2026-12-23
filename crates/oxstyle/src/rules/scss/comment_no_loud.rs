@@ -56,3 +56,85 @@ impl CssRule for ScssCommentNoLoud {
 }
 
 crate::impl_rule_runner!(ScssCommentNoLoud, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{Tester, reject_start};
+
+    const NAME: &str = "scss/comment-no-loud";
+    const MESSAGE: &str = "Expected // for comments instead of /*";
+
+    #[test]
+    fn loud_comments_are_reported() {
+        let pass = [
+            "// comment",
+            "//* comment",
+            "
+      .foo { // comment
+        a: b; // comment /* not loud */
+      }
+    ",
+        ];
+        let fail = [
+            reject_start(
+                "
+      /* comment */
+    ",
+                None,
+                MESSAGE,
+                (2, 7),
+            ),
+            reject_start(
+                "
+        /* comment line 1
+           comment line 2
+        */
+    ",
+                None,
+                MESSAGE,
+                (2, 9),
+            ),
+            reject_start(
+                "
+      i {
+        font-style: italic;
+      }
+
+      /* comment line */
+
+      b {
+        font-weight: bold;
+      }
+    ",
+                None,
+                MESSAGE,
+                (6, 7),
+            ),
+            reject_start(
+                "
+      .foo { /* comment */
+        a: b;
+      }
+    ",
+                None,
+                MESSAGE,
+                (2, 14),
+            ),
+            reject_start(
+                "
+      .foo {
+        a: b; /* comment */
+      }
+    ",
+                None,
+                MESSAGE,
+                (3, 15),
+            ),
+        ];
+        Tester::new(NAME, json!(true), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+}

@@ -179,4 +179,99 @@ mod tests {
             .with_custom_syntax("postcss-scss")
             .test();
     }
+
+    #[test]
+    fn null_guards_and_identifiers_are_accepted() {
+        let pass = [
+            "a {
+      @if $x {}
+    }",
+            "a {
+      @if not $x {}
+    }",
+            "a {
+      @if $x != null and $x > 1 {}
+    }",
+            "a {
+      @if $x!=null and $x > 1 {}
+    }",
+            "a {
+      @if $x == nullable {}
+    }",
+            "a {
+      @if $x == null-ish {}
+    }",
+            "a {
+      @if $x == \"null\" {}
+    }",
+            "a {
+      @if $x {}
+      @else if not $y {}
+    }",
+        ];
+        Tester::new(NAME, json!(true), pass, &[])
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn null_comparison_positions_match_stylelint() {
+        use crate::tester::reject;
+
+        let fail = [
+            reject(
+                "a {
+      @if $x == null {}
+    }",
+                None,
+                "Expected @if not statement rather than @if statement == null",
+                (2, 11, 2, 21),
+            ),
+            reject(
+                "a {
+      @if $x != null {}
+    }",
+                None,
+                "Expected @if statement rather than @if statement != null",
+                (2, 11, 2, 21),
+            ),
+            reject(
+                "a {
+      @if $x==null {}
+    }",
+                None,
+                "Expected @if not statement rather than @if statement == null",
+                (2, 11, 2, 19),
+            ),
+            reject(
+                "a {
+      @if $x !=null {}
+    }",
+                None,
+                "Expected @if statement rather than @if statement != null",
+                (2, 11, 2, 20),
+            ),
+            reject(
+                "a {
+      @if $x {}
+      @else if $y == null {}
+    }",
+                None,
+                "Expected @if not statement rather than @if statement == null",
+                (3, 16, 3, 26),
+            ),
+            reject(
+                "a {
+      @if $x {}
+      @else if $y != null {}
+    }",
+                None,
+                "Expected @if statement rather than @if statement != null",
+                (3, 16, 3, 26),
+            ),
+        ];
+        Tester::new(NAME, json!(true), [], fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
 }

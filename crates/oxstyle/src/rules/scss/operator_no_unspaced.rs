@@ -394,7 +394,9 @@ mod tests {
     use serde_json::json;
 
     use super::mask_comments;
-    use crate::tester::Tester;
+    use crate::tester::{Tester, reject, reject_message};
+
+    const NAME: &str = "scss/operator-no-unspaced";
 
     #[test]
     fn masks_line_comments_but_keeps_protocol_slashes() {
@@ -406,20 +408,284 @@ mod tests {
             mask_comments("url(https://example.com/a+b)"),
             "url(https://example.com/a+b)"
         );
+        assert_eq!(
+            mask_comments("a { /* 1+2 */ color: red; }"),
+            "a {           color: red; }"
+        );
+        assert_eq!(mask_comments("a { color: red; }"), "a { color: red; }");
+        let masked = mask_comments("\"// not a comment\" /* x+1 */");
+        assert_eq!(masked.len(), "\"// not a comment\" /* x+1 */".len());
+        assert!(!masked.contains('+'));
+        assert!(!masked.contains("/*"));
+        assert_eq!(
+            mask_comments("\"escaped \\\" // still string\""),
+            "\"escaped \\\" // still string\""
+        );
     }
 
     #[test]
     fn operators_inside_comments_and_urls_are_ignored() {
         Tester::new(
-            "scss/operator-no-unspaced",
+            NAME,
             json!(true),
             [
                 "a { width: calc(1px + 2px); // comment 1+2\n }",
                 "a { width: 1px + 2px; /* comment 1+2 */ }",
+                "a { width: 1px + 2px; }",
+                "a { width: 1px + 2px; } /* trailing */",
             ],
             [],
         )
         .with_custom_syntax("postcss-scss")
         .test();
+    }
+
+    #[test]
+    fn accepted_spacing_and_contexts() {
+        let pass = [
+            "a { width: 1 +1; }",
+            "a { width: s1- +1; }",
+            "a { width: 1px +1px; }",
+            "a { width: 1px- +1px; }",
+            "a { width: #{$var} +1; }",
+            ":root { --foo: '{{}}'; }",
+            "@font-face { unicode-range: U+26; }",
+            "a { width: 1 -1; }",
+            "a { width: (1 -1); }",
+            "a { width: 1px -1px; }",
+            "a { width: 1px - 1px; }",
+            "a { width: 10%; }",
+            "a { width: 10% 2; }",
+            "a { width: 10% -2; }",
+            "a { width: 10% - 2; }",
+            "a { width: #{$var} %2; }",
+            "a { width: $var %#{2}; }",
+            "a { width: $var-1; }",
+            "a { width: #{$var-1px}; }",
+            "a { width: \"10*1\"; }",
+            "a { width: '10* 1'; }",
+            "@forward \"src/list\" as list-*;",
+            "@use \"src/corners\" as *;",
+            ".container { @at-root * { color: red; } }",
+            ".element { @supports selector(:has(*)) { opacity: 0; } }",
+            "@scope([class*=\"my-selector-\"]) { :scope { --d-font-size-base: 14; } }",
+            "p>p { color: red; }",
+            "p+p { color: red; }",
+            "a { background-color: red; }",
+            ".class#{1 + 1}name { color: red; }",
+            "a { width: 1 --a; }",
+            "a { width: 1--a; }",
+            "a { width: 1px-- 1px; }",
+            "a { width: #fac --#365; }",
+            "a { width: $var---; }",
+            "a { width: 8px/2px; }",
+            "a { width: 8px/2px -5px; }",
+            "a { width: 8px/2px -ss; }",
+            "a { width: (8px/2px -5); }",
+            "a { width: 8px/2px-#{$var}; }",
+            "a { width: 8px/2px- $var; }",
+            "a { transform: translate(-50%, -$no-ui-slider-height); }",
+            "a { width: \"10 \\\" 10*1\"; }",
+            "a { width: 1 -\n  a; }",
+            "a { width: 1\n- a; }",
+            "a { color: attr(data-color type(<color>)); }",
+            "a { width: attr(data-size type(<length> | <percentage>)); }",
+            "a { width: 10% /2; }",
+            "a { width: 10 -1px; }",
+        ];
+        Tester::new(NAME, json!(true), pass, [])
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn unspaced_operators_are_reported() {
+        let fail = [
+            reject(
+                "a { width: 1+ 1; }",
+                None,
+                "Expected single space before \"+\"",
+                (1, 13, 1, 14),
+            ),
+            reject_message(
+                "a { width: 10px -(1 + 1); }",
+                None,
+                "Expected single space after \"-\"",
+            ),
+            reject_message(
+                "a { width: (10px)- 1; }",
+                None,
+                "Expected single space before \"-\"",
+            ),
+            reject_message(
+                "a { width: (10px)/ 1; }",
+                None,
+                "Expected single space before \"/\"",
+            ),
+            reject_message(
+                "a { width: 10px /(1 + 1); }",
+                None,
+                "Expected single space after \"/\"",
+            ),
+            reject_message(
+                "a { width: 10* 1; }",
+                None,
+                "Expected single space before \"*\"",
+            ),
+            reject_message(
+                "a { width: 10 *1; }",
+                None,
+                "Expected single space after \"*\"",
+            ),
+            reject_message(
+                "a { width: 10 %2; }",
+                None,
+                "Expected single space after \"%\"",
+            ),
+            reject_message(
+                "a { width: $var% 2; }",
+                None,
+                "Expected single space before \"%\"",
+            ),
+            reject_message(
+                "a { width: fn()% 2; }",
+                None,
+                "Expected single space before \"%\"",
+            ),
+            reject_message(
+                "a { width: (10 + 1)% 2; }",
+                None,
+                "Expected single space before \"%\"",
+            ),
+            reject_message(
+                "a { width: 1  - 1; }",
+                None,
+                "Expected single space before \"-\"",
+            ),
+            reject_message(
+                "a { width: 1 -  1; }",
+                None,
+                "Expected single space after \"-\"",
+            ),
+            reject_message(
+                "a { width: $var !=1; }",
+                None,
+                "Expected single space after \"!=\"",
+            ),
+            reject_message(
+                "a { width: $var< 1; }",
+                None,
+                "Expected single space before \"<\"",
+            ),
+            reject_message(
+                "a { width: $var >1; }",
+                None,
+                "Expected single space after \">\"",
+            ),
+            reject_message(
+                "a { width: $var ==1; }",
+                None,
+                "Expected single space after \"==\"",
+            ),
+            reject_message(
+                "a { width: string== string; }",
+                None,
+                "Expected single space before \"==\"",
+            ),
+            reject_message(
+                "a { width: string >=1; }",
+                None,
+                "Expected single space after \">=\"",
+            ),
+            reject_message(
+                "a { width: string <=1; }",
+                None,
+                "Expected single space after \"<=\"",
+            ),
+            reject_message(
+                "a { width: type($var)< 1; }",
+                None,
+                "Expected single space before \"<\"",
+            ),
+            reject_message(
+                ".class#{1 +1}name { color: red; }",
+                None,
+                "Expected single space after \"+\"",
+            ),
+            reject_message(
+                "p { background-#{\"col\" +\"or\"}: red; }",
+                None,
+                "Expected single space after \"+\"",
+            ),
+            reject_message(
+                "a { width: \"#{10 %1}\"; }",
+                None,
+                "Expected single space after \"%\"",
+            ),
+            reject_message(
+                "a { width: 1 -\n\n  a+ 1; }",
+                None,
+                "Expected single space before \"+\"",
+            ),
+            reject_message(
+                "a { width: $var/ 1; }",
+                None,
+                "Expected single space before \"/\"",
+            ),
+            reject_message(
+                "a { width: 2px/ fn(); }",
+                None,
+                "Expected single space before \"/\"",
+            ),
+        ];
+        Tester::new(NAME, json!(true), [], fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn at_rule_params_and_media_urls_are_checked() {
+        let fail = [
+            reject_message(
+                "@if $a ==1 { a { color: red; } }",
+                None,
+                "Expected single space after \"==\"",
+            ),
+            reject_message(
+                "@include foo(1+ 2);",
+                None,
+                "Expected single space before \"+\"",
+            ),
+        ];
+        Tester::new(NAME, json!(true), [], fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn data_uris_and_ignored_at_rules_are_skipped() {
+        let pass = [
+            "div { background: url(data:image/png;base64,iVBOR////+LBpLMAA); }",
+            "@forward \"foo\" as list-*;",
+            "@use \"foo\" as *;",
+            "@at-root * { color: red; }",
+            "@scope ([class*=\"x\"]) { a { color: red; } }",
+            "@apply *:w-full;",
+            "@custom-variant dark (&:where(.dark, .dark *));",
+            "@reference \"foo\";",
+            "@source \"foo\";",
+            "@theme(--color-red-500: #ef4444);",
+            "@utility foo-*;",
+            "@variant foo;",
+            "@media screen and (min-width: 10px) { a { color: red; } }",
+        ];
+        let fail = [reject_message(
+            "@media (min-width: calc(1px+ 2px)) { a { color: red; } }",
+            None,
+            "Expected single space before \"+\"",
+        )];
+        Tester::new(NAME, json!(true), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
     }
 }

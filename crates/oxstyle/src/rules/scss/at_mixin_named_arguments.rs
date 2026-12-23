@@ -110,3 +110,307 @@ impl CssRule for ScssAtMixinNamedArguments {
 }
 
 crate::impl_rule_runner!(ScssAtMixinNamedArguments, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{Tester, reject, reject_warnings};
+
+    const NAME: &str = "scss/at-mixin-named-arguments";
+    const EXPECTED: &str = "Expected a named parameter to be used in at-include call";
+    const REJECTED: &str = "Unexpected a named parameter in at-include call";
+
+    #[test]
+    fn always_requires_named_arguments() {
+        let pass = [
+            r#"
+      .b {
+        @include reset;
+      }
+      "#,
+            r#"
+      .b {
+        @include reset();
+      }
+      "#,
+            r#"
+      .b {
+        @include reset($value: 40px);
+      }
+      "#,
+            r#"
+      .b {
+        @include reset(
+          $value: 40px,
+          $second-value: 10px,
+          $color: 'black'
+        );
+      }
+      "#,
+            r#"
+      @include reset($value: 40px);
+      "#,
+        ];
+        let fail = [
+            reject(
+                r#"
+      .b {
+        @include reset(40px);
+      }
+    "#,
+                None,
+                EXPECTED,
+                (3, 24, 3, 28),
+            ),
+            reject(
+                r#"
+      .b {
+        @include reset($duration);
+      }
+    "#,
+                None,
+                EXPECTED,
+                (3, 24, 3, 33),
+            ),
+            reject_warnings(
+                r#"
+      .b {
+        @include reset(40px, 10px);
+      }
+    "#,
+                None,
+                vec![(EXPECTED, (3, 24, 3, 28)), (EXPECTED, (3, 30, 3, 34))],
+            ),
+            reject_warnings(
+                r#"
+      .b {
+        @include reset(
+          40px,
+          10px
+        );
+      }
+    "#,
+                None,
+                vec![(EXPECTED, (4, 11, 4, 15)), (EXPECTED, (5, 11, 5, 15))],
+            ),
+            reject_warnings(
+                r#"
+      .b {
+        @include reset($value: 40px, 10px, 'black');
+      }
+    "#,
+                None,
+                vec![(EXPECTED, (3, 38, 3, 42)), (EXPECTED, (3, 44, 3, 51))],
+            ),
+            reject_warnings(
+                r#"
+      .b {
+        @include reset(40px, $value: 10px, 'black');
+      }
+    "#,
+                None,
+                vec![(EXPECTED, (3, 24, 3, 28)), (EXPECTED, (3, 44, 3, 51))],
+            ),
+            reject(
+                r#"
+      @include reset(40px);
+    "#,
+                None,
+                EXPECTED,
+                (2, 22, 2, 26),
+            ),
+        ];
+        Tester::new(NAME, json!("always"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn never_disallows_named_arguments() {
+        let pass = [
+            r#"
+      .b {
+        @include reset;
+      }
+      "#,
+            r#"
+      .b {
+        @include reset();
+      }
+      "#,
+            r#"
+      .b {
+        @include reset(40px, 10px);
+      }
+      "#,
+            r#"
+      .b {
+        @include reset(
+          40px,
+          10px
+        );
+      }
+      "#,
+            r#"
+      .b {
+        @include reset($duration);
+      }
+      "#,
+            r#"
+      @include reset(40px);
+      "#,
+        ];
+        let fail = [
+            reject(
+                r#"
+      .b {
+        @include reset($value: 40px);
+      }
+      "#,
+                None,
+                REJECTED,
+                (3, 24, 3, 36),
+            ),
+            reject(
+                r#"
+      .b {
+        @include reset($value: $other-value);
+      }
+      "#,
+                None,
+                REJECTED,
+                (3, 24, 3, 44),
+            ),
+            reject(
+                r#"
+      .b {
+        @include reset($value: #{$other-value});
+      }
+      "#,
+                None,
+                REJECTED,
+                (3, 24, 3, 47),
+            ),
+            reject(
+                r#"
+      .b {
+        @include animation($duration: 30 * 25ms);
+      }
+      "#,
+                None,
+                REJECTED,
+                (3, 28, 3, 48),
+            ),
+            reject_warnings(
+                r#"
+      .b {
+        @include reset($value: 40px, $second-value: 10px, $color: 'black');
+      }
+      "#,
+                None,
+                vec![
+                    (REJECTED, (3, 24, 3, 36)),
+                    (REJECTED, (3, 38, 3, 57)),
+                    (REJECTED, (3, 59, 3, 74)),
+                ],
+            ),
+            reject(
+                r#"
+      .b {
+        @include reset(40px, $value: 10px, 'black');
+      }
+    "#,
+                None,
+                REJECTED,
+                (3, 30, 3, 42),
+            ),
+        ];
+        Tester::new(NAME, json!("never"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn ignore_single_argument_skips_calls_with_one_argument() {
+        let pass = [
+            r#"
+      .b {
+        @include reset;
+      }
+      "#,
+            r#"
+      .b {
+        @include reset();
+      }
+      "#,
+            r#"
+      .b {
+        @include reset(40px);
+      }
+    "#,
+            r#"
+      .b {
+        @include reset($value: 40px);
+      }
+      "#,
+        ];
+        let fail = [reject(
+            r#"
+      .b {
+        @include reset($value: 40px, 10px);
+      }
+    "#,
+            None,
+            EXPECTED,
+            (3, 38, 3, 42),
+        )];
+        Tester::new(
+            NAME,
+            json!(["always", { "ignore": ["single-argument"] }]),
+            pass,
+            fail,
+        )
+        .with_custom_syntax("postcss-scss")
+        .test();
+
+        let pass = [
+            r#"
+      .b {
+        @include reset;
+      }
+      "#,
+            r#"
+      .b {
+        @include reset(40px);
+      }
+    "#,
+            r#"
+      .b {
+        @include reset($value: 40px);
+      }
+      "#,
+        ];
+        let fail = [reject_warnings(
+            r#"
+      .b {
+        @include reset($value: 40px, $second-value: 10px, $color: 'black');
+      }
+      "#,
+            None,
+            vec![
+                (REJECTED, (3, 24, 3, 36)),
+                (REJECTED, (3, 38, 3, 57)),
+                (REJECTED, (3, 59, 3, 74)),
+            ],
+        )];
+        Tester::new(
+            NAME,
+            json!(["never", { "ignore": "single-argument" }]),
+            pass,
+            fail,
+        )
+        .with_custom_syntax("postcss-scss")
+        .test();
+    }
+}

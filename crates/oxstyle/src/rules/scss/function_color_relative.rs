@@ -108,3 +108,173 @@ impl CssRule for ScssFunctionColorRelative {
 }
 
 crate::impl_rule_runner!(ScssFunctionColorRelative, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{Tester, reject};
+
+    const NAME: &str = "scss/function-color-relative";
+    const MESSAGE: &str = "Expected the scale-color function to be used";
+
+    #[test]
+    fn deprecated_color_functions_are_reported() {
+        let pass = [
+            "
+        p {
+          color: scale-color(blue, $alpha: -40%);
+        }
+      ",
+            "
+        p {
+          filter: saturate(50%);
+        }
+      ",
+            "
+        p {
+          filter: drop-shadow(0 0 5px black) saturate(50%);
+        }
+      ",
+            "
+        p {
+          color: rgb(0, 0, 0);
+        }
+      ",
+        ];
+        let fail = [
+            reject(
+                "
+        p {
+          color: saturate(blue, 20%);
+        }
+      ",
+                None,
+                MESSAGE,
+                (3, 18, 3, 26),
+            ),
+            reject(
+                "
+        p {
+          color: desaturate(blue, 20%);
+        }
+      ",
+                None,
+                MESSAGE,
+                (3, 18, 3, 28),
+            ),
+            reject(
+                "
+        p {
+          color: darken(blue, .2);
+        }
+      ",
+                None,
+                MESSAGE,
+                (3, 18, 3, 24),
+            ),
+            reject(
+                "
+        p {
+          color: lighten(blue, .2);
+        }
+      ",
+                None,
+                MESSAGE,
+                (3, 18, 3, 25),
+            ),
+            reject(
+                "
+        p {
+          color: opacify(blue, .2);
+        }
+      ",
+                None,
+                MESSAGE,
+                (3, 18, 3, 25),
+            ),
+            reject(
+                "
+        p {
+          color: fade-in(blue, .2);
+        }
+      ",
+                None,
+                MESSAGE,
+                (3, 18, 3, 25),
+            ),
+            reject(
+                "
+        p {
+          color: transparentize(blue, .2);
+        }
+      ",
+                None,
+                MESSAGE,
+                (3, 18, 3, 32),
+            ),
+            reject(
+                "
+        p {
+          color: fade-out(blue, .2);
+        }
+      ",
+                None,
+                MESSAGE,
+                (3, 18, 3, 26),
+            ),
+        ];
+        Tester::new(NAME, json!(true), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn color_functions_inside_drop_shadow_filter_are_reported() {
+        let fail = [
+            reject(
+                "
+        p {
+          filter: drop-shadow(0 0 5px saturate(red, 50%));
+        }
+      ",
+                None,
+                MESSAGE,
+                (3, 39, 3, 47),
+            ),
+            reject(
+                "
+        p {
+          filter: contrast(175%) drop-shadow(0 0 5px saturate(red, 50%));
+        }
+      ",
+                None,
+                MESSAGE,
+                (3, 54, 3, 62),
+            ),
+            reject(
+                "
+        p {
+          filter: saturate(50%) drop-shadow(0 0 5px saturate(red, 50%));
+        }
+      ",
+                None,
+                MESSAGE,
+                (3, 53, 3, 61),
+            ),
+            reject(
+                "
+        p {
+          filter: drop-shadow(0 0 5px saturate(red, 50%)) saturate(50%);
+        }
+      ",
+                None,
+                MESSAGE,
+                (3, 39, 3, 47),
+            ),
+        ];
+        Tester::new(NAME, json!(true), [], fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+}

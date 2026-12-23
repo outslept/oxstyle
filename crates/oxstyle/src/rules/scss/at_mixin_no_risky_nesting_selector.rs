@@ -107,3 +107,83 @@ fn has_nested_parent_selector(selectors: &str) -> bool {
 }
 
 crate::impl_rule_runner!(ScssAtMixinNoRiskyNestingSelector, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{ScssAtMixinNoRiskyNestingSelector, has_nested_parent_selector};
+    use crate::rules::CssRule;
+    use crate::tester::{Tester, reject, reject_message};
+
+    const NAME: &str = "scss/at-mixin-no-risky-nesting-selector";
+    const MESSAGE: &str = "Unexpected nested parent selector in @mixin rule";
+
+    #[test]
+    fn configuration_requires_true() {
+        let on = json!(true);
+        let off = json!(false);
+        assert!(ScssAtMixinNoRiskyNestingSelector::from_configuration(Some(&on), None).is_some());
+        assert!(ScssAtMixinNoRiskyNestingSelector::from_configuration(Some(&off), None).is_none());
+        assert!(ScssAtMixinNoRiskyNestingSelector::from_configuration(None, None).is_none());
+    }
+
+    #[test]
+    fn nested_parent_selector_helper_matches_stylelint() {
+        assert!(has_nested_parent_selector(".baz &"));
+        assert!(has_nested_parent_selector("& .qux, .baz & .quux"));
+        assert!(has_nested_parent_selector("& &"));
+        assert!(!has_nested_parent_selector("&"));
+        assert!(!has_nested_parent_selector("& .b"));
+        assert!(!has_nested_parent_selector("&.context"));
+        assert!(!has_nested_parent_selector(".bar, &.baz"));
+        assert!(!has_nested_parent_selector(".bar"));
+    }
+
+    #[test]
+    fn safe_nesting_is_accepted() {
+        let pass = [
+            ".parent {\n  color: blue;\n  & .b {\n    color: red;\n  }\n}",
+            ".bar {\n  .parent {\n    color: blue;\n    & .context {\n      color: red;\n    }\n  }\n}",
+            "@mixin foo {\n  &.context {\n    color: red;\n  }\n}",
+            "@mixin foo {\n  .bar & {\n    color: red;\n  }\n}",
+            "@mixin foo {\n  .parent {\n    .bar, & {\n      color: red;\n    }\n  }\n}",
+            "@mixin foo {\n  .bar {\n    .baz {\n      color: red;\n    }\n  }\n}",
+            ".parent {\n  .context & {\n    color: red;\n  }\n}",
+        ];
+        Tester::new(NAME, json!(true), pass, [])
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn nested_parent_selector_in_mixin_is_reported() {
+        let pass = ["@mixin foo {\n  .bar {\n    color: blue;\n  }\n}"];
+        let fail = [
+            reject(
+                "@mixin foo {\n  .bar {\n    .baz & {\n      color: red;\n    }\n  }\n}",
+                None,
+                MESSAGE,
+                (3, 5, 5, 6),
+            ),
+            reject_message(
+                "@mixin foo {\n  .bar {\n    & .qux, .baz & .quux {\n      color: red;\n    }\n  }\n}",
+                None,
+                MESSAGE,
+            ),
+            reject_message(
+                "@mixin foo {\n  .bar {\n    & .qux & {\n      color: red;\n    }\n  }\n}",
+                None,
+                MESSAGE,
+            ),
+            reject_message(
+                "@mixin foo {\n  .outer {\n    .bar {\n      .baz & {\n        color: red;\n      }\n    }\n  }\n}",
+                None,
+                MESSAGE,
+            ),
+        ];
+        Tester::new(NAME, json!(true), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+}

@@ -89,3 +89,108 @@ impl CssRule for ScssDollarVariableColonSpaceBefore {
 }
 
 crate::impl_rule_runner!(ScssDollarVariableColonSpaceBefore, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{Tester, reject_start};
+
+    const NAME: &str = "scss/dollar-variable-colon-space-before";
+
+    #[test]
+    fn always_requires_space_before_colon() {
+        let pass = [
+            "a { $var1 :200px }",
+            "a { $var1 : 200px }",
+            "a { $var1 :\n200px }",
+            "a { $var1 :\r\n200px }",
+            "a { width: 10px; }",
+            "$background : url(data:application/font-woff;...);",
+            "@function ($a:10) {}",
+        ];
+        let fail = [
+            reject_start(
+                "a { $var1: 200px; }",
+                "a { $var1 : 200px; }",
+                "Expected single space before \":\"",
+                (1, 10),
+            ),
+            reject_start(
+                "a { $var1  : 200px; }",
+                "a { $var1 : 200px; }",
+                "Expected single space before \":\"",
+                (1, 12),
+            ),
+            reject_start(
+                "a { $var1\t: 200px; }",
+                "a { $var1 : 200px; }",
+                "Expected single space before \":\"",
+                (1, 11),
+            ),
+            reject_start(
+                "a { $var1\n: 200px; }",
+                "a { $var1 : 200px; }",
+                "Expected single space before \":\"",
+                (2, 1),
+            ),
+            reject_start(
+                "a { $var1\r\n: 200px; }",
+                "a { $var1 : 200px; }",
+                "Expected single space before \":\"",
+                (2, 1),
+            ),
+        ];
+        Tester::new(NAME, json!("always"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .with_fix(true)
+            .test();
+    }
+
+    #[test]
+    fn never_disallows_space_before_colon() {
+        let pass = [
+            "a { $var1:200px }",
+            "a { $var1: 200px }",
+            "a { $var1:\n200px }",
+            "a { $var1:\r\n200px }",
+            "a { width : 10px; }",
+        ];
+        let fail = [
+            reject_start(
+                "a { $var1 : 200px; }",
+                "a { $var1: 200px; }",
+                "Unexpected whitespace before \":\"",
+                (1, 11),
+            ),
+            reject_start(
+                "a { $var1  : 200px; }",
+                "a { $var1: 200px; }",
+                "Unexpected whitespace before \":\"",
+                (1, 12),
+            ),
+            reject_start(
+                "a { $var1\t: 200px; }",
+                "a { $var1: 200px; }",
+                "Unexpected whitespace before \":\"",
+                (1, 11),
+            ),
+            reject_start(
+                "a { $var1\n: 200px; }",
+                "a { $var1: 200px; }",
+                "Unexpected whitespace before \":\"",
+                (2, 1),
+            ),
+            reject_start(
+                "a { $var1\r\n: 200px; }",
+                "a { $var1: 200px; }",
+                "Unexpected whitespace before \":\"",
+                (2, 1),
+            ),
+        ];
+        Tester::new(NAME, json!("never"), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .with_fix(true)
+            .test();
+    }
+}

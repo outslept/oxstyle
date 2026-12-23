@@ -618,15 +618,35 @@ fn find_invalid_math_expression(
 
 #[cfg(test)]
 mod tests {
-    use super::rejected_math_message;
-    use crate::tester::{Tester, reject};
+    use super::{
+        contains_dollar_variable, has_top_level_math_operator, may_contain_math_function,
+        rejected_math_message, rejected_parse_error_message,
+    };
+    use crate::tester::{Tester, reject, reject_message, reject_messages};
     use serde_json::json;
+
+    const NAME: &str = "scss/declaration-property-value-no-unknown";
 
     #[test]
     fn calc_math_type_errors_are_reported() {
         let pass = [
             "a { margin-inline: calc(100% - 10px); }",
             "a { height: calc(2px + 1em); }",
+            "a { height: calc(2px * 2); }",
+            "a { height: calc(10px / 2); }",
+            "a { height: calc(10px + 20px); }",
+            "a { height: calc(2 * 3px); }",
+            "a { height: calc(var(--foo) + 2); }",
+            "a { z-index: calc(2); }",
+            "a { z-index: calc(2 + 2); }",
+            "a { width: min(10px, 20px); }",
+            "a { width: max(10px, 20px); }",
+            "a { width: clamp(10px, 50%, 100px); }",
+            "a { width: calc(max(min(10px, 20px), 5px)); }",
+            "a { height: calc-size(auto, size); }",
+            "a { width: calc(10px * 2 / 2); }",
+            "a { top: calc(); }",
+            "a { top: calc(0.3 * 100% + 10px); }",
         ];
         let fail = [
             reject(
@@ -641,14 +661,224 @@ mod tests {
                 rejected_math_message("height", "2"),
                 (1, 18, 1, 19),
             ),
+            reject(
+                "a { height: calc(2 + 2); }",
+                None,
+                rejected_math_message("height", "2 + 2"),
+                (1, 18, 1, 23),
+            ),
+            reject(
+                "a { height: calc(2 * 2); }",
+                None,
+                rejected_math_message("height", "2 * 2"),
+                (1, 18, 1, 23),
+            ),
+            reject(
+                "a { height: calc(2 + 2px); }",
+                None,
+                rejected_math_message("height", "2 + 2px"),
+                (1, 18, 1, 25),
+            ),
+            reject(
+                "a { height: calc(2% + 2); }",
+                None,
+                rejected_math_message("height", "2% + 2"),
+                (1, 18, 1, 24),
+            ),
+            reject(
+                "a { height: calc(min(1px + 1, 2px)); }",
+                None,
+                rejected_math_message("height", "1px + 1"),
+                (1, 22, 1, 29),
+            ),
+            reject(
+                "a { height: min(calc(1px + 1), 2px); }",
+                None,
+                rejected_math_message("height", "1px + 1"),
+                (1, 22, 1, 29),
+            ),
+            reject(
+                "a { height: max(calc(10px + 1), 5px); }",
+                None,
+                rejected_math_message("height", "10px + 1"),
+                (1, 22, 1, 30),
+            ),
+            reject(
+                "a { height: clamp(1px, 2 + 3px, 10px); }",
+                None,
+                rejected_math_message("height", "2 + 3px"),
+                (1, 24, 1, 31),
+            ),
+            reject(
+                "a { width: calc(10% - 5); }",
+                None,
+                rejected_math_message("width", "10% - 5"),
+                (1, 17, 1, 24),
+            ),
+            reject(
+                "a { background: url(foo.png) calc(10px + 1); }",
+                None,
+                rejected_math_message("background", "10px + 1"),
+                (1, 35, 1, 43),
+            ),
+            reject(
+                "a { background: image-set(calc(1px + 1) 1x) calc(2px + 3); }",
+                None,
+                rejected_math_message("background", "1px + 1"),
+                (1, 32, 1, 39),
+            ),
+            reject(
+                "a { margin-inline: calc(3px - 1px) calc(3 - 1px); }",
+                None,
+                rejected_math_message("margin-inline", "3 - 1px"),
+                (1, 41, 1, 48),
+            ),
+            reject(
+                "a { margin-inline: calc((3px + 2px) - (1)); }",
+                None,
+                rejected_math_message("margin-inline", "3px + 2px) - (1"),
+                (1, 26, 1, 41),
+            ),
+            reject(
+                "a { height: calc(2px - 2); }",
+                None,
+                rejected_math_message("height", "2px - 2"),
+                (1, 18, 1, 25),
+            ),
+            reject(
+                "a { height: calc(2 + 2px) calc(1px + 1); }",
+                None,
+                rejected_math_message("height", "2 + 2px"),
+                (1, 18, 1, 25),
+            ),
         ];
+        Tester::new(NAME, json!([true]), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn parse_errors_and_nested_properties_are_reported() {
+        let fail = [
+            reject(
+                "a { filter: alpha(opacity=30); }",
+                None,
+                rejected_parse_error_message("filter", "alpha(opacity=30)"),
+                (1, 13, 1, 30),
+            ),
+            reject(
+                "a { color: red; font: { size: red; } }",
+                None,
+                "Unknown value \"red\" for property \"font-size\"",
+                (1, 31, 1, 34),
+            ),
+        ];
+        Tester::new(NAME, json!([true]), ["a { color: red; }"], fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn sass_specific_values_are_ignored() {
+        let pass = [
+            "a { $foo: bar; }",
+            "a { top: #{foo}; }",
+            "a { top: #{$foo}; }",
+            "a { top: \"${foo}\"; }",
+            "a { top: \"@{foo}\"; }",
+            "a { margin: 3px + 10px; }",
+            "a { margin: 3px - 10px; }",
+            "a { margin: 1 + 2 * 3 == 1 + (2 * 3); }",
+            "a { padding: 1px +2px; }",
+            "a { color: rgba(#000, 0.59); }",
+            "a { color: rgb(#000, 1); }",
+            "a { margin: 2px $var1; }",
+            "a { margin: (-$foo); }",
+            "a { margin: qux.$f-123; }",
+            "a { --foo: 1px; }",
+            "a { background: { clip: padding-box; color: $white; } }",
+            "a { @media screen { top: 0; } }",
+            "a { transition: background-color 0.6s ease-in-out 0; }",
+            "a { color: rgb(from red l c h); }",
+            "a { color: hsl(#ff611d, 50%, 50%); }",
+        ];
+        let fail = [
+            reject_message(
+                "a { top: unknown; }",
+                None,
+                "Unknown value \"unknown\" for property \"top\"",
+            ),
+            reject(
+                "a { margin-top: \"10px\"; }",
+                None,
+                "Unknown value \"\"10px\"\" for property \"margin-top\"",
+                (1, 17, 1, 23),
+            ),
+            reject(
+                "a { color: greem; }",
+                None,
+                "Unknown value \"greem\" for property \"color\"",
+                (1, 12, 1, 17),
+            ),
+        ];
+        Tester::new(NAME, json!([true]), pass, fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn configuration_and_primary_option_are_validated() {
+        Tester::new(NAME, json!(false), ["a { top: red; }"], &[])
+            .with_custom_syntax("postcss-scss")
+            .test();
         Tester::new(
-            "scss/declaration-property-value-no-unknown",
-            json!([true]),
-            pass,
-            fail,
+            NAME,
+            json!([true, { "propertiesSyntax": { "size": "<length-percentage>" } }]),
+            ["a { size: 10px; }"],
+            [reject_message(
+                "a { size: red; }",
+                None,
+                "Unknown value \"red\" for property \"size\"",
+            )],
         )
         .with_custom_syntax("postcss-scss")
         .test();
+        Tester::new(
+            NAME,
+            json!([true, { "typesSyntax": { "--foo()": "--foo( <length-percentage> )" } }]),
+            ["a { top: 10px; }"],
+            [reject_messages(
+                "a { top: red; }",
+                None,
+                vec!["Unknown value \"red\" for property \"top\"".to_string()],
+            )],
+        )
+        .with_custom_syntax("postcss-scss")
+        .test();
+    }
+
+    #[test]
+    fn helper_scanners_classify_values() {
+        assert!(contains_dollar_variable("$x"));
+        assert!(contains_dollar_variable("1px $x"));
+        assert!(contains_dollar_variable("$x-1"));
+        assert!(!contains_dollar_variable("$ x"));
+        assert!(!contains_dollar_variable("$"));
+        assert!(!contains_dollar_variable("red"));
+
+        assert!(has_top_level_math_operator("1 + 2"));
+        assert!(has_top_level_math_operator("1px - 2px"));
+        assert!(has_top_level_math_operator("2 * 3"));
+        assert!(has_top_level_math_operator("4 / 2"));
+        assert!(!has_top_level_math_operator("calc(1 + 2)"));
+        assert!(!has_top_level_math_operator("\"a + b\""));
+        assert!(!has_top_level_math_operator("calc(1px+2px)"));
+        assert!(!has_top_level_math_operator("a+b"));
+
+        assert!(may_contain_math_function("calc(1px)"));
+        assert!(may_contain_math_function("MIN(1px, 2px)"));
+        assert!(may_contain_math_function("clamp(1px, 2px, 3px)"));
+        assert!(!may_contain_math_function("var(--foo)"));
+        assert!(!may_contain_math_function("red"));
     }
 }

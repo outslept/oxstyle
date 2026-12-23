@@ -175,3 +175,171 @@ fn map_get_parts(map_get_decl: &str, namespace: Option<&str>) -> Option<(String,
 }
 
 crate::impl_rule_runner!(ScssAtEachKeyValueSingleLine, run_once);
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{FailCase, Tester, reject};
+
+    use super::{did_call_map_get, did_call_map_keys, map_get_parts, map_name, namespaced_pattern};
+
+    const NAME: &str = "scss/at-each-key-value-single-line";
+    const MESSAGE: &str =
+        "Use @each $key, $value in $map syntax instead of $value: map-get($map, $key)";
+
+    #[test]
+    fn accepts_non_matching_and_proper_loops() {
+        let pass = [
+            r#"$font-weights: ("regular": 400, "medium": 500, "bold": 700);
+@each $key, $value in $font-weights {}"#,
+            r#"$font-weights: ("regular": 400, "medium": 500, "bold": 700);
+@each $key in map-keys($font-weights) {}"#,
+            r#"@use "sass:map";
+$font-weights: ("regular": 400, "medium": 500, "bold": 700);
+@each $key in map.keys($font-weights) {}"#,
+            r#"@use "sass:map";
+$font-weights: ("regular": 400, "medium": 500, "bold": 700);
+@each $key in map-keys($font-weights) {}"#,
+            r#"@use "sass:map" as *;
+$font-weights: ("regular": 400, "medium": 500, "bold": 700);
+@each $key in keys($font-weights) {}"#,
+            r#"@use "sass:map" as *;
+$font-weights: ("regular": 400, "medium": 500, "bold": 700);
+@each $key in map-keys($font-weights) {}"#,
+            r#"@use "sass:map" as ns;
+$font-weights: ("regular": 400, "medium": 500, "bold": 700);
+@each $key in ns.keys($font-weights) {}"#,
+            r#"@use "sass:map" as ns;
+$font-weights: ("regular": 400, "medium": 500, "bold": 700);
+@each $key in map-keys($font-weights) {}"#,
+            r#"$font-weights: ("regular": 400, "medium": 500, "bold": 700);
+$other-weights: ("regular": 400, "medium": 500, "bold": 700);
+@each $key in map-keys($font-weights) {
+  $value: map-get($other-weights, $key);
+}"#,
+            r#"$font-weights: ("regular": 400, "medium": 500, "bold": 700);
+@each $key in map-keys($font-weights) {
+  $value: map-get($font-weights, $other-key);
+}"#,
+            r#"$font-weights: ("regular": 400, "medium": 500, "bold": 700);
+@each $key in map-keys($font-weights) {
+  color: map-get($font-weights, $key);
+}"#,
+            r#"$font-weights: ("regular": 400, "medium": 500, "bold": 700);
+@each $key in map-keys($font-weights) {
+  $value: other($font-weights, $key);
+}"#,
+            r#"$font-weights: ("regular": 400, "medium": 500, "bold": 700);
+@each $key in map-keys($font-weights) {}"#,
+        ];
+        Tester::new(NAME, json!(true), pass, [] as [FailCase<'_>; 0])
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn rejects_key_only_map_get_loops() {
+        let fail = [
+            reject(
+                r#"$font-weights: ("regular": 400, "medium": 500, "bold": 700);
+@each $key in map-keys($font-weights) {
+  $value: map-get($font-weights, $key);
+}"#,
+                None,
+                MESSAGE,
+                (2, 7, 2, 38),
+            ),
+            reject(
+                r#"@use "sass:map";
+$font-weights: ("regular": 400, "medium": 500, "bold": 700);
+@each $key in map.keys($font-weights) {
+  $value: map.get($font-weights, $key);
+}"#,
+                None,
+                MESSAGE,
+                (3, 7, 3, 38),
+            ),
+            reject(
+                r#"@use "sass:map";
+$font-weights: ("regular": 400, "medium": 500, "bold": 700);
+@each $key in map-keys($font-weights) {
+  $value: map-get($font-weights, $key);
+}"#,
+                None,
+                MESSAGE,
+                (3, 7, 3, 38),
+            ),
+            reject(
+                r#"@use "sass:map" as *;
+$font-weights: ("regular": 400, "medium": 500, "bold": 700);
+@each $key in keys($font-weights) {
+  $value: get($font-weights, $key);
+}"#,
+                None,
+                MESSAGE,
+                (3, 7, 3, 34),
+            ),
+            reject(
+                r#"@use "sass:map" as *;
+$font-weights: ("regular": 400, "medium": 500, "bold": 700);
+@each $key in map-keys($font-weights) {
+  $value: map-get($font-weights, $key);
+}"#,
+                None,
+                MESSAGE,
+                (3, 7, 3, 38),
+            ),
+            reject(
+                r#"@use "sass:map" as ns;
+$font-weights: ("regular": 400, "medium": 500, "bold": 700);
+@each $key in ns.keys($font-weights) {
+  $value: ns.get($font-weights, $key);
+}"#,
+                None,
+                MESSAGE,
+                (3, 7, 3, 37),
+            ),
+            reject(
+                r#"@use "sass:map" as ns;
+$font-weights: ("regular": 400, "medium": 500, "bold": 700);
+@each $key in map-keys($font-weights) {
+  $value: map-get($font-weights, $key);
+}"#,
+                None,
+                MESSAGE,
+                (3, 7, 3, 38),
+            ),
+        ];
+        Tester::new(NAME, json!(true), [] as [&str; 0], fail)
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn helper_patterns_match_namespaced_and_global_calls() {
+        assert_eq!(
+            namespaced_pattern(r"keys\(.*\)", Some("ns")),
+            r"(?:ns\.|map-)keys\(.*\)"
+        );
+        assert_eq!(namespaced_pattern(r"keys\(.*\)", None), r"keys\(.*\)");
+
+        assert!(did_call_map_keys("map-keys($m)", Some("map")));
+        assert!(did_call_map_keys("ns.keys($m)", Some("ns")));
+        assert!(did_call_map_keys("keys($m)", None));
+        assert!(!did_call_map_keys("other($m)", Some("map")));
+
+        assert!(did_call_map_get("map-get($m, $k)", Some("map")));
+        assert!(did_call_map_get("ns.get($m, $k)", Some("ns")));
+        assert!(did_call_map_get("get($m, $k)", None));
+        assert!(!did_call_map_get("other($m, $k)", None));
+
+        assert_eq!(map_name("map-keys($weights)", Some("map")), "$weights");
+        assert_eq!(map_name("$weights", None), "$weights");
+        assert_eq!(
+            map_get_parts("map-get($m, $k)", Some("map")),
+            Some(("$m".to_string(), "$k".to_string()))
+        );
+        assert_eq!(map_get_parts("other($m, $k)", None), None);
+    }
+}

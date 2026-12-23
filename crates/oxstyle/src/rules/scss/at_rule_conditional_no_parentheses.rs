@@ -179,3 +179,139 @@ fn remove_outer_parens(value: &str) -> String {
         format!("{inside} {}", process_logical_expression(after))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::tester::{FailCase, Tester, reject, reject_warnings};
+
+    use super::{
+        else_if_prefix_len, has_outer_parens, is_outer_parens, process_logical_expression,
+        remove_first_if, remove_outer_parens, strip_outer_parens,
+    };
+
+    const NAME: &str = "scss/at-rule-conditional-no-parentheses";
+    const MESSAGE: &str = "Unexpected () used to surround statements for @-rules";
+
+    #[test]
+    fn accepts_conditionals_without_wrapping_parentheses() {
+        let pass = [
+            "@if true {}",
+            "@if (1 + 1) == 2 {}",
+            "@while true {}",
+            "@if true {}\n      @else if true {}",
+            "@if true {}\n      @else if true {}\n      @else {}",
+            r#"
+      @function strip-unit($number) {
+        @if type-of($number) == "number" and not unitless($number) {
+          @return $number / ($number * 0 + 1);
+        }
+
+        @return $number;
+      }
+      "#,
+            "@if meta.type-of($item) == 'number' or list.index($values, $item) {}",
+            "@if $type == 'map' and list.nth($token) == '%value' {}",
+        ];
+        Tester::new(NAME, json!(true), pass, [] as [FailCase<'_>; 0])
+            .with_custom_syntax("postcss-scss")
+            .test();
+    }
+
+    #[test]
+    fn rejects_and_fixes_wrapping_parentheses() {
+        let fail = [
+            reject("@if(true) {}", Some("@if true {}"), MESSAGE, (1, 4, 1, 10)),
+            reject("@if (true) {}", Some("@if true {}"), MESSAGE, (1, 5, 1, 11)),
+            reject(
+                "@while(true) {}",
+                Some("@while true {}"),
+                MESSAGE,
+                (1, 7, 1, 13),
+            ),
+            reject(
+                "@while (true) {}",
+                Some("@while true {}"),
+                MESSAGE,
+                (1, 8, 1, 14),
+            ),
+            reject(
+                "@if true {}\n      @else if(true) {}",
+                Some("@if true {}\n      @else if true {}"),
+                MESSAGE,
+                (2, 15, 2, 21),
+            ),
+            reject_warnings(
+                "@if(true) {}\n      @else if(true) {}",
+                Some("@if true {}\n      @else if true {}"),
+                vec![(MESSAGE, (1, 4, 1, 10)), (MESSAGE, (2, 15, 2, 21))],
+            ),
+            reject(
+                "@if (meta.type-of($item) == 'number') or list.index($values, $item) {}",
+                Some("@if meta.type-of($item) == 'number' or list.index($values, $item) {}"),
+                MESSAGE,
+                (1, 5, 1, 68),
+            ),
+            reject(
+                "@if ($type == 'map') and (list.nth($token) == '%value') {}",
+                Some("@if $type == 'map' and list.nth($token) == '%value' {}"),
+                MESSAGE,
+                (1, 5, 1, 56),
+            ),
+            reject(
+                "@if ($foo == 'x') or ($foo == 'y') {}",
+                Some("@if $foo == 'x' or $foo == 'y' {}"),
+                MESSAGE,
+                (1, 5, 1, 35),
+            ),
+            reject(
+                "@if ($foo == 'x') and not ($foo == 'y') {}",
+                Some("@if $foo == 'x' and not $foo == 'y' {}"),
+                MESSAGE,
+                (1, 5, 1, 40),
+            ),
+            reject(
+                "@if ($foo == 'x') or not ($foo == 'y') {}",
+                Some("@if $foo == 'x' or not $foo == 'y' {}"),
+                MESSAGE,
+                (1, 5, 1, 39),
+            ),
+        ];
+        Tester::new(NAME, json!(true), [] as [&str; 0], fail)
+            .with_custom_syntax("postcss-scss")
+            .with_fix(true)
+            .test();
+    }
+
+    #[test]
+    fn helper_functions_handle_edge_cases() {
+        assert_eq!(else_if_prefix_len("if(true)"), Some(2));
+        assert_eq!(else_if_prefix_len("if (true)"), Some(3));
+        assert_eq!(else_if_prefix_len("if"), Some(2));
+        assert_eq!(else_if_prefix_len("true"), None);
+
+        assert_eq!(remove_first_if("if(true)"), "(true)");
+        assert_eq!(remove_first_if("if (true)"), " (true)");
+        assert_eq!(remove_first_if("if_test"), "if_test");
+        assert_eq!(remove_first_if("ifify"), "ifify");
+        assert_eq!(remove_first_if("not ("), "not (");
+
+        assert!(has_outer_parens(" (true)", 0));
+        assert!(has_outer_parens("if (true)", 2));
+        assert!(!has_outer_parens("(a) == b", 0));
+        assert!(is_outer_parens("(true)"));
+        assert!(is_outer_parens("((a)) or (b)"));
+        assert!(!is_outer_parens("(true)\n"));
+        assert_eq!(strip_outer_parens("( true )"), "true");
+
+        assert_eq!(remove_outer_parens("true"), "true");
+        assert_eq!(remove_outer_parens(" ( true ) "), "true");
+        assert_eq!(remove_outer_parens("(a) and (b)"), "a and b");
+        assert_eq!(process_logical_expression("and (a)"), "and a");
+        assert_eq!(process_logical_expression("and not (b)"), "and not b");
+        assert_eq!(process_logical_expression("AND (b)"), "AND b");
+        assert_eq!(process_logical_expression("andor (b)"), "andor (b)");
+        assert_eq!(process_logical_expression("plain"), "plain");
+    }
+}
