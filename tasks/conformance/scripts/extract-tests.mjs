@@ -946,7 +946,6 @@ const metadata = {
 };
 
 const serialized = JSON.stringify({ metadata, rules: out });
-if (extractionCache) fs.writeFileSync(extractionCache, serialized);
 await new Promise((resolve, reject) => {
   process.stdout.write(serialized, (error) => (error ? reject(error) : resolve()));
 });
