@@ -314,6 +314,13 @@ jobs:
       - run: cargo clippy --locked --target wasm32-wasip2 -- -D warnings
       - run: cargo fmt -- --check
       - run: cargo build --locked --release --target wasm32-wasip2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: inputs.release
+        with:
+          name: zed-extension
+          path: editors/zed/target/wasm32-wasip2/release/oxstyle_zed.wasm
+          if-no-files-found: error
+          retention-days: 7
 
   nvim:
     name: Neovim plugin

@@ -143,9 +143,10 @@ Enable the Oxstyle fix-all code action in your language formatter chain:
 The extension is published under the ID `oxstyle-lsp` (language-server extensions use an `-lsp`
 suffix in the Zed registry). This directory is the extension root inside the Oxstyle repository,
 so the `zed-industries/extensions` entry points at the repository submodule with
-`path = "editors/zed"`. The extension code is MIT-licensed; see [`LICENSE`](LICENSE). The
-version and `CHANGELOG.md` are generated from `napi/CHANGELOG.md` by the release version script;
-do not update them manually.
+`path = "editors/zed"`. Each Oxstyle GitHub Release also attaches a prebuilt
+`oxstyle-zed-v<version>.tar.gz` archive containing `extension.toml` and `oxstyle_zed.wasm`.
+The extension code is MIT-licensed; see [`LICENSE`](LICENSE). The version and `CHANGELOG.md` are
+generated from `napi/CHANGELOG.md` by the release version script; do not update them manually.
 
 ## Development
 

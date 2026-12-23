@@ -16,6 +16,7 @@ on:
       - "Cargo.lock"
       - ".github/workflows/release.yml"
       - ".github/scripts/**"
+      - "editors/zed/**"
   workflow_dispatch:
     inputs:
       dry-run:
@@ -412,6 +413,10 @@ jobs:
           pattern: cli-*
           path: cli
           merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: zed-extension
+          path: zed
       - name: Generate release notes
         shell: bash
         env:
@@ -432,6 +437,21 @@ jobs:
             cp editors/nvim/CHANGELOG.md "$staging/oxstyle.nvim/"
           fi
           tar -czf "$GITHUB_WORKSPACE/cli/oxstyle-nvim-v${VERSION}.tar.gz" -C "$staging" oxstyle.nvim
+      - name: Pack Zed extension
+        shell: bash
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          set -euo pipefail
+          staging="$RUNNER_TEMP/zed-package"
+          rm -rf "$staging"
+          mkdir -p "$staging/oxstyle-zed"
+          cp editors/zed/extension.toml editors/zed/README.md editors/zed/LICENSE "$staging/oxstyle-zed/"
+          if [[ -f editors/zed/CHANGELOG.md ]]; then
+            cp editors/zed/CHANGELOG.md "$staging/oxstyle-zed/"
+          fi
+          cp zed/oxstyle_zed.wasm "$staging/oxstyle-zed/"
+          tar -czf "$GITHUB_WORKSPACE/cli/oxstyle-zed-v${VERSION}.tar.gz" -C "$staging" oxstyle-zed
       - name: Publish release assets
         shell: bash
         working-directory: cli
