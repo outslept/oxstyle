@@ -180,6 +180,7 @@ pub(crate) fn render_summary_snapshot(
     let _ = writeln!(out, "{}", syntax_table_row("scss", &by_syntax.scss));
     let _ = writeln!(out, "{}", syntax_table_row("sass", &by_syntax.sass));
     let _ = writeln!(out, "{}", syntax_table_row("less", &by_syntax.less));
+    let _ = writeln!(out, "{}", syntax_table_row("html", &by_syntax.html));
     let _ = writeln!(
         out,
         "{}",

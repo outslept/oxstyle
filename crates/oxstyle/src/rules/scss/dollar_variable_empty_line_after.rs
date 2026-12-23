@@ -213,6 +213,7 @@ fn build_fix(
         edits,
         kind: crate::diagnostic::FixKind::Safe,
         node: Some(node.range),
+        html_section: None,
     }
 }
 

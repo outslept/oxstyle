@@ -7,9 +7,9 @@
 # status: PASS = 100% strict; PERR = passed with parse errors; FAIL = mismatches; PANIC = crash
 
 rules_100_pct_strict: 457/457 (100.00%)
-strict_pass_rate:     21932/21932 (100.00%)
-lenient_pass_rate:    21932/21932 (100.00%)
-accounting_balance:   extracted=22306 = strict(21932) + perr(0) + failed(0) + panic(0) + skip_syntax(355) + skip_flag(19)
+strict_pass_rate:     22176/22176 (100.00%)
+lenient_pass_rate:    22176/22176 (100.00%)
+accounting_balance:   extracted=22306 = strict(22176) + perr(0) + failed(0) + panic(0) + skip_syntax(111) + skip_flag(19)
 
 # extraction
 files_discovered:     488
@@ -66,9 +66,10 @@ css               17132    17114    17114      0       0      0      18  100.00%
 scss               3717     3717     3717      0       0      0       0  100.00%
 sass                  4        4        4      0       0      0       0  100.00%
 less               1098     1097     1097      0       0      0       1  100.00%
-other (skip)        355        0        0      0       0      0     355    0.00%
+html                244      244      244      0       0      0       0  100.00%
+other (skip)        111        0        0      0       0      0     111    0.00%
 --------------------------------------------------------------------------------
-total             22306    21932    21932      0       0      0     374  100.00%
+total             22306    22176    22176      0       0      0     130  100.00%
 
 # failures by category
 none
@@ -108,11 +109,11 @@ status  rule                                           strict   eval  perr faile
 [PASS ] custom-property-empty-line-before                 115    115     0      0     0     1   100.0%
 [PASS ] custom-property-no-missing-var-function            50     50     0      0     0     0   100.0%
 [PASS ] custom-property-pattern                            30     30     0      0     0     0   100.0%
-[PASS ] declaration-block-no-duplicate-custom-properties     19     19     0      0     0    13   100.0%
-[PASS ] declaration-block-no-duplicate-properties         114    114     0      0     0    10   100.0%
-[PASS ] declaration-block-no-redundant-longhand-properties     98     98     0      0     0     9   100.0%
-[PASS ] declaration-block-no-shorthand-property-overrides     45     45     0      0     0     9   100.0%
-[PASS ] declaration-empty-line-before                     152    152     0      0     0     6   100.0%
+[PASS ] declaration-block-no-duplicate-custom-properties     28     28     0      0     0     4   100.0%
+[PASS ] declaration-block-no-duplicate-properties         121    121     0      0     0     3   100.0%
+[PASS ] declaration-block-no-redundant-longhand-properties    103    103     0      0     0     4   100.0%
+[PASS ] declaration-block-no-shorthand-property-overrides     51     51     0      0     0     3   100.0%
+[PASS ] declaration-empty-line-before                     158    158     0      0     0     0   100.0%
 [PASS ] declaration-no-important                            4      4     0      0     0     0   100.0%
 [PASS ] declaration-property-custom-property-allowed-list     12     12     0      0     0     0   100.0%
 [PASS ] declaration-property-max-values                    18     18     0      0     0     0   100.0%
@@ -133,8 +134,8 @@ status  rule                                           strict   eval  perr faile
 [PASS ] function-linear-gradient-no-nonstandard-direction     66     66     0      0     0     0   100.0%
 [PASS ] function-name-case                                 96     96     0      0     0     0   100.0%
 [PASS ] function-no-unknown                                33     33     0      0     0     0   100.0%
-[PASS ] function-url-no-scheme-relative                    33     33     0      0     0     4   100.0%
-[PASS ] function-url-quotes                               147    147     0      0     0     4   100.0%
+[PASS ] function-url-no-scheme-relative                    35     35     0      0     0     2   100.0%
+[PASS ] function-url-quotes                               149    149     0      0     0     2   100.0%
 [PASS ] function-url-scheme-allowed-list                   62     62     0      0     0     0   100.0%
 [PASS ] function-url-scheme-disallowed-list                50     50     0      0     0     0   100.0%
 [PASS ] hue-degree-notation                                52     52     0      0     0     0   100.0%
@@ -167,10 +168,10 @@ status  rule                                           strict   eval  perr faile
 [PASS ] no-descending-specificity                          62     62     0      0     0     4   100.0%
 [PASS ] no-duplicate-at-import-rules                       33     33     0      0     0     0   100.0%
 [PASS ] no-duplicate-selectors                             67     67     0      0     0     3   100.0%
-[PASS ] no-empty-source                                    17     17     0      0     0     3   100.0%
+[PASS ] no-empty-source                                    19     19     0      0     0     1   100.0%
 [PASS ] no-invalid-double-slash-comments                   15     15     0      0     0     0   100.0%
 [PASS ] no-invalid-position-at-import-rule                 20     20     0      0     0     0   100.0%
-[PASS ] no-invalid-position-declaration                    42     42     0      0     0     4   100.0%
+[PASS ] no-invalid-position-declaration                    45     45     0      0     0     1   100.0%
 [PASS ] no-irregular-whitespace                            70     70     0      0     0     0   100.0%
 [PASS ] no-unknown-animations                              47     47     0      0     0     0   100.0%
 [PASS ] no-unknown-custom-media                            14     14     0      0     0     0   100.0%
@@ -179,12 +180,12 @@ status  rule                                           strict   eval  perr faile
 [PASS ] order__custom-properties-alphabetical-order        39     39     0      0     0     4   100.0%
 [PASS ] order__order                                       67     67     0      0     0     9   100.0%
 [PASS ] order__properties-alphabetical-order               42     42     0      0     0     8   100.0%
-[PASS ] order__properties-order                           268    268     0      0     0    19   100.0%
+[PASS ] order__properties-order                           273    273     0      0     0    14   100.0%
 [PASS ] property-allowed-list                              46     46     0      0     0     0   100.0%
 [PASS ] property-disallowed-list                           38     38     0      0     0     0   100.0%
 [PASS ] property-layout-mappings                          123    123     0      0     0     0   100.0%
 [PASS ] property-no-deprecated                             13     13     0      0     0     0   100.0%
-[PASS ] property-no-unknown                                57     57     0      0     0     6   100.0%
+[PASS ] property-no-unknown                                60     60     0      0     0     3   100.0%
 [PASS ] property-no-vendor-prefix                          35     35     0      0     0     0   100.0%
 [PASS ] relative-selector-nesting-notation                 36     36     0      0     0     0   100.0%
 [PASS ] rule-empty-line-before                            135    135     0      0     0     0   100.0%
@@ -297,13 +298,13 @@ status  rule                                           strict   eval  perr faile
 [PASS ] selector-type-case                                 78     78     0      0     0     0   100.0%
 [PASS ] selector-type-no-unknown                           93     93     0      0     0     2   100.0%
 [PASS ] shorthand-property-no-redundant-values            104    104     0      0     0     0   100.0%
-[PASS ] string-no-newline                                  21     21     0      0     0     3   100.0%
+[PASS ] string-no-newline                                  24     24     0      0     0     0   100.0%
 [PASS ] stylistic__aspect-ratio-notation                   79     79     0      0     0     0   100.0%
 [PASS ] stylistic__at-rule-name-case                       57     57     0      0     0     0   100.0%
 [PASS ] stylistic__at-rule-name-newline-after              94     94     0      0     0     0   100.0%
 [PASS ] stylistic__at-rule-name-space-after                90     90     0      0     0     0   100.0%
 [PASS ] stylistic__at-rule-semicolon-newline-after         42     42     0      0     0     0   100.0%
-[PASS ] stylistic__at-rule-semicolon-space-before          51     51     0      0     0     9   100.0%
+[PASS ] stylistic__at-rule-semicolon-space-before          60     60     0      0     0     0   100.0%
 [PASS ] stylistic__block-closing-brace-empty-line-before    113    113     0      0     0     0   100.0%
 [PASS ] stylistic__block-closing-brace-newline-after       97     97     0      0     0     0   100.0%
 [PASS ] stylistic__block-closing-brace-newline-before      93     93     0      0     0     0   100.0%
@@ -316,14 +317,14 @@ status  rule                                           strict   eval  perr faile
 [PASS ] stylistic__color-hex-case                          40     40     0      0     0     0   100.0%
 [PASS ] stylistic__declaration-bang-space-after            44     44     0      0     0     0   100.0%
 [PASS ] stylistic__declaration-bang-space-before           57     57     0      0     0     0   100.0%
-[PASS ] stylistic__declaration-block-semicolon-newline-after     79     79     0      0     0     8   100.0%
-[PASS ] stylistic__declaration-block-semicolon-newline-before     73     73     0      0     0     6   100.0%
-[PASS ] stylistic__declaration-block-semicolon-space-after     44     44     0      0     0     8   100.0%
-[PASS ] stylistic__declaration-block-semicolon-space-before     93     93     0      0     0     6   100.0%
+[PASS ] stylistic__declaration-block-semicolon-newline-after     85     85     0      0     0     2   100.0%
+[PASS ] stylistic__declaration-block-semicolon-newline-before     79     79     0      0     0     0   100.0%
+[PASS ] stylistic__declaration-block-semicolon-space-after     51     51     0      0     0     1   100.0%
+[PASS ] stylistic__declaration-block-semicolon-space-before     99     99     0      0     0     0   100.0%
 [PASS ] stylistic__declaration-block-single-line-max-declarations     55     55     0      0     0     0   100.0%
-[PASS ] stylistic__declaration-block-trailing-semicolon     83     83     0      0     0    13   100.0%
+[PASS ] stylistic__declaration-block-trailing-semicolon     96     96     0      0     0     0   100.0%
 [PASS ] stylistic__declaration-colon-newline-after         78     78     0      0     0     0   100.0%
-[PASS ] stylistic__declaration-colon-space-after          155    155     0      0     0     9   100.0%
+[PASS ] stylistic__declaration-colon-space-after          164    164     0      0     0     0   100.0%
 [PASS ] stylistic__declaration-colon-space-before          46     46     0      0     0     0   100.0%
 [PASS ] stylistic__function-comma-newline-after            88     88     0      0     0     0   100.0%
 [PASS ] stylistic__function-comma-newline-before           78     78     0      0     0     0   100.0%
@@ -333,7 +334,7 @@ status  rule                                           strict   eval  perr faile
 [PASS ] stylistic__function-parentheses-newline-inside    101    101     0      0     0     0   100.0%
 [PASS ] stylistic__function-parentheses-space-inside      132    132     0      0     0     0   100.0%
 [PASS ] stylistic__function-whitespace-after               91     91     0      0     0     0   100.0%
-[PASS ] stylistic__indentation                            387    387     0      0     0    60   100.0%
+[PASS ] stylistic__indentation                            444    444     0      0     0     3   100.0%
 [PASS ] stylistic__less__aspect-ratio-notation              4      4     0      0     0     0   100.0%
 [PASS ] stylistic__less__at-rule-name-case                  9      9     0      0     0     0   100.0%
 [PASS ] stylistic__less__at-rule-name-newline-after        14     14     0      0     0     0   100.0%
@@ -354,7 +355,7 @@ status  rule                                           strict   eval  perr faile
 [PASS ] stylistic__less__declaration-block-semicolon-space-after      1      1     0      0     0     0   100.0%
 [PASS ] stylistic__less__declaration-block-semicolon-space-before      8      8     0      0     0     0   100.0%
 [PASS ] stylistic__less__declaration-block-single-line-max-declarations     12     12     0      0     0     0   100.0%
-[PASS ] stylistic__less__declaration-block-trailing-semicolon     91     91     0      0     0     1   100.0%
+[PASS ] stylistic__less__declaration-block-trailing-semicolon     92     92     0      0     0     0   100.0%
 [PASS ] stylistic__less__declaration-colon-newline-after      1      1     0      0     0     0   100.0%
 [PASS ] stylistic__less__function-comma-newline-after       3      3     0      0     0     0   100.0%
 [PASS ] stylistic__less__function-comma-newline-before      3      3     0      0     0     0   100.0%
@@ -364,7 +365,7 @@ status  rule                                           strict   eval  perr faile
 [PASS ] stylistic__less__function-parentheses-newline-inside     29     29     0      0     0     0   100.0%
 [PASS ] stylistic__less__function-parentheses-space-inside     18     18     0      0     0     0   100.0%
 [PASS ] stylistic__less__function-whitespace-after         24     24     0      0     0     0   100.0%
-[PASS ] stylistic__less__indentation                       56     56     0      0     0    18   100.0%
+[PASS ] stylistic__less__indentation                       74     74     0      0     0     0   100.0%
 [PASS ] stylistic__less__linebreaks                        15     15     0      0     0     0   100.0%
 [PASS ] stylistic__less__max-empty-lines                    9      9     0      0     0     0   100.0%
 [PASS ] stylistic__less__max-line-length                    9      9     0      0     0     0   100.0%
@@ -386,7 +387,7 @@ status  rule                                           strict   eval  perr faile
 [PASS ] stylistic__less__selector-list-comma-newline-after     11     11     0      0     0     0   100.0%
 [PASS ] stylistic__less__selector-list-comma-space-after      2      2     0      0     0     0   100.0%
 [PASS ] stylistic__less__selector-max-empty-lines           2      2     0      0     0     0   100.0%
-[PASS ] stylistic__less__string-quotes                     26     26     0      0     0     3   100.0%
+[PASS ] stylistic__less__string-quotes                     29     29     0      0     0     0   100.0%
 [PASS ] stylistic__less__unicode-bom                        1      1     0      0     0     0   100.0%
 [PASS ] stylistic__less__unit-case                        133    133     0      0     0     0   100.0%
 [PASS ] stylistic__less__value-list-comma-newline-before      6      6     0      0     0     0   100.0%
@@ -398,8 +399,8 @@ status  rule                                           strict   eval  perr faile
 [PASS ] stylistic__less__value-slash-space-after            5      5     0      0     0     0   100.0%
 [PASS ] stylistic__less__value-slash-space-before           7      7     0      0     0     0   100.0%
 [PASS ] stylistic__linebreaks                             102    102     0      0     0     1   100.0%
-[PASS ] stylistic__max-empty-lines                        136    136     0      0     0    17   100.0%
-[PASS ] stylistic__max-line-length                        124    124     0      0     0     3   100.0%
+[PASS ] stylistic__max-empty-lines                        153    153     0      0     0     0   100.0%
+[PASS ] stylistic__max-line-length                        127    127     0      0     0     0   100.0%
 [PASS ] stylistic__media-feature-colon-space-after         47     47     0      0     0     0   100.0%
 [PASS ] stylistic__media-feature-colon-space-before        43     43     0      0     0     0   100.0%
 [PASS ] stylistic__media-feature-name-case                 61     61     0      0     0     0   100.0%
@@ -413,10 +414,10 @@ status  rule                                           strict   eval  perr faile
 [PASS ] stylistic__media-query-list-comma-space-after      78     78     0      0     0     0   100.0%
 [PASS ] stylistic__media-query-list-comma-space-before     86     86     0      0     0     0   100.0%
 [PASS ] stylistic__named-grid-areas-alignment             147    147     0      0     0     0   100.0%
-[PASS ] stylistic__no-empty-first-line                     23     23     0      0     0     2   100.0%
-[PASS ] stylistic__no-eol-whitespace                       97     97     0      0     0     2   100.0%
-[PASS ] stylistic__no-extra-semicolons                    117    117     0      0     0     6   100.0%
-[PASS ] stylistic__no-missing-end-of-source-newline        17     17     0      0     0     7   100.0%
+[PASS ] stylistic__no-empty-first-line                     25     25     0      0     0     0   100.0%
+[PASS ] stylistic__no-eol-whitespace                       99     99     0      0     0     0   100.0%
+[PASS ] stylistic__no-extra-semicolons                    123    123     0      0     0     0   100.0%
+[PASS ] stylistic__no-missing-end-of-source-newline        24     24     0      0     0     0   100.0%
 [PASS ] stylistic__no-multiple-whitespaces                 60     60     0      0     0     0   100.0%
 [PASS ] stylistic__number-leading-zero                     68     68     0      0     0     0   100.0%
 [PASS ] stylistic__number-no-trailing-zeros                35     35     0      0     0     0   100.0%
@@ -438,12 +439,12 @@ status  rule                                           strict   eval  perr faile
 [PASS ] stylistic__scss__color-hex-case                     3      3     0      0     0     0   100.0%
 [PASS ] stylistic__scss__declaration-bang-space-after       9      9     0      0     0     0   100.0%
 [PASS ] stylistic__scss__declaration-bang-space-before      8      8     0      0     0     0   100.0%
-[PASS ] stylistic__scss__declaration-block-semicolon-newline-after      8      8     0      0     0     1   100.0%
-[PASS ] stylistic__scss__declaration-block-semicolon-newline-before     12     12     0      0     0     1   100.0%
-[PASS ] stylistic__scss__declaration-block-semicolon-space-after      4      4     0      0     0     1   100.0%
-[PASS ] stylistic__scss__declaration-block-semicolon-space-before     21     21     0      0     0     1   100.0%
+[PASS ] stylistic__scss__declaration-block-semicolon-newline-after      9      9     0      0     0     0   100.0%
+[PASS ] stylistic__scss__declaration-block-semicolon-newline-before     13     13     0      0     0     0   100.0%
+[PASS ] stylistic__scss__declaration-block-semicolon-space-after      5      5     0      0     0     0   100.0%
+[PASS ] stylistic__scss__declaration-block-semicolon-space-before     22     22     0      0     0     0   100.0%
 [PASS ] stylistic__scss__declaration-block-single-line-max-declarations     11     11     0      0     0     0   100.0%
-[PASS ] stylistic__scss__declaration-block-trailing-semicolon     54     54     0      0     0     3   100.0%
+[PASS ] stylistic__scss__declaration-block-trailing-semicolon     57     57     0      0     0     0   100.0%
 [PASS ] stylistic__scss__declaration-colon-newline-after      7      7     0      0     0     0   100.0%
 [PASS ] stylistic__scss__declaration-colon-space-after      9      9     0      0     0     0   100.0%
 [PASS ] stylistic__scss__declaration-colon-space-before      6      6     0      0     0     0   100.0%
@@ -454,7 +455,7 @@ status  rule                                           strict   eval  perr faile
 [PASS ] stylistic__scss__function-max-empty-lines          11     11     0      0     0     0   100.0%
 [PASS ] stylistic__scss__function-parentheses-newline-inside     28     28     0      0     0     0   100.0%
 [PASS ] stylistic__scss__function-parentheses-space-inside     25     25     0      0     0     0   100.0%
-[PASS ] stylistic__scss__function-whitespace-after         24     24     0      0     0     1   100.0%
+[PASS ] stylistic__scss__function-whitespace-after         25     25     0      0     0     0   100.0%
 [PASS ] stylistic__scss__indentation                       48     48     0      0     0     0   100.0%
 [PASS ] stylistic__scss__linebreaks                        16     16     0      0     0     0   100.0%
 [PASS ] stylistic__scss__max-empty-lines                   15     15     0      0     0     0   100.0%
@@ -503,7 +504,7 @@ status  rule                                           strict   eval  perr faile
 [PASS ] stylistic__selector-combinator-space-before        92     92     0      0     0     0   100.0%
 [PASS ] stylistic__selector-descendant-combinator-no-non-space     60     60     0      0     0     0   100.0%
 [PASS ] stylistic__selector-list-comma-newline-after       74     74     0      0     0     0   100.0%
-[PASS ] stylistic__selector-list-comma-newline-before      62     62     0      0     0     3   100.0%
+[PASS ] stylistic__selector-list-comma-newline-before      65     65     0      0     0     0   100.0%
 [PASS ] stylistic__selector-list-comma-space-after         63     63     0      0     0     0   100.0%
 [PASS ] stylistic__selector-list-comma-space-before        69     69     0      0     0     0   100.0%
 [PASS ] stylistic__selector-max-empty-lines               575    575     0      0     0     0   100.0%
@@ -511,7 +512,7 @@ status  rule                                           strict   eval  perr faile
 [PASS ] stylistic__selector-pseudo-class-parentheses-space-inside    112    112     0      0     0     0   100.0%
 [PASS ] stylistic__selector-pseudo-element-case           106    106     0      0     0     0   100.0%
 [PASS ] stylistic__string-quotes                           64     64     0      0     0     0   100.0%
-[PASS ] stylistic__unicode-bom                             15     15     0      0     0     8   100.0%
+[PASS ] stylistic__unicode-bom                             23     23     0      0     0     0   100.0%
 [PASS ] stylistic__unit-case                              192    192     0      0     0     0   100.0%
 [PASS ] stylistic__value-list-comma-newline-after          56     56     0      0     0     0   100.0%
 [PASS ] stylistic__value-list-comma-newline-before         56     56     0      0     0     0   100.0%

@@ -479,6 +479,18 @@ impl BlockState<'_> {
             reports: Vec::new(),
         }
     }
+
+    #[must_use]
+    fn new_root() -> Self {
+        Self {
+            open_brace_pos: 0,
+            close_brace_end: 0,
+            last_token_end: 0,
+            active_decls: Vec::new(),
+            previous_considered_prop: None,
+            reports: Vec::new(),
+        }
+    }
 }
 
 /// Splits a raw declaration value into `(trimmed_value, is_important)`.
@@ -588,6 +600,17 @@ impl DeclarationBlockNoDuplicateProperties {
             } else {
                 bytes.len()
             };
+            // PostCSS drops the leading whitespace of the following sibling when
+            // a declaration at the start of an inline-style root is removed.
+            if block.close_brace_end == 0 && del_start == 0 {
+                while del_end < max_end
+                    && bytes
+                        .get(del_end)
+                        .is_some_and(|byte| matches!(byte, b' ' | b'\t' | b'\r' | b'\n'))
+                {
+                    del_end += 1;
+                }
+            }
             while del_end < max_end && del_end < bytes.len() && bytes[del_start] == bytes[del_end] {
                 del_start += 1;
                 del_end += 1;
@@ -629,6 +652,10 @@ impl CssRule for DeclarationBlockNoDuplicateProperties {
         let len = bytes.len();
         let mut blocks: Vec<BlockState<'a>> = Vec::new();
         let mut stack: Vec<usize> = Vec::new();
+        if ctx.inline_style_root() {
+            blocks.push(BlockState::new_root());
+            stack.push(0);
+        }
         let mut i = 0;
 
         while i < len {

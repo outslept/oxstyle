@@ -26,8 +26,8 @@ use crate::{
         standard::nearest_container_ancestor,
     },
     utils::{
-        OptionMatcher, is_custom_property, is_standard_syntax_property, options_matches,
-        parse_option_matchers, secondary_bool, vendor_prefix,
+        OptionMatcher, has_interpolation, is_custom_property, is_standard_syntax_property,
+        options_matches, parse_option_matchers, secondary_bool, vendor_prefix,
     },
 };
 use oxc_css_parser::{
@@ -691,6 +691,11 @@ impl PropertyNoUnknown {
         let InterpolableIdent::Literal(ident) = &decl.name else {
             return;
         };
+        // Inline-template placeholders are sanitized in the parser copy; read
+        // the original identifier so `{{...}}` is still skipped as nonstandard.
+        if has_interpolation(ctx.slice(ident.span)) {
+            return;
+        }
 
         let raw_prop: &str = ident.name;
         let (prop, span) = raw_prop

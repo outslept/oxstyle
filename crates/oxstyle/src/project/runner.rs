@@ -84,6 +84,7 @@ pub(crate) fn lint_file_text_with_path(
     let mut rule_timings: Vec<RuleTiming> = Vec::new();
     let mut cursor = 0;
     let sections = style_sections(source, kind, syntax);
+    let mut section_output_len;
     for (index, section) in sections.iter().enumerate() {
         let previous_end = if index == 0 {
             0
@@ -111,6 +112,7 @@ pub(crate) fn lint_file_text_with_path(
             path,
             Some(embedded),
         );
+        section_output_len = section.text.len();
         for (rule, count) in outcome.fixed_rules {
             match fixed_rules.iter_mut().find(|(name, _)| *name == rule) {
                 Some((_, total)) => *total += count,
@@ -125,13 +127,24 @@ pub(crate) fn lint_file_text_with_path(
                 // placed in the output text, which earlier sections may
                 // have resized.
                 let origin = Origin::at(out, out.len());
-                out.push_str(outcome.fixed.as_deref().unwrap_or(section.text));
+                let text = outcome.fixed.as_deref().unwrap_or(section.text);
+                out.push_str(text);
+                section_output_len = text.len();
                 cursor = section.start + section.text.len();
                 origin
             }
             None => Origin::at(source, section.start),
         };
-        warnings.extend(outcome.warnings.into_iter().map(|w| origin.shift(w)));
+        let html_section = (kind == FileKind::Html).then(|| oxc_css_parser::Span {
+            start: origin.bytes,
+            end: origin.bytes + u32::try_from(section_output_len).unwrap_or(u32::MAX),
+        });
+        warnings.extend(
+            outcome
+                .warnings
+                .into_iter()
+                .map(|warning| origin.shift(warning, html_section)),
+        );
     }
     if let Some(out) = fixed.as_mut() {
         out.push_str(&source[cursor..]);
@@ -336,7 +349,11 @@ impl Origin {
 
     /// Maps a section warning to file coordinates. Only the first line of a
     /// section is offset horizontally; fix edits move by the byte offset.
-    fn shift(&self, mut warning: StylelintWarning) -> StylelintWarning {
+    fn shift(
+        &self,
+        mut warning: StylelintWarning,
+        html_section: Option<oxc_css_parser::Span>,
+    ) -> StylelintWarning {
         if warning.line == 1 {
             warning.column += self.columns;
         }
@@ -346,10 +363,15 @@ impl Origin {
         warning.line += self.lines;
         warning.end_line += self.lines;
         if let Some(fix) = warning.fix.as_mut() {
+            if let Some(node) = fix.node.as_mut() {
+                node.start += self.bytes;
+                node.end += self.bytes;
+            }
             for edit in &mut fix.edits {
                 edit.span.start += self.bytes;
                 edit.span.end += self.bytes;
             }
+            fix.html_section = html_section.filter(|_| fix.node.is_some());
         }
         warning
     }
@@ -410,10 +432,15 @@ fn style_sections(source: &str, kind: FileKind, default_syntax: Syntax) -> Vec<S
             let Some(close) = find_closing_tag(bytes, gt + 1, b"style") else {
                 break;
             };
-            pos = close + "</style".len();
-            if let Some(section) = make_section(source, lt, gt + 1, close, attrs, default_syntax) {
+            let Some(section) = make_section(source, lt, gt + 1, close, attrs, default_syntax)
+            else {
+                pos = close + "</style".len();
+                continue;
+            };
+            if kind == FileKind::Html || !section.text.trim().is_empty() {
                 sections.push(section);
             }
+            pos = close + "</style".len();
         } else if rest.get(1).is_some_and(|byte| byte.is_ascii_alphabetic()) {
             let Some(gt) = open_tag_end(bytes, lt + 1) else {
                 break;
@@ -552,7 +579,7 @@ fn make_section<'a>(
     let closes_on_host_line = !text
         .bytes()
         .any(|byte| matches!(byte, b'\n' | b'\r' | 0x0c));
-    (!text.trim().is_empty()).then_some(StyleSection {
+    Some(StyleSection {
         text,
         start: text_start,
         syntax,
@@ -919,8 +946,9 @@ mod section_tests {
             "<style>g { h: i }</style>\n",
         );
         let found = sections(source, FileKind::Html);
-        assert_eq!(found.len(), 1);
-        assert_eq!(found[0].text, "g { h: i }");
+        assert_eq!(found.len(), 2);
+        assert_eq!(found[0].text, "");
+        assert_eq!(found[1].text, "g { h: i }");
     }
 
     #[test]

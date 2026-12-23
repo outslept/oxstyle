@@ -9,7 +9,9 @@ use std::panic::{self, AssertUnwindSafe};
 use std::path::Path;
 
 use oxstyle::{
-    LintPatch, LintSettings, LoadedConfig, Syntax, lint_source,
+    LintPatch, LintSettings, LoadedConfig, Syntax,
+    file_kind::FileKind,
+    lint_source,
     runner::{FixMode, edit_infos},
 };
 use regex::Regex;
@@ -40,6 +42,7 @@ fn resolve_syntax(custom_syntax: Option<&str>) -> SyntaxSlot {
         Some("postcss-scss") => SyntaxSlot::Supported(Syntax::Scss),
         Some("postcss-sass" | "sugarss") => SyntaxSlot::Supported(Syntax::Sass),
         Some("postcss-less") => SyntaxSlot::Supported(Syntax::Less),
+        Some("postcss-html") => SyntaxSlot::Html,
         Some(_) => SyntaxSlot::Unsupported,
     }
 }
@@ -106,18 +109,30 @@ fn message_matches(actual: &str, expected: &str, rule_name: &str) -> bool {
 /// Lints one fixture with the group's syntax and settings.
 fn lint_with(
     code: &str,
-    syntax: Syntax,
+    slot: SyntaxSlot,
     config: &LoadedConfig,
     fix: bool,
     compute_edit_info: bool,
     path: Option<&Path>,
 ) -> oxstyle::Linted {
+    let (custom_syntax, path) = match slot {
+        SyntaxSlot::Supported(syntax) => (Some(syntax), path),
+        SyntaxSlot::Html => {
+            // Embedded markup is selected by file kind, not a CSS syntax.
+            let html_path = Path::new("__conformance__.html");
+            let path = path
+                .filter(|candidate| matches!(FileKind::from_path(candidate), Some(FileKind::Html)))
+                .unwrap_or(html_path);
+            (None, Some(path))
+        }
+        SyntaxSlot::Unsupported => unreachable!("unsupported syntax is skipped before linting"),
+    };
     lint_source(
         code,
         path,
         config,
         LintSettings {
-            custom_syntax: Some(syntax),
+            custom_syntax,
             fix: fix.then_some(FixMode::Lax),
             compute_edit_info,
             ..LintSettings::default()
@@ -151,18 +166,11 @@ fn take_parse_error(
 fn evaluate_accept_case(
     tc: &AcceptCase,
     group: &TestGroup,
-    syntax: Syntax,
+    slot: SyntaxSlot,
     config: &LoadedConfig,
 ) -> CaseOutcome {
     let path = tc.code_filename.as_deref().map(Path::new);
-    let linted = lint_with(
-        &tc.code,
-        syntax,
-        config,
-        false,
-        group.compute_edit_info,
-        path,
-    );
+    let linted = lint_with(&tc.code, slot, config, false, group.compute_edit_info, path);
     if let Some(parse_err) = parse_error_warning(&linted.warnings) {
         return CaseOutcome::Failed(
             FailureKind::ParseErrorOnAccept,
@@ -179,7 +187,7 @@ fn evaluate_accept_case(
         );
     }
     if group.fix {
-        let fixed_linted = lint_with(&tc.code, syntax, config, true, false, path);
+        let fixed_linted = lint_with(&tc.code, slot, config, true, false, path);
         if let Some(fixed) = &fixed_linted.fixed
             && fixed != &tc.code
         {
@@ -206,18 +214,11 @@ fn evaluate_accept_case(
 fn evaluate_reject_case(
     tc: &RejectCase,
     group: &TestGroup,
-    syntax: Syntax,
+    slot: SyntaxSlot,
     config: &LoadedConfig,
 ) -> CaseOutcome {
     let path = tc.code_filename.as_deref().map(Path::new);
-    let linted = lint_with(
-        &tc.code,
-        syntax,
-        config,
-        false,
-        group.compute_edit_info,
-        path,
-    );
+    let linted = lint_with(&tc.code, slot, config, false, group.compute_edit_info, path);
     let mut warnings = linted.warnings;
     let parse_error = take_parse_error(&mut warnings);
     // A reject case with only a parse error is allowed; if it produced other
@@ -325,7 +326,7 @@ fn evaluate_reject_case(
     }
 
     if group.fix {
-        let fixed_linted = lint_with(&tc.code, syntax, config, true, false, path);
+        let fixed_linted = lint_with(&tc.code, slot, config, true, false, path);
         // Missing `fixed` means "no code change expected"; `unfixable` forbids
         // any mutation at all.
         if tc.unfixable {
@@ -355,7 +356,7 @@ fn evaluate_reject_case(
             // Parse errors from malformed fixtures are tracked separately; do
             // not fail them again if the fixed code still has a parse error.
             if parse_error.is_none() {
-                let after = lint_with(fixed, syntax, config, false, false, path);
+                let after = lint_with(fixed, slot, config, false, false, path);
                 if let Some(err) = parse_error_warning(&after.warnings) {
                     return CaseOutcome::Failed(
                         FailureKind::Fix,
@@ -412,7 +413,7 @@ pub(crate) fn run_group(group: &TestGroup, group_idx: usize, report: &mut RuleRe
     report.tally.extracted += group_cases;
     report.by_syntax.slot_mut(slot).extracted += group_cases;
 
-    let SyntaxSlot::Supported(syntax) = slot else {
+    if slot == SyntaxSlot::Unsupported {
         for tc in &group.accept {
             if tc.skip {
                 report.record_skip_flag(slot);
@@ -428,7 +429,7 @@ pub(crate) fn run_group(group: &TestGroup, group_idx: usize, report: &mut RuleRe
             }
         }
         return;
-    };
+    }
 
     // JavaScript function configs cannot be represented in JSON; fail the group
     // before building config.
@@ -536,7 +537,7 @@ pub(crate) fn run_group(group: &TestGroup, group_idx: usize, report: &mut RuleRe
             continue;
         }
         let outcome = panic::catch_unwind(AssertUnwindSafe(|| {
-            evaluate_accept_case(tc, group, syntax, &active_rules)
+            evaluate_accept_case(tc, group, slot, &active_rules)
         }));
         match outcome {
             Ok(CaseOutcome::StrictPass) => report.record_strict_pass(slot),
@@ -559,7 +560,7 @@ pub(crate) fn run_group(group: &TestGroup, group_idx: usize, report: &mut RuleRe
             continue;
         }
         let outcome = panic::catch_unwind(AssertUnwindSafe(|| {
-            evaluate_reject_case(tc, group, syntax, &active_rules)
+            evaluate_reject_case(tc, group, slot, &active_rules)
         }));
         match outcome {
             Ok(CaseOutcome::StrictPass) => report.record_strict_pass(slot),

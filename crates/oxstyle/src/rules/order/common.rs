@@ -166,6 +166,22 @@ pub fn visit_containers<'a>(
     let newline = detect_newline(source);
     let stylesheet = ctx.stylesheet;
     let mut scratch = Vec::new();
+    if ctx.inline_style_root() && !stylesheet.statements.is_empty() {
+        let inner_end = u32::try_from(source.len()).unwrap_or(u32::MAX);
+        let container = build_container_from(
+            source,
+            comments,
+            newline,
+            None,
+            0,
+            inner_end,
+            stylesheet.statements,
+            Vec::new(),
+        );
+        if let Some(container) = container {
+            visit(&container, ctx);
+        }
+    }
     walk_statements(
         source,
         comments,
@@ -356,7 +372,7 @@ fn build_container<'a>(
     newline: &'static str,
     at_rule_name: Option<&'a str>,
     block: &'a oxc_css_parser::ast::SimpleBlock<'a>,
-    mut children: Vec<Child<'a>>,
+    children: Vec<Child<'a>>,
 ) -> Option<Container<'a>> {
     let block_slice = source
         .get(block.span.start as usize..block.span.end as usize)
@@ -364,16 +380,37 @@ fn build_container<'a>(
     if !block_slice.starts_with('{') || !block_slice.ends_with('}') {
         return None;
     }
-    let inner_start = block.span.start + 1;
-    let inner_end = block.span.end - 1;
+    build_container_from(
+        source,
+        comments,
+        newline,
+        at_rule_name,
+        block.span.start + 1,
+        block.span.end - 1,
+        block.statements,
+        children,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_container_from<'a>(
+    source: &'a str,
+    comments: &'a [oxc_css_parser::token::Comment<'a>],
+    newline: &'static str,
+    at_rule_name: Option<&'a str>,
+    inner_start: u32,
+    inner_end: u32,
+    statements: &'a [Statement<'a>],
+    mut children: Vec<Child<'a>>,
+) -> Option<Container<'a>> {
     let inner = source
         .get(inner_start as usize..inner_end as usize)
         .unwrap_or("");
     children.clear();
-    children.reserve(block.statements.len());
+    children.reserve(statements.len());
     let mut cursor = inner_start;
     let body_limit = inner_end;
-    for (i, statement) in block.statements.iter().enumerate() {
+    for (i, statement) in statements.iter().enumerate() {
         let statement_start = statement.span().start;
         if statement_start > cursor {
             push_comments(
@@ -389,8 +426,7 @@ fn build_container<'a>(
         if statement_start > body_limit {
             break;
         }
-        let limit = block
-            .statements
+        let limit = statements
             .get(i + 1)
             .map_or(body_limit, |next| next.span().start.min(body_limit));
         let semicolon_node = statement_semicolon_node(statement);

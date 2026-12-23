@@ -328,6 +328,7 @@ impl FailureKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SyntaxSlot {
     Supported(Syntax),
+    Html,
     Unsupported,
 }
 
@@ -338,6 +339,7 @@ impl SyntaxSlot {
             Self::Supported(Syntax::Scss) => "scss",
             Self::Supported(Syntax::Sass) => "sass",
             Self::Supported(Syntax::Less) => "less",
+            Self::Html => "html",
             Self::Unsupported => "other",
         }
     }
@@ -431,6 +433,7 @@ pub(crate) struct BySyntax {
     pub(crate) scss: Tally,
     pub(crate) sass: Tally,
     pub(crate) less: Tally,
+    pub(crate) html: Tally,
     pub(crate) unsupported: Tally,
 }
 
@@ -441,6 +444,7 @@ impl BySyntax {
             SyntaxSlot::Supported(Syntax::Scss) => &mut self.scss,
             SyntaxSlot::Supported(Syntax::Sass) => &mut self.sass,
             SyntaxSlot::Supported(Syntax::Less) => &mut self.less,
+            SyntaxSlot::Html => &mut self.html,
             SyntaxSlot::Unsupported => &mut self.unsupported,
         }
     }
@@ -450,6 +454,7 @@ impl BySyntax {
         self.scss.add(&other.scss);
         self.sass.add(&other.sass);
         self.less.add(&other.less);
+        self.html.add(&other.html);
         self.unsupported.add(&other.unsupported);
     }
 
@@ -459,6 +464,7 @@ impl BySyntax {
         sum.add(&self.scss);
         sum.add(&self.sass);
         sum.add(&self.less);
+        sum.add(&self.html);
         sum.add(&self.unsupported);
         sum
     }

@@ -86,22 +86,24 @@ impl CssRule for DeclarationBlockNoShorthandPropertyOverrides {
     }
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &mut LintContext<'a>) {
-        let AstKind::SimpleBlock(block) = node.kind() else {
-            return;
+        let statements = match node.kind() {
+            AstKind::SimpleBlock(block) => block.statements,
+            AstKind::Stylesheet(ast) if ctx.inline_style_root() => ast.statements,
+            _ => return,
         };
-        if block.statements.len() < 2 {
+        if statements.len() < 2 {
             return;
         }
 
         // Maps lowercase full property name (e.g. `-webkit-transition-property`)
         // to the most recently seen raw property name in the current block.
         let mut declarations = FxHashMap::<Cow<'a, str>, &'a str>::with_capacity_and_hasher(
-            block.statements.len(),
+            statements.len(),
             Default::default(),
         );
         let mut lookup_buf = String::new();
 
-        for statement in block.statements {
+        for statement in statements {
             let Statement::Declaration(decl) = statement else {
                 continue;
             };
@@ -162,7 +164,7 @@ impl CssRule for DeclarationBlockNoShorthandPropertyOverrides {
 
 crate::impl_rule_runner!(
     DeclarationBlockNoShorthandPropertyOverrides,
-    run = [SimpleBlock]
+    run = [SimpleBlock, Stylesheet]
 );
 
 #[cfg(test)]

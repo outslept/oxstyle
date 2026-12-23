@@ -98,6 +98,8 @@ pub struct Fix {
     /// It only decides whether edit info is skipped because of an overlap with an earlier
     /// fix; it does not change what is applied.
     pub node: Option<Span>,
+    /// The extracted `<style>`/`style=` source range for `postcss-html` edit info.
+    pub(crate) html_section: Option<Span>,
 }
 
 impl Fix {
@@ -109,6 +111,7 @@ impl Fix {
             edits: Vec::new(),
             kind: FixKind::Safe,
             node: None,
+            html_section: None,
         }
     }
 
@@ -120,6 +123,7 @@ impl Fix {
             edits: vec![Edit::new(span, replacement)],
             kind: FixKind::Safe,
             node: None,
+            html_section: None,
         }
     }
 
@@ -164,6 +168,7 @@ impl Fix {
             edits,
             kind: FixKind::Safe,
             node: None,
+            html_section: None,
         }
     }
 

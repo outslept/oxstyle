@@ -182,6 +182,9 @@ fn edit_info(source: &str, fix: &Fix) -> Option<(u32, u32, String)> {
 }
 
 fn edit_info_with_index(source: &str, utf16: &Utf16Index, fix: &Fix) -> Option<(u32, u32, String)> {
+    if let Some(section) = fix.html_section {
+        return stylelint_html_edit_info(source, utf16, fix, section);
+    }
     let edit = fix.normalize_to_single_edit(source)?;
     let (start, end) = (edit.span.start as usize, edit.span.end as usize);
     if start > end
@@ -239,6 +242,100 @@ fn edit_info_with_index(source: &str, utf16: &Utf16Index, fix: &Fix) -> Option<(
     text.push_str(after);
 
     Some((utf16.offset(from), utf16.offset(to), text))
+}
+
+/// Stylelint's `computeEditInfo` for `postcss-html`: node offsets index the
+/// whole file, while the text diff is taken from the extracted CSS section.
+fn stylelint_html_edit_info(
+    source: &str,
+    utf16: &Utf16Index,
+    fix: &Fix,
+    section: Span,
+) -> Option<(u32, u32, String)> {
+    let node = fix.node?;
+    let node_start = node.start as usize;
+    let node_end = node.end as usize;
+    if node_start > node_end
+        || node_end > source.len()
+        || !source.is_char_boundary(node_start)
+        || !source.is_char_boundary(node_end)
+    {
+        return None;
+    }
+    let section_start = section.start as usize;
+    let section_end = section.end as usize;
+    let local = source.get(section_start..section_end)?;
+    let local_units: Vec<u16> = local.encode_utf16().collect();
+
+    let mut edits: Vec<&Edit> = fix.edits.iter().collect();
+    edits.sort_by_key(|edit| (edit.span.start, edit.span.end));
+    let mut fixed_node = String::with_capacity(node_end - node_start);
+    let mut cursor = node_start;
+    for edit in edits {
+        let start = edit.span.start as usize;
+        let end = edit.span.end as usize;
+        if start < cursor || end > node_end || start > end {
+            return None;
+        }
+        if start > node_end {
+            return None;
+        }
+        fixed_node.push_str(source.get(cursor..start)?);
+        fixed_node.push_str(&edit.replacement);
+        cursor = end;
+    }
+    fixed_node.push_str(source.get(cursor..node_end)?);
+
+    let range_start = utf16.offset(node_start);
+    let range_end = utf16.offset(node_end);
+    let slice_len = local_units.len();
+    let slice_start = (range_start as usize).min(slice_len);
+    let slice_end = (range_end as usize).min(slice_len).max(slice_start);
+    let representation = &local_units[slice_start..slice_end];
+    let text_units: Vec<u16> = fixed_node.encode_utf16().collect();
+
+    let mut start_offset = range_start;
+    let mut end_offset = range_end;
+    let mut replacement_start = 0usize;
+    for (index, &unit) in representation.iter().enumerate() {
+        let Some(&replacement) = text_units.get(index) else {
+            break;
+        };
+        if unit != replacement {
+            break;
+        }
+        start_offset += 1;
+        replacement_start += 1;
+    }
+    let mut replacement_end = text_units.len();
+    for index in 0..representation.len() {
+        let representation_index = representation.len() - 1 - index;
+        if representation_index < replacement_start {
+            break;
+        }
+        let Some(required_index) = text_units.len().checked_sub(1 + index) else {
+            break;
+        };
+        if required_index < replacement_start {
+            break;
+        }
+        if representation[representation_index] != text_units[required_index] {
+            break;
+        }
+        end_offset -= 1;
+        replacement_end -= 1;
+    }
+    if start_offset == end_offset {
+        if start_offset > range_start {
+            start_offset -= 1;
+            replacement_start -= 1;
+        } else if end_offset < range_end {
+            end_offset += 1;
+            replacement_end += 1;
+        }
+    }
+    let text = String::from_utf16(&text_units[replacement_start..replacement_end]).ok()?;
+    Some((start_offset, end_offset, text))
 }
 
 /// The UTF-16 range of the byte `span`, or `None` if it is out of range or splits a char.

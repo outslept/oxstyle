@@ -504,17 +504,24 @@ impl CssRule for DeclarationBlockNoRedundantLonghandProperties {
     }
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &mut LintContext<'a>) {
-        let AstKind::SimpleBlock(block) = node.kind() else {
-            return;
+        let (statements, node_span, descriptor_block) = match node.kind() {
+            AstKind::SimpleBlock(block) => (
+                block.statements,
+                block.span,
+                is_descriptor_declaration_node(ctx, node),
+            ),
+            AstKind::Stylesheet(ast) if ctx.inline_style_root() => {
+                (ast.statements, ast.span, false)
+            }
+            _ => return,
         };
-        if block.statements.len() < 2 {
+        if statements.len() < 2 {
             return;
         }
-        let descriptor_block = is_descriptor_declaration_node(ctx, node);
         let compute_edit_info = ctx.compute_edit_info();
         let mut edit_info_fix_applied = false;
         let mut groups = FxHashMap::<String, Group<'a>>::default();
-        for (index, statement) in block.statements.iter().enumerate() {
+        for (index, statement) in statements.iter().enumerate() {
             let Statement::Declaration(decl) = statement else {
                 continue;
             };
@@ -575,7 +582,7 @@ impl CssRule for DeclarationBlockNoRedundantLonghandProperties {
                 if group.shorthand_value == Some(value) {
                     let (line, _) = ctx.line_index.line_col(ctx.source, decl.span.start);
                     let fix = (!ctx.disables.is_suppressed(RULE_NAME, line)).then(|| {
-                        Fix::single(removal_span(ctx.source, decl), "").with_node(block.span)
+                        Fix::single(removal_span(ctx.source, decl), "").with_node(node_span)
                     });
                     let fix_is_some = fix.is_some();
                     ctx.report_with_fix(
@@ -633,7 +640,7 @@ impl CssRule for DeclarationBlockNoRedundantLonghandProperties {
                     .filter(|p| !self.ignore_longhands.iter().any(|ignored| ignored == p))
                     .collect();
                 let fix = shorthand_fix(ctx, &name, shorthand, &ordered, parts, descriptor_block)
-                    .map(|fix| fix.with_node(block.span));
+                    .map(|fix| fix.with_node(node_span));
                 let fix_is_some = fix.is_some();
                 ctx.report_with_fix(
                     Self::NAME,
@@ -667,7 +674,7 @@ impl CssRule for DeclarationBlockNoRedundantLonghandProperties {
 
 crate::impl_rule_runner!(
     DeclarationBlockNoRedundantLonghandProperties,
-    run = [SimpleBlock]
+    run = [SimpleBlock, Stylesheet]
 );
 
 #[cfg(test)]
