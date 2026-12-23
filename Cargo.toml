@@ -9,7 +9,7 @@ exclude = ["editors/zed"]
 resolver = "3"
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.100.0"
 authors = ["outslept"]
@@ -18,10 +18,10 @@ homepage = "https://oxstyle.vercel.app/"
 license = "MIT"
 
 [workspace.dependencies]
-oxstyle = { path = "crates/oxstyle", version = "0.2.0" }
-oxstyle_cli = { path = "crates/oxstyle_cli", version = "0.2.0" }
-oxstyle_language_server = { path = "crates/oxstyle_language_server", version = "0.2.0" }
-oxstyle_report = { path = "crates/oxstyle_report", version = "0.2.0" }
+oxstyle = { path = "crates/oxstyle", version = "0.3.0" }
+oxstyle_cli = { path = "crates/oxstyle_cli", version = "0.3.0" }
+oxstyle_language_server = { path = "crates/oxstyle_language_server", version = "0.3.0" }
+oxstyle_report = { path = "crates/oxstyle_report", version = "0.3.0" }
 clap = { version = "4.6.8", features = ["derive"] }
 cow-utils = "0.1.3"
 criterion2 = { version = "3.2.0", default-features = false } # Benchmarking
