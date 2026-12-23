@@ -1,6 +1,6 @@
 id = "oxstyle-lsp"
 name = "oxstyle"
-version = "0.2.0"
+version = "0.3.0"
 schema_version = 1
 authors = ["outslept"]
 description = "CSS, SCSS, Sass and Less linting for Zed via the native oxstyle language server"
