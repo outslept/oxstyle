@@ -160,8 +160,8 @@
       }
     },
     "customSyntax": {
-      "description": "A built-in syntax name used instead of syntax detection from the file extension.\n\nJavaScript custom syntax modules are not supported (D2).\n\nSee [customSyntax](https://stylelint.io/user-guide/configure/#customsyntax)\n\nStylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.",
-      "markdownDescription": "A built-in syntax name used instead of syntax detection from the file extension.\n\nJavaScript custom syntax modules are not supported (D2).\n\nSee [customSyntax](https://stylelint.io/user-guide/configure/#customsyntax)\n\nStylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.",
+      "description": "A built-in syntax name used instead of syntax detection from the file extension.\n\nJavaScript custom syntax modules are not supported (D2).\n\nSee [customSyntax](https://stylelint.io/user-guide/configure/#customsyntax)",
+      "markdownDescription": "A built-in syntax name used instead of syntax detection from the file extension.\n\nJavaScript custom syntax modules are not supported (D2).\n\nSee [customSyntax](https://stylelint.io/user-guide/configure/#customsyntax)",
       "type": "string",
       "enum": [
         "css",
@@ -690,8 +690,8 @@
           "minimum": 0
         },
         "customSyntax": {
-          "description": "A built-in syntax name used instead of syntax detection from the file extension.\n\nJavaScript custom syntax modules are not supported (D2).\n\nSee [customSyntax](https://stylelint.io/user-guide/configure/#customsyntax)\n\nStylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.",
-          "markdownDescription": "A built-in syntax name used instead of syntax detection from the file extension.\n\nJavaScript custom syntax modules are not supported (D2).\n\nSee [customSyntax](https://stylelint.io/user-guide/configure/#customsyntax)\n\nStylelint-only option: oxstyle reports a warning and ignores it inside a configuration file.",
+          "description": "A built-in syntax name used instead of syntax detection from the file extension.\n\nJavaScript custom syntax modules are not supported (D2).\n\nSee [customSyntax](https://stylelint.io/user-guide/configure/#customsyntax)",
+          "markdownDescription": "A built-in syntax name used instead of syntax detection from the file extension.\n\nJavaScript custom syntax modules are not supported (D2).\n\nSee [customSyntax](https://stylelint.io/user-guide/configure/#customsyntax)",
           "type": "string",
           "enum": [
             "css",

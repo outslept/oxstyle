@@ -38,9 +38,9 @@ Accepted names and aliases:
 | `sass`, `sugarss`, `postcss-sass` | Sass |
 | `less`, `postcss-less` | Less |
 
-The same built-in names are accepted by the Node API `customSyntax` option and the LSP `customSyntax` setting. An unknown name is a usage error.
+The same built-in names are accepted by the Node API `customSyntax` option, the config `customSyntax` property and the LSP `customSyntax` setting. An unknown name is a usage error. The CLI and Node API `customSyntax` option take precedence over the config value.
 
-JavaScript custom syntax modules are not loaded. A `customSyntax` key in a config file is accepted with a warning and ignored; pass the option through the CLI, Node API or editor instead.
+JavaScript custom syntax modules are not loaded. A `customSyntax` key in a config file accepts only the built-in names above.
 
 For embedded markup files, `--custom-syntax` sets the default syntax for `<style>` blocks without a `lang` attribute. A section's `lang` attribute still selects its own syntax.
 

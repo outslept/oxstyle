@@ -499,7 +499,7 @@ mod tests {
             rejected_message("@example", "123"),
             (1, 10, 1, 13),
         )];
-        Tester::new(RULE_NAME, json!(true), &pass, &fail)
+        Tester::new(RULE_NAME, json!(true), pass, &fail)
             .with_language_options(language)
             .test();
     }

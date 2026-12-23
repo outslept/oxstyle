@@ -19,11 +19,11 @@ pub use oxc_css_parser::Syntax;
 pub use project::file_kind;
 pub use project::runner;
 pub use project::{
-    CacheError, ConfigFailure, ErrorKind, FileCache, Formatter, Ignores, IoError, LintError,
-    LintFlags, LintSettings, Linted, MaxWarningsExceeded, ProjectError, RunCache, RunConfig,
-    RunConfigIssue, RunFile, RunIgnores, RunInput, RunOutput, RunOverrides, RunRequest, RunRule,
-    SourceText, UnknownFormatter, UsageError, absolute, custom_url, lint_file, lint_files,
-    lint_files_cached, lint_source, run,
+    CacheError, ConfigFailure, ErrorKind, FileCache, Formatter, GlobOptions, Ignores, IoError,
+    LintError, LintFlags, LintSettings, Linted, MaxWarningsExceeded, ProjectError, RunCache,
+    RunConfig, RunConfigIssue, RunFile, RunIgnores, RunInput, RunOutput, RunOverrides, RunRequest,
+    RunRule, SourceText, SuppressionOptions, UnknownFormatter, UsageError, absolute, custom_url,
+    lint_file, lint_files, lint_files_cached, lint_source, run,
 };
 pub use utils::text::strip_terminal_sequences;
 

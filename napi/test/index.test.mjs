@@ -79,6 +79,13 @@ test('uses codeFilename and customSyntax for syntax and rule overrides', async (
   })
   assert.equal(sass.results[0].warnings[0].rule, 'color-hex-length')
 
+  const configuredSyntax = await lint({
+    code: '$x: 1; a {}',
+    codeFilename: 'src/style.css',
+    config: { customSyntax: 'scss', rules: { 'block-no-empty': true } },
+  })
+  assert.equal(configuredSyntax.results[0].warnings[0].rule, 'block-no-empty')
+
   const overridden = await lint({
     code,
     codeFilename: 'src/style.css',
@@ -179,6 +186,113 @@ test('lints files on disk with globs, formatters, and maxWarnings', async (t) =>
   assert.equal(project.read('a.css'), 'a { color: #FFF; }')
 })
 
+test('globbyOptions control matching and reject unknown options', async (t) => {
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'oxstyle-globby-')))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  mkdirSync(join(cwd, '.dot'))
+  writeFileSync(join(cwd, 'a.css'), 'a {}')
+  writeFileSync(join(cwd, '.dot', 'b.css'), 'b {}')
+  const config = { rules: { 'block-no-empty': true } }
+  const sources = async (options) =>
+    (await lint({ cwd, files: '**/*.css', config, ...options })).results.map((result) =>
+      result.source.slice(cwd.length + 1).replaceAll('\\', '/'),
+    )
+
+  assert.deepEqual(await sources({}), ['a.css'])
+  assert.deepEqual(await sources({ globbyOptions: { dot: true } }), ['.dot/b.css', 'a.css'])
+  assert.deepEqual(await sources({ globbyOptions: { dot: true, ignore: ['a.css'] } }), ['.dot/b.css'])
+  assert.deepEqual(await sources({ files: '*.{css,scss}' }), ['a.css'])
+  assert.deepEqual(
+    await sources({
+      files: '*.{css,scss}',
+      globbyOptions: { braceExpansion: false },
+      allowEmptyInput: true,
+    }),
+    [],
+  )
+  await assert.rejects(
+    () => lint({ cwd, files: '**/*.css', config, globbyOptions: { cwd } }),
+    (error) =>
+      error.name === 'ConfigurationError' &&
+      error.code === 78 &&
+      /Invalid globbyOptions configuration: unknown option "cwd"/.test(error.message),
+  )
+  await assert.rejects(
+    () => lint({ cwd, files: '**/*.css', config, globbyOptions: 'bad' }),
+    (error) =>
+      error.name === 'ConfigurationError' &&
+      /Invalid globbyOptions configuration: expected an object/.test(error.message),
+  )
+})
+
+test('suppress options create and apply suppressions', async (t) => {
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'oxstyle-suppress-')))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  writeFileSync(join(cwd, 'a.css'), 'a {}')
+  const location = join(cwd, 'suppressions.json')
+  const config = { rules: { 'block-no-empty': true } }
+
+  const created = await lint({
+    cwd,
+    files: ['a.css'],
+    config,
+    suppressRule: ['block-no-empty'],
+    suppressLocation: location,
+  })
+  assert.deepEqual(created.results[0].warnings, [])
+  const saved = JSON.parse(readFileSync(location, 'utf8'))
+  assert.equal(Object.keys(saved).length, 1)
+  assert.equal(Object.values(Object.values(saved)[0])[0].count, 1)
+
+  const applied = await lint({ cwd, files: ['a.css'], config, suppressLocation: location })
+  assert.deepEqual(applied.results[0].warnings, [])
+  assert.equal(applied.errored, false)
+
+  const missing = join(cwd, 'missing.json')
+  await assert.rejects(
+    () => lint({ cwd, files: ['a.css'], config, suppressLocation: missing }),
+    /suppressions file does not exist/,
+  )
+  writeFileSync(location, 'not json')
+  await assert.rejects(
+    () => lint({ cwd, files: ['a.css'], config, suppressLocation: location }),
+    /Failed to parse suppressions file at/,
+  )
+})
+
+test('languageOptions and referenceFiles reach rules through the Node API', async (t) => {
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'oxstyle-refs-')))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  writeFileSync(join(cwd, 'tokens.scss'), '.#{$foo} {}\n@keyframes foo {}\n')
+  const result = await lint({
+    code: '@example custom-ident { foo: 10; bar: red; }\na { animation-name: foo; color: my-global-value; }',
+    cwd,
+    config: {
+      languageOptions: {
+        syntax: {
+          atRules: {
+            example: {
+              prelude: '<custom-ident>',
+              descriptors: { foo: '<number>', bar: '<color>' },
+            },
+          },
+          cssWideKeywords: ['my-global-value'],
+        },
+      },
+      referenceFiles: [{ files: ['tokens.scss'], customSyntax: 'postcss-scss' }],
+      rules: {
+        'at-rule-descriptor-no-unknown': true,
+        'at-rule-descriptor-value-no-unknown': true,
+        'at-rule-prelude-no-invalid': true,
+        'declaration-property-value-no-unknown': true,
+        'no-unknown-animations': true,
+      },
+    },
+  })
+  assert.deepEqual(result.results[0].warnings, [])
+  assert.equal(result.errored, false)
+})
+
 test('CLI expands quoted globs, subtracts exclusions, and finds the nearest JSON config', (t) => {
   const project = cliProject(t, {
     '.oxstylerc.json': JSON.stringify(config),
@@ -197,8 +311,8 @@ test('CLI expands quoted globs, subtracts exclusions, and finds the nearest JSON
   // Formatter output goes to stderr; stdout stays reserved for fixed CSS.
   assert.equal(result.stdout, '')
   const reports = JSON.parse(result.stderr)
-  assert.deepEqual(reports.map(({ source }) => source), ['.hidden/style.css', 'src/style.sass', 'src/style.scss', 'top.css'].map((name) => join(project.cwd, name)))
-  assert.deepEqual(reports.map(({ errored }) => errored), [true, false, false, true])
+  assert.deepEqual(reports.map(({ source }) => source), ['src/style.sass', 'src/style.scss', 'top.css'].map((name) => join(project.cwd, name)))
+  assert.deepEqual(reports.map(({ errored }) => errored), [false, false, true])
   const top = project.run(['*.css', '--formatter=json'])
   assert.deepEqual(JSON.parse(top.stderr).map(({ source }) => source), [join(project.cwd, 'top.css')])
 })

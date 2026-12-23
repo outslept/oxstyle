@@ -163,7 +163,7 @@ impl CssRule for AtRuleDescriptorValueNoUnknown {
             let valid = if contains_var_or_env_function(decl.value) {
                 accepts_var_function(decl.at_rule_name, decl.prop)
             } else if let Some(grammar) = custom_grammar {
-                matches_custom_grammar(&grammar, decl.value, &language.syntax.types)
+                matches_custom_grammar(grammar, decl.value, &language.syntax.types)
             } else {
                 is_valid_descriptor_value(decl.at_rule_name, decl.prop, decl.value)
             };

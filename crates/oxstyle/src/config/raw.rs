@@ -24,7 +24,10 @@ use crate::{
     diagnostic::{Issue, Severity},
     lint::{DisableReportSetting, LanguageOptions, LintOptions, LintPatch},
     rules::{RuleSetting, RuleSettings, parse_rule_setting, parse_severity, validate_setting},
-    utils::rule_options::{Matcher, Matchers},
+    utils::{
+        rule_options::{Matcher, Matchers},
+        syntax::syntax_from_name,
+    },
 };
 
 type Table = Map<String, Value>;
@@ -44,7 +47,6 @@ const STYLELINT_INERT_KEYS: &[&str] = &[
 const STYLELINT_UNSUPPORTED_KEYS: &[&str] = &[
     "codeFilename",
     "configBasedir",
-    "customSyntax",
     "disableDefaultIgnores",
     "globbyOptions",
     "ignorePath",
@@ -97,6 +99,7 @@ pub(super) fn build_node(raw: RawNode, base_dir: PathBuf) -> (Config, Vec<Issue>
         language_options: base.fragment.language_options.unwrap_or_default(),
         lint,
         reference_files: base.fragment.reference_files.unwrap_or_default(),
+        custom_syntax: base.fragment.custom_syntax,
         default_severity: base.fragment.default_severity,
         formatter: base.formatter,
         max_warnings: base.max_warnings,
@@ -156,6 +159,10 @@ fn parse_node(raw: RawNode, base_dir: &Path, validate: bool, scope: &mut Scope) 
                 scope.override_entry(value, base_dir, validate, Vec::new())
             }),
             RawOverride::Entry { own, extends } => {
+                let validate = own
+                    .get("validate")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(validate);
                 let extends = extends
                     .into_iter()
                     .map(|child| parse_node(child, base_dir, validate, scope))
@@ -656,6 +663,7 @@ impl Scope {
         let ignore_files = self.string_list(&mut table, "ignoreFiles");
         let language_options = self.language_options(&mut table);
         let reference_files = self.reference_files(&mut table, base_dir);
+        let custom_syntax = self.custom_syntax(&mut table);
         let lint = self.lint_patch(&mut table);
         let formatter = self.string(&mut table, "formatter");
         let max_warnings = self.non_negative_integer(&mut table, "maxWarnings");
@@ -669,6 +677,8 @@ impl Scope {
                 rules,
                 language_options,
                 reference_files,
+                ignore_files: ignore_files.clone(),
+                custom_syntax,
                 lint,
                 default_severity,
             },
@@ -735,7 +745,16 @@ impl Scope {
         };
         let language_options = self.language_options(&mut table);
         let reference_files = self.reference_files(&mut table, base_dir);
+        let ignore_files = self.string_list(&mut table, "ignoreFiles");
+        let custom_syntax = self.custom_syntax(&mut table);
         let lint = self.lint_patch(&mut table);
+        self.plugins(table.remove("plugins"));
+        if table.remove("processors").is_some() {
+            self.warning(
+                "processors",
+                "is a Stylelint option that oxstyle does not support; it is ignored",
+            );
+        }
         // Global options accepted on a root config are ignored in overrides, except the
         // per-file `fix`/`quiet` pair handled by `lint_patch`.
         for key in [
@@ -747,6 +766,7 @@ impl Scope {
             "cacheStrategy",
             "quietDeprecationWarnings",
             "color",
+            "validate",
         ] {
             let _ = table.remove(key);
         }
@@ -764,11 +784,30 @@ impl Scope {
             rules,
             language_options,
             reference_files,
+            ignore_files,
+            custom_syntax,
             lint,
             default_severity: own_severity,
             extends,
             print,
         })
+    }
+
+    fn custom_syntax(&mut self, table: &mut Table) -> Option<crate::Syntax> {
+        match table.remove("customSyntax") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(name)) => match syntax_from_name(&name) {
+                Some(syntax) => Some(syntax),
+                None => {
+                    self.error("customSyntax", format!("Unsupported customSyntax: {name}"));
+                    None
+                }
+            },
+            Some(_) => {
+                self.error("customSyntax", "must be a string");
+                None
+            }
+        }
     }
 
     fn plugins(&mut self, value: Option<Value>) {
@@ -1457,10 +1496,44 @@ mod tests {
     }
 
     #[test]
+    fn custom_syntax_is_validated_and_kept_per_override() {
+        let (config, issues) = parse(json!({ "customSyntax": "postcss-scss" }));
+        assert_clean(&issues);
+        assert_eq!(config.custom_syntax, Some(crate::Syntax::Scss));
+
+        let (config, issues) = parse(json!({
+            "customSyntax": "scss",
+            "overrides": [{ "files": "*.less", "customSyntax": "postcss-less" }]
+        }));
+        assert_clean(&issues);
+        assert_eq!(config.custom_syntax, Some(crate::Syntax::Scss));
+        assert_eq!(config.overrides[0].custom_syntax, Some(crate::Syntax::Less));
+
+        let (_, issues) = parse(json!({ "customSyntax": "unknown-syntax" }));
+        assert!(has(
+            &errors(&issues),
+            "customSyntax: Unsupported customSyntax: unknown-syntax"
+        ));
+        let (_, issues) = parse(json!({ "customSyntax": 1 }));
+        assert!(has(&errors(&issues), "customSyntax: must be a string"));
+    }
+
+    #[test]
     fn validate_false_also_applies_inside_overrides() {
         let (config, issues) = parse(json!({
             "validate": false,
             "overrides": [{ "files": "*.css", "rules": { "no-such-rule": true } }]
+        }));
+        assert_clean(&issues);
+        assert!(config.overrides[0].rules.contains_key("no-such-rule"));
+
+        let (config, issues) = parse(json!({
+            "validate": true,
+            "overrides": [{
+                "files": "*.css",
+                "validate": false,
+                "rules": { "no-such-rule": true }
+            }]
         }));
         assert_clean(&issues);
         assert!(config.overrides[0].rules.contains_key("no-such-rule"));

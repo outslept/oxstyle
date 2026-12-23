@@ -4,6 +4,8 @@ use std::path::Path;
 
 use crate::Syntax;
 
+pub use crate::utils::syntax::syntax_from_name;
+
 /// A recognized stylesheet or embedded style container extension.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FileKind {
@@ -62,18 +64,6 @@ impl FileKind {
             Self::Less => Syntax::Less,
             Self::Css | Self::Vue | Self::Svelte | Self::Astro | Self::Html => Syntax::Css,
         }
-    }
-}
-
-/// Syntax name from `--custom-syntax` / `customSyntax` (built-ins only; JS modules are unsupported).
-#[must_use]
-pub fn syntax_from_name(name: &str) -> Option<Syntax> {
-    match name {
-        "css" | "postcss" | "postcss-safe-parser" => Some(Syntax::Css),
-        "scss" | "postcss-scss" => Some(Syntax::Scss),
-        "sass" | "sugarss" | "postcss-sass" => Some(Syntax::Sass),
-        "less" | "postcss-less" => Some(Syntax::Less),
-        _ => None,
     }
 }
 

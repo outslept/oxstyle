@@ -24,7 +24,7 @@ impl ReferenceRoots {
 
     pub(crate) fn contains_file(&self, path: &Path) -> bool {
         let normalized = normalize(path);
-        self.files.iter().any(|file| *file == normalized)
+        self.files.contains(&normalized)
     }
 }
 

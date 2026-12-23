@@ -261,6 +261,9 @@ fn rebase_override_paths(table: &mut Map<String, Value>, dir: &Path, root_dir: &
     if let Some(value) = table.get_mut("referenceFiles") {
         rebase_field(value, dir, root_dir, false);
     }
+    if let Some(value) = table.get_mut("ignoreFiles") {
+        rebase_field(value, dir, root_dir, true);
+    }
 }
 
 fn rebase_field(value: &mut Value, dir: &Path, root_dir: &Path, ignore_files: bool) {

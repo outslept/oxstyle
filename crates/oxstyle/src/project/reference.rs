@@ -224,6 +224,7 @@ fn compile_pattern(pattern: &Path) -> Result<CompiledPattern, ReferenceFailure> 
     })
 }
 
+#[allow(clippy::filetype_is_file)]
 fn expand_reference_files(patterns: &[PathBuf]) -> Result<Vec<PathBuf>, ReferenceFailure> {
     let mut positives = Vec::new();
     let mut negatives = Vec::new();

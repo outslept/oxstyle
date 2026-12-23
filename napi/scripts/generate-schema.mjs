@@ -634,7 +634,7 @@ function buildRootConfigSchema(rulesDefinition) {
     if (name === "formatter") {
       doc = appendDocs(doc, "JSON configuration files accept one of the built-in formatter names.");
     }
-    if (name === "customSyntax" || name === "processors") {
+    if (name === "processors") {
       doc = appendDocs(doc, unsupportedNote);
     }
     documentedSchemas[name] = documented(schema, doc);

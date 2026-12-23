@@ -111,6 +111,157 @@ fn ci_formatters_produce_valid_reports() {
 }
 
 #[test]
+fn suppress_options_create_apply_and_validate_suppressions() {
+    let dir = TempDir::new("suppressions");
+    write(
+        dir.path(),
+        ".oxstylerc.json",
+        r#"{"rules":{"block-no-empty":true,"color-no-invalid-hex":true}}"#,
+    );
+    write(dir.path(), "a.css", "a { color: #12; } b {}");
+    let location = dir.path().join("custom-suppressions.json");
+
+    let output = run(
+        dir.path(),
+        &[
+            "--suppress=block-no-empty",
+            &format!("--suppress-location={}", location.display()),
+            "a.css",
+        ],
+    );
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = stderr_text(&output);
+    assert!(
+        stderr.contains("The suppressions feature is experimental"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("color-no-invalid-hex"), "{stderr}");
+    assert!(!stderr.contains("block-no-empty"), "{stderr}");
+    let saved: Value = serde_json::from_str(&fs::read_to_string(&location).unwrap()).unwrap();
+    assert_eq!(saved["a.css"]["block-no-empty"]["count"], 1, "{saved}");
+
+    let output = run(
+        dir.path(),
+        &[
+            &format!("--suppress-location={}", location.display()),
+            "a.css",
+        ],
+    );
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = stderr_text(&output);
+    assert!(
+        stderr.contains("The suppressions feature is experimental"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("block-no-empty"), "{stderr}");
+    assert!(stderr.contains("color-no-invalid-hex"), "{stderr}");
+
+    let output = run(
+        dir.path(),
+        &[
+            "--suppress",
+            &format!("--suppress-location={}", location.display()),
+            "a.css",
+        ],
+    );
+    assert_eq!(output.status.code(), Some(0));
+    let saved: Value = serde_json::from_str(&fs::read_to_string(&location).unwrap()).unwrap();
+    assert_eq!(saved.as_object().unwrap().len(), 1, "{saved}");
+    assert_eq!(saved["a.css"]["block-no-empty"]["count"], 1, "{saved}");
+    assert_eq!(
+        saved["a.css"]["color-no-invalid-hex"]["count"], 1,
+        "{saved}"
+    );
+
+    let output = run(
+        dir.path(),
+        &["--suppress", "--suppress=block-no-empty", "a.css"],
+    );
+    assert_eq!(output.status.code(), Some(64));
+    assert!(stderr_text(&output).contains("cannot be used together"));
+
+    let output = run_with_stdin(dir.path(), &["--suppress"], b"a {}");
+    assert_eq!(output.status.code(), Some(64));
+    assert!(stderr_text(&output).contains("cannot be used with piped-in code"));
+
+    let missing = dir.path().join("missing.json");
+    let output = run(
+        dir.path(),
+        &[
+            &format!("--suppress-location={}", missing.display()),
+            "a.css",
+        ],
+    );
+    assert_eq!(output.status.code(), Some(64));
+    assert!(stderr_text(&output).contains("suppressions file does not exist"));
+
+    let default_location = dir.path().join("oxstyle-suppressions.json");
+    let output = run(dir.path(), &["--suppress", "a.css"]);
+    assert_eq!(output.status.code(), Some(0));
+    assert!(stderr_text(&output).contains("The suppressions feature is experimental"));
+    let saved: Value =
+        serde_json::from_str(&fs::read_to_string(&default_location).unwrap()).unwrap();
+    assert_eq!(saved["a.css"]["block-no-empty"]["count"], 1);
+}
+
+#[test]
+fn globby_options_filter_input_globs_and_report_errors() {
+    let dir = TempDir::new("globby-options");
+    write(
+        dir.path(),
+        ".oxstylerc.json",
+        r#"{"rules":{"block-no-empty":true}}"#,
+    );
+    write(dir.path(), "a.css", "a {}");
+    write(dir.path(), ".hidden/b.css", "b {}");
+
+    let output = run(dir.path(), &["**/*.css"]);
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = stderr_text(&output);
+    assert!(stderr.contains("a.css"), "{stderr}");
+    assert!(!stderr.contains("b.css"), "{stderr}");
+
+    let output = run(
+        dir.path(),
+        &[r#"--globby-options={"dot":true}"#, "**/*.css"],
+    );
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = stderr_text(&output);
+    assert!(stderr.contains("a.css"), "{stderr}");
+    assert!(stderr.contains("b.css"), "{stderr}");
+
+    let output = run(
+        dir.path(),
+        &[
+            r#"--globby-options={"dot":true,"ignore":["a.css"]}"#,
+            "**/*.css",
+        ],
+    );
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = stderr_text(&output);
+    assert!(!stderr.contains("a.css"), "{stderr}");
+    assert!(stderr.contains("b.css"), "{stderr}");
+
+    let output = run(dir.path(), &["--globby-options=wrong", "a.css"]);
+    assert_eq!(output.status.code(), Some(64));
+    assert!(
+        stderr_text(&output).contains(
+            r#"Invalid option "--globby-options". The value "wrong" is not valid JSON object."#
+        ),
+        "{}",
+        stderr_text(&output)
+    );
+
+    let output = run(dir.path(), &[r#"--globby-options={"cwd":"."}"#, "a.css"]);
+    assert_eq!(output.status.code(), Some(78));
+    assert!(
+        stderr_text(&output).contains(r#"unknown option "cwd""#),
+        "{}",
+        stderr_text(&output)
+    );
+}
+
+#[test]
 fn rule_filters_deny_warnings_and_silent_work_end_to_end() {
     let dir = TempDir::new("filters");
     write(

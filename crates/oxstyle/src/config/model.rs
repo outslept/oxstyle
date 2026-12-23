@@ -14,6 +14,7 @@ use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 
 use crate::{
+    Syntax,
     diagnostic::Severity,
     lint::{LanguageOptions, LintOptions, LintPatch},
     rules::{RuleSetting, RuleSettings},
@@ -47,6 +48,8 @@ pub struct Config {
     pub(super) language_options: LanguageOptions,
     pub(super) lint: LintOptions,
     pub(super) reference_files: Vec<ReferenceFileEntry>,
+    /// Built-in syntax selected by `customSyntax`.
+    pub(super) custom_syntax: Option<Syntax>,
     /// The `defaultSeverity` of the config; `None` when it sets none.
     pub(super) default_severity: Option<Severity>,
     /// Global Stylelint options that can also come from a config file.
@@ -70,6 +73,8 @@ pub(super) struct ConfigFragment {
     pub(super) rules: IndexMap<String, Option<RuleSetting>>,
     pub(super) language_options: Option<LanguageOptions>,
     pub(super) reference_files: Option<Vec<ReferenceFileEntry>>,
+    pub(super) ignore_files: Option<Vec<String>>,
+    pub(super) custom_syntax: Option<Syntax>,
     pub(super) lint: LintPatch,
     pub(super) default_severity: Option<Severity>,
 }
@@ -85,6 +90,12 @@ impl ConfigFragment {
         }
         if higher.reference_files.is_some() {
             self.reference_files.clone_from(&higher.reference_files);
+        }
+        if higher.ignore_files.is_some() {
+            self.ignore_files.clone_from(&higher.ignore_files);
+        }
+        if higher.custom_syntax.is_some() {
+            self.custom_syntax = higher.custom_syntax;
         }
         if higher.default_severity.is_some() {
             self.default_severity = higher.default_severity;
@@ -102,6 +113,8 @@ impl ConfigFragment {
             rules,
             language_options: entry.language_options.clone(),
             reference_files: entry.reference_files.clone(),
+            ignore_files: entry.ignore_files.clone(),
+            custom_syntax: entry.custom_syntax,
             lint: entry.lint.clone(),
             default_severity: entry.default_severity,
         }
@@ -212,6 +225,8 @@ pub(super) struct ConfigOverride {
     pub(super) rules: IndexMap<String, Option<RuleSetting>>,
     pub(super) language_options: Option<LanguageOptions>,
     pub(super) reference_files: Option<Vec<ReferenceFileEntry>>,
+    pub(super) ignore_files: Option<Vec<String>>,
+    pub(super) custom_syntax: Option<Syntax>,
     pub(super) lint: LintPatch,
     /// The `defaultSeverity` of this override; `None` when it sets none.
     pub(super) default_severity: Option<Severity>,
@@ -236,6 +251,7 @@ impl Config {
             language_options: LanguageOptions::default(),
             lint: LintOptions::default(),
             reference_files: Vec::new(),
+            custom_syntax: None,
             default_severity: None,
             formatter: None,
             max_warnings: None,
@@ -573,6 +589,7 @@ impl fmt::Debug for Config {
             .field("overrides", &self.overrides.len())
             .field("base_dir", &self.base_dir)
             .field("reference_files", &self.reference_files)
+            .field("custom_syntax", &self.custom_syntax)
             .finish_non_exhaustive()
     }
 }

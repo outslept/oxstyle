@@ -29,7 +29,8 @@ oxstyle --lsp
 | `--config-basedir <DIR>` | Base directory for relative paths in the config. |
 | `--stdin` | Read stylesheet content from stdin. |
 | `--stdin-filename <PATH>` | Virtual filename for stdin, used for syntax detection, config lookup and ignore checks. |
-| `--custom-syntax <NAME>` | Parse stylesheets with a built-in syntax: `css`, `postcss`, `postcss-safe-parser`, `scss`, `postcss-scss`, `sass`, `sugarss`, `postcss-sass`, `less` or `postcss-less`. |
+| `--custom-syntax <NAME>` | Parse stylesheets with a built-in syntax: `css`, `postcss`, `postcss-safe-parser`, `scss`, `postcss-scss`, `sass`, `sugarss`, `postcss-sass`, `less` or `postcss-less`. Overrides config `customSyntax`. |
+| `--globby-options=<JSON>` | JSON object controlling input glob matching: `braceExpansion`, `caseSensitiveMatch`, `dot`, `extglob`, `followSymbolicLinks` and `ignore`. Invalid JSON exits `64`; unknown options exit `78`. |
 | `--validate` | Report rule validation errors as config errors and fail the run (default). |
 | `--no-validate` | Print config validation issues and continue instead of failing. Config loading and parse errors still fail. |
 | `--print-config` | Print the effective configuration for one non-glob file path to stdout without reporting validation issues. |
@@ -59,8 +60,12 @@ npx oxstyle --stdin --stdin-filename styles.css --fix < styles.css > styles.fixe
 | `--silent` | Suppress diagnostic output while preserving the exit code. Fixed stdout content still prints. |
 | `--allow-empty-input` | Succeed with exit code `0` when no files matched. |
 | `--quiet-deprecation-warnings` | Accepted for Stylelint CLI compatibility. |
+| `--suppress[=<rule>]` | Suppress all problems or only those for the named rule (repeatable), and record them in the suppressions file. Not allowed with stdin input. |
+| `--suppress-location <PATH>` | Suppressions file or directory (default `oxstyle-suppressions.json`). A missing explicit file exits `64`; a directory uses `oxstyle-suppressions.json` inside it. |
 
 Reports are written to stderr. `--fix` does not suppress the report for remaining problems; if error-severity problems remain, the run still exits with code `2`. Warning-severity problems alone exit `0` unless `--max-warnings` is set. See [Automatic fixes](/guide/automatic-fixes) and [Output formats](/guide/output-formats).
+
+Suppressions are experimental: `--suppress` and `--suppress-location` print the experimental notice to stderr. `--suppress` and `--suppress=<rule>` cannot be combined or used with piped input; both exit `64`. When a suppressions file exists, its counts are applied on every run and unused entries are pruned when recording new suppressions.
 
 `--fix=lax` recovers files with syntax errors and applies fixes, while strict mode does not fix files with any syntax error.
 
@@ -112,7 +117,7 @@ Rule filters (`-A`, `-W`, `-D`) are applied after the configuration and in comma
 | `0` | Success: no error-severity lint problems (warning-only runs exit `0` unless `--max-warnings` or `--deny-warnings` is set), help/version printed, or empty input allowed. |
 | `1` | Runtime failure: I/O error, nothing matched without `--allow-empty-input`, `--stdin` with no piped input, invalid formatter or cache strategy, or `--print-config` misuse. |
 | `2` | Error-severity lint problems were reported, `--deny-warnings` saw a warning, or `--max-warnings` was exceeded. |
-| `64` | Invalid command-line usage, such as an unknown flag, bad argument value, invalid glob or unsupported built-in custom syntax name. |
+| `64` | Invalid command-line usage, such as an unknown flag, bad argument value, invalid `--globby-options` JSON, unsupported built-in custom syntax name, suppression flag conflicts or missing suppressions file. |
 | `78` | Configuration error: discovery, loading or validation failed. |
 
 ## `--max-warnings`

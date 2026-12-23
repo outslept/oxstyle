@@ -29,12 +29,13 @@ JavaScript and TypeScript configs must export the config object as their default
 | --- | --- | --- | --- |
 | `extends` | string, object, or array | none | Configurations to apply before this config. |
 | `plugins` | string or string[] | none | Plugin entries. Built-in plugins are accepted; other entries warn and are ignored. |
-| `ignoreFiles` | string or string[] | none | Gitignore-style patterns relative to the config directory. |
+| `ignoreFiles` | string or string[] | none | Glob patterns relative to the config directory; matched files are skipped. |
 | `rules` | object | none | Rule settings keyed by rule name. |
 | `defaultSeverity` | `"error"` or `"warning"` | `"error"` | Severity for rules without their own `severity`. |
 | `overrides` | array | none | File-specific configuration overrides. |
+| `customSyntax` | built-in syntax name | extension detection | Syntax used to parse every file: `css`, `postcss`, `postcss-safe-parser`, `scss`, `postcss-scss`, `sass`, `sugarss`, `postcss-sass`, `less` or `postcss-less`. CLI/API `customSyntax` takes precedence. |
 | `languageOptions` | object | none | Custom syntax definitions and directionality. |
-| `referenceFiles` | string, string[], or object | none | Reference files resolved relative to the config directory. Accepted for compatibility; not currently consumed by built-in rules. |
+| `referenceFiles` | string, string[], object, or array of those | none | Files whose declarations and values rules read as reference information, resolved relative to the config directory. |
 | `$import` | string or string[] | none | Additional config files to merge before this config. |
 | `$schema` | string | none | Editor schema URL; ignored at runtime. |
 | `validate` | boolean | `true` | Validate rule names and rule options while resolving config. |
@@ -155,8 +156,11 @@ Missing packages and circular `extends` chains are configuration errors.
 | `name` | no | Label for tooling; has no lint effect. |
 | `rules` | no | Rules merged over the base config for matching files. |
 | `extends` | no | Configurations applied before this override's own fields. |
+| `customSyntax` | no | Replaces the syntax used to parse matching files. |
+| `ignoreFiles` | no | Replaces the base `ignoreFiles` for matching files. |
 | `languageOptions` | no | Replaces the base `languageOptions` for matching files instead of merging. |
 | `referenceFiles` | no | Replaces reference files for matching files. |
+| `plugins` | no | Built-in plugin entries accepted as in the base config. |
 | `defaultSeverity` | no | Severity override for matching files. |
 | linter options | no | Per-file options such as `quiet`, `fix`, `ignoreDisables` and `report*Disables`. |
 
@@ -165,6 +169,10 @@ An override requires at least one non-negated glob in `files`, and at most 64 ov
 ## `ignoreFiles`
 
 A string or array of gitignore-style patterns. Relative patterns resolve against the config directory (or `--config-basedir`). Files matching the effective config's `ignoreFiles` are skipped. See [Ignore files](/guide/ignore-files).
+
+## `customSyntax`
+
+A built-in syntax name used instead of extension detection for every linted file: `css`, `postcss`, `postcss-safe-parser`, `scss`, `postcss-scss`, `sass`, `sugarss`, `postcss-sass`, `less` or `postcss-less`. It can be set at the root, inside an override, or through the `customSyntax` linter option; the linter option wins over the config. JavaScript custom syntax modules are not supported (D2).
 
 ## `languageOptions`
 
@@ -210,11 +218,11 @@ A string or array of gitignore-style patterns. Relative patterns resolve against
 
 Keys of `atRules`, `cssWideKeywords`, `properties` and `units` are lower-cased on load; `types` are kept as written. Unknown keys are errors. In an override, `languageOptions` replaces the base value entirely.
 
-The shape is parsed and validated for Stylelint compatibility. Built-in rules currently consume custom at-rule names, CSS-wide keywords, custom property grammars and custom units. `directionality`, `syntax.types`, and at-rule `prelude`/`descriptors` metadata are stored but not yet read by built-in rules.
+Built-in rules consume custom at-rule names, CSS-wide keywords, custom property grammars, custom units, types, at-rule preludes, descriptors and directionality through `languageOptions`.
 
 ## `referenceFiles`
 
-Reference files accepted for Stylelint compatibility. The value can be a path, an array of paths, or an object with a `files` property whose value is a path or array of paths. An array of objects is rejected.
+Reference files whose declarations and values rules read as reference information. The value can be a path, an array of paths, an object with a `files` property, or an array mixing paths and objects. Each object accepts `files`, an optional built-in `customSyntax` (including `postcss-html`), and an optional `loader` (`postcss-import`).
 
 ```json
 {
@@ -225,12 +233,23 @@ Reference files accepted for Stylelint compatibility. The value can be a path, a
 ```json
 {
   "referenceFiles": {
-    "files": ["tokens.scss", "theme.scss"]
+    "files": ["tokens.scss", "theme.scss"],
+    "customSyntax": "postcss-scss",
+    "loader": "postcss-import"
   }
 }
 ```
 
-Relative paths resolve against the config directory (or `--config-basedir`). Only the `files` key is accepted in the object form. The option is parsed and stored for Stylelint compatibility; the current built-in rules do not read reference files.
+```json
+{
+  "referenceFiles": [
+    "tokens.css",
+    { "files": ["templates/**/*.html"], "customSyntax": "postcss-html" }
+  ]
+}
+```
+
+Relative paths resolve against the config directory (or `--config-basedir`). The rules `no-unknown-animations`, `no-unknown-custom-media`, `no-unknown-custom-properties`, `custom-property-no-missing-var-function`, `declaration-property-value-no-unknown` and `value-type-custom-property-required-list` read declarations from these files.
 
 ## `$import`
 
@@ -267,7 +286,7 @@ Some Stylelint configuration properties are accepted for compatibility but do no
 | Keys | Behavior |
 | --- | --- |
 | `$schema`, `cacheLocation`, `cacheStrategy`, `color`, `quietDeprecationWarnings` | Accepted silently. `$schema` is an editor hint; the others are linter options and are ignored in a config file. Use the CLI or Node API options for `cacheLocation` and `cacheStrategy`. |
-| `codeFilename`, `configBasedir`, `customSyntax`, `disableDefaultIgnores`, `globbyOptions`, `ignorePath`, `pluginFunctions`, `processors` | Accepted with a config warning and ignored. Use the corresponding CLI flag, Node API option or editor setting where available. |
+| `codeFilename`, `configBasedir`, `disableDefaultIgnores`, `globbyOptions`, `ignorePath`, `pluginFunctions`, `processors` | Accepted with a config warning and ignored. Use the corresponding CLI flag, Node API option or editor setting where available. |
 | Any other unknown key | Configuration error: `Unknown config property`. |
 
 ## Error reporting

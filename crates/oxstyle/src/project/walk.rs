@@ -10,10 +10,35 @@ use std::{
 
 use globset::{GlobBuilder, GlobMatcher};
 use ignore::{WalkBuilder, gitignore::GitignoreBuilder};
+use regex::Regex;
 
 pub(crate) use ignore::gitignore::Gitignore;
 
 use super::file_kind::FileKind;
+
+/// File-globbing options mirroring Stylelint's `globbyOptions`.
+#[derive(Clone, Debug)]
+pub struct GlobOptions {
+    pub brace_expansion: bool,
+    pub case_sensitive_match: bool,
+    pub dot: bool,
+    pub extglob: bool,
+    pub follow_symbolic_links: bool,
+    pub ignore: Vec<String>,
+}
+
+impl Default for GlobOptions {
+    fn default() -> Self {
+        Self {
+            brace_expansion: true,
+            case_sensitive_match: true,
+            dot: false,
+            extglob: true,
+            follow_symbolic_links: true,
+            ignore: Vec::new(),
+        }
+    }
+}
 
 /// Why file discovery failed.
 #[derive(Debug)]
@@ -89,11 +114,238 @@ pub(crate) fn default_ignored(path: &Path) -> bool {
         .any(|part| part.as_os_str() == "node_modules")
 }
 
+/// A compiled input pattern: globset for ordinary patterns and regex for extglobs.
+enum PatternMatcher {
+    Glob(GlobMatcher),
+    Regex(Regex),
+}
+
+impl PatternMatcher {
+    fn is_match(&self, path: &Path) -> bool {
+        match self {
+            Self::Glob(matcher) => matcher.is_match(path),
+            Self::Regex(regex) => {
+                let normalized = path.to_string_lossy().replace('\\', "/");
+                regex.is_match(&normalized)
+            }
+        }
+    }
+}
+
 /// An input path split into the longest glob-free directory prefix and a glob for the rest.
 struct FilePattern {
     root: PathBuf,
-    matcher: Option<GlobMatcher>,
+    matcher: Option<PatternMatcher>,
     max_depth: Option<usize>,
+}
+
+fn has_extglob(pattern: &str) -> bool {
+    let bytes = pattern.as_bytes();
+    let mut i = 0usize;
+    let mut in_class = false;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\\' => i += 2,
+            b'[' => {
+                in_class = true;
+                i += 1;
+            }
+            b']' => {
+                in_class = false;
+                i += 1;
+            }
+            b'+' | b'*' | b'?' | b'@' | b'!' if !in_class && bytes.get(i + 1) == Some(&b'(') => {
+                return true;
+            }
+            _ => i += 1,
+        }
+    }
+    false
+}
+
+fn has_glob_meta(text: &str, options: &GlobOptions) -> bool {
+    text.contains(['*', '?', '['])
+        || (options.brace_expansion && text.contains('{'))
+        || (options.extglob
+            && ["+(", "*(", "?(", "@(", "!("]
+                .iter()
+                .any(|prefix| text.contains(prefix)))
+}
+
+fn escape_disabled_braces(pattern: &str) -> String {
+    let mut out = String::with_capacity(pattern.len());
+    for ch in pattern.chars() {
+        match ch {
+            '{' => out.push_str("[{]"),
+            '}' => out.push_str("[}]"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+fn push_regex_literal(out: &mut String, ch: char) {
+    if matches!(
+        ch,
+        '\\' | '.' | '+' | '*' | '?' | '(' | ')' | '|' | '[' | ']' | '{' | '}' | '^' | '$'
+    ) {
+        out.push('\\');
+    }
+    out.push(ch);
+}
+
+struct GlobTranslator<'a> {
+    chars: Vec<char>,
+    pos: usize,
+    options: &'a GlobOptions,
+}
+
+impl<'a> GlobTranslator<'a> {
+    fn new(source: &'a str, options: &'a GlobOptions) -> Self {
+        Self {
+            chars: source.chars().collect(),
+            pos: 0,
+            options,
+        }
+    }
+
+    fn translate(mut self) -> Result<String, String> {
+        let mut out = String::new();
+        if !self.options.case_sensitive_match {
+            out.push_str("(?i)");
+        }
+        out.push('^');
+        self.sequence(&mut out, None)?;
+        out.push('$');
+        Ok(out)
+    }
+
+    fn peek(&self) -> Option<char> {
+        self.chars.get(self.pos).copied()
+    }
+
+    fn next(&mut self) -> Option<char> {
+        let ch = self.peek()?;
+        self.pos += 1;
+        Some(ch)
+    }
+
+    fn sequence(&mut self, out: &mut String, stop: Option<&[char]>) -> Result<(), String> {
+        while let Some(ch) = self.peek() {
+            if stop.is_some_and(|stop| stop.contains(&ch)) {
+                self.pos += 1;
+                return Ok(());
+            }
+            match ch {
+                '|' if stop == Some(&[')'][..]) => {
+                    self.pos += 1;
+                    out.push('|');
+                }
+                '\\' => {
+                    self.pos += 1;
+                    if let Some(escaped) = self.next() {
+                        push_regex_literal(out, escaped);
+                    }
+                }
+                '*' => {
+                    self.pos += 1;
+                    if self.peek() == Some('*') {
+                        self.pos += 1;
+                        if self.peek() == Some('/') {
+                            self.pos += 1;
+                            out.push_str("(?:.*/)?");
+                        } else {
+                            out.push_str(".*");
+                        }
+                    } else if self.peek() == Some('(') && self.options.extglob {
+                        self.pos += 1;
+                        out.push_str("(?:");
+                        self.sequence(out, Some(&[')']))?;
+                        out.push_str(")*");
+                    } else {
+                        out.push_str("[^/]*");
+                    }
+                }
+                '?' => {
+                    self.pos += 1;
+                    if self.peek() == Some('(') && self.options.extglob {
+                        self.pos += 1;
+                        out.push_str("(?:");
+                        self.sequence(out, Some(&[')']))?;
+                        out.push_str(")?");
+                    } else {
+                        out.push_str("[^/]");
+                    }
+                }
+                '+' | '@' | '!' if self.peek_after() == Some('(') && self.options.extglob => {
+                    let op = self.next().unwrap_or_default();
+                    self.pos += 1;
+                    if op == '!' {
+                        out.push_str("(?!(?:");
+                        self.sequence(out, Some(&[')']))?;
+                        out.push_str(")(?:/|$))[^/]*");
+                    } else {
+                        out.push_str("(?:");
+                        self.sequence(out, Some(&[')']))?;
+                        out.push_str(if op == '+' { ")+" } else { ")" });
+                    }
+                }
+                '[' => {
+                    self.pos += 1;
+                    out.push('[');
+                    if self.peek() == Some('!') {
+                        self.pos += 1;
+                        out.push('^');
+                    }
+                    while let Some(c) = self.next() {
+                        if c == ']' {
+                            out.push(']');
+                            break;
+                        }
+                        if c == '\\' {
+                            if let Some(escaped) = self.next() {
+                                push_regex_literal(out, escaped);
+                            }
+                        } else {
+                            out.push(c);
+                        }
+                    }
+                }
+                '{' if self.options.brace_expansion => {
+                    self.pos += 1;
+                    out.push_str("(?:");
+                    loop {
+                        self.sequence(out, Some(&[',', '}']))?;
+                        match self.chars.get(self.pos.saturating_sub(1)).copied() {
+                            Some(',') => out.push('|'),
+                            Some('}') => break,
+                            _ => return Err("unclosed brace expansion".to_owned()),
+                        }
+                    }
+                    out.push(')');
+                }
+                _ => {
+                    self.pos += 1;
+                    push_regex_literal(out, ch);
+                }
+            }
+        }
+        if stop.is_some() {
+            return Err("unclosed group".to_owned());
+        }
+        Ok(())
+    }
+
+    fn peek_after(&self) -> Option<char> {
+        self.chars.get(self.pos + 1).copied()
+    }
+}
+
+fn compile_extglob_regex(pattern: &str, options: &GlobOptions) -> Result<Regex, String> {
+    let translated = GlobTranslator::new(pattern, options)
+        .translate()
+        .map_err(|error| format!("Invalid glob: {error}"))?;
+    Regex::new(&translated).map_err(|error| format!("Invalid glob: {error}"))
 }
 
 impl FilePattern {
@@ -102,7 +354,7 @@ impl FilePattern {
     /// Existing paths are treated literally. Otherwise the longest prefix without
     /// glob characters becomes the walk root; a non-`**` suffix also bounds
     /// `max_depth` so the walk does not descend deeper than the pattern can match.
-    fn new(path: PathBuf) -> Result<Self, WalkError> {
+    fn new(path: PathBuf, options: &GlobOptions) -> Result<Self, WalkError> {
         if path.exists() {
             return Ok(Self {
                 root: path,
@@ -113,9 +365,10 @@ impl FilePattern {
         let mut parts = path.components().peekable();
         let mut root = PathBuf::new();
         while let Some(part) = parts.next_if(|part| {
-            !part.as_os_str().to_str().is_some_and(|s| {
-                s.contains(['*', '?', '[', '{']) || (!cfg!(windows) && s.contains('\\'))
-            })
+            !part
+                .as_os_str()
+                .to_str()
+                .is_some_and(|s| has_glob_meta(s, options) || (!cfg!(windows) && s.contains('\\')))
         }) {
             root.push(part.as_os_str());
         }
@@ -138,14 +391,27 @@ impl FilePattern {
         } else {
             pattern.to_owned()
         };
-        let glob = GlobBuilder::new(&pattern)
-            .literal_separator(true)
-            .backslash_escape(!cfg!(windows))
-            .build()
-            .map_err(|error| WalkError::Usage(error.to_string()))?;
+        let matcher = if options.extglob && has_extglob(&pattern) {
+            PatternMatcher::Regex(
+                compile_extglob_regex(&pattern, options).map_err(WalkError::Usage)?,
+            )
+        } else {
+            let compiled_pattern = if options.brace_expansion {
+                pattern.clone()
+            } else {
+                escape_disabled_braces(&pattern)
+            };
+            let glob = GlobBuilder::new(&compiled_pattern)
+                .literal_separator(true)
+                .case_insensitive(!options.case_sensitive_match)
+                .backslash_escape(!cfg!(windows))
+                .build()
+                .map_err(|error| WalkError::Usage(error.to_string()))?;
+            PatternMatcher::Glob(glob.compile_matcher())
+        };
         Ok(Self {
             root,
-            matcher: Some(glob.compile_matcher()),
+            matcher: Some(matcher),
             max_depth: (!pattern.contains("**")).then_some(depth),
         })
     }
@@ -171,9 +437,17 @@ pub(crate) fn resolve_files(
     ignored: &Gitignore,
     use_default_ignores: bool,
     allow_empty_input: bool,
+    glob_options: &GlobOptions,
 ) -> Result<BTreeSet<PathBuf>, WalkError> {
     let mut files = BTreeSet::new();
     let mut excludes = Vec::new();
+    let mut glob_ignores = Vec::with_capacity(glob_options.ignore.len());
+    for pattern in &glob_options.ignore {
+        glob_ignores.push(FilePattern::new(
+            absolute(cwd, Path::new(pattern)),
+            glob_options,
+        )?);
+    }
 
     for input in paths {
         let path = absolute(cwd, input);
@@ -182,10 +456,13 @@ pub(crate) fn resolve_files(
         if let Some(exclude) = input.to_str().and_then(|value| value.strip_prefix('!'))
             && !path.exists()
         {
-            excludes.push(FilePattern::new(absolute(cwd, Path::new(exclude)))?);
+            excludes.push(FilePattern::new(
+                absolute(cwd, Path::new(exclude)),
+                glob_options,
+            )?);
             continue;
         }
-        let pattern = FilePattern::new(path)?;
+        let pattern = FilePattern::new(path, glob_options)?;
         if use_default_ignores && default_ignored(&pattern.root) {
             continue;
         }
@@ -213,12 +490,14 @@ pub(crate) fn resolve_files(
                 files.insert(pattern.root);
             }
         } else if metadata.is_dir() {
-            walk_directory(&pattern, use_default_ignores, &mut files)?;
+            walk_directory(&pattern, use_default_ignores, glob_options, &mut files)?;
         }
     }
 
     files.retain(|path| {
-        !ignored_by(ignored, path) && !excludes.iter().any(|exclude| exclude.matches(path))
+        !ignored_by(ignored, path)
+            && !excludes.iter().any(|exclude| exclude.matches(path))
+            && !glob_ignores.iter().any(|pattern| pattern.matches(path))
     });
 
     if files.is_empty() && !allow_empty_input {
@@ -230,12 +509,15 @@ pub(crate) fn resolve_files(
 fn walk_directory(
     pattern: &FilePattern,
     use_default_ignores: bool,
+    glob_options: &GlobOptions,
     files: &mut BTreeSet<PathBuf>,
 ) -> Result<(), WalkError> {
     // A bare directory means "every stylesheet below it"; a glob is taken as written.
     let by_extension = pattern.matcher.is_none();
     let walk = WalkBuilder::new(&pattern.root)
         .standard_filters(false)
+        .hidden(!glob_options.dot)
+        .follow_links(glob_options.follow_symbolic_links)
         .max_depth(pattern.max_depth)
         .filter_entry(move |entry| {
             let name = entry.file_name();
@@ -249,7 +531,9 @@ fn walk_directory(
         })?;
         // The file type comes from the directory listing; only symlinks need a `stat`.
         let is_file = match entry.file_type() {
-            Some(kind) if kind.is_symlink() => entry.path().is_file(),
+            Some(kind) if kind.is_symlink() => {
+                glob_options.follow_symbolic_links && entry.path().is_file()
+            }
             Some(kind) if !kind.is_dir() => true,
             _ => false,
         };
@@ -286,7 +570,15 @@ mod tests {
         /// paths relative to it.
         fn resolve(&self, inputs: &[&str]) -> Vec<String> {
             let paths: Vec<PathBuf> = inputs.iter().map(PathBuf::from).collect();
-            let files = resolve_files(&paths, &self.0, &Gitignore::empty(), true, true).unwrap();
+            let files = resolve_files(
+                &paths,
+                &self.0,
+                &Gitignore::empty(),
+                true,
+                true,
+                &GlobOptions::default(),
+            )
+            .unwrap();
             files
                 .iter()
                 .map(|path| {
@@ -319,7 +611,7 @@ mod tests {
     }
 
     #[test]
-    fn directories_are_walked_by_extension_including_hidden_ones() {
+    fn directories_are_walked_by_extension_and_honor_dot() {
         let dir = TempDir::new("walk");
         for file in [
             "a.css",
@@ -331,10 +623,30 @@ mod tests {
         ] {
             dir.touch(file);
         }
-        assert_eq!(
-            dir.resolve(&["."]),
-            [".hidden/c.scss", "a.css", "sub/f.less"]
-        );
+        assert_eq!(dir.resolve(&["."]), ["a.css", "sub/f.less"]);
+        let hidden = resolve_files(
+            &[PathBuf::from(".")],
+            &dir.0,
+            &Gitignore::empty(),
+            true,
+            true,
+            &GlobOptions {
+                dot: true,
+                ..GlobOptions::default()
+            },
+        )
+        .unwrap();
+        let relative: Vec<String> = hidden
+            .iter()
+            .map(|path| {
+                path.strip_prefix(&dir.0)
+                    .unwrap()
+                    .to_string_lossy()
+                    .cow_replace('\\', "/")
+                    .into_owned()
+            })
+            .collect();
+        assert_eq!(relative, [".hidden/c.scss", "a.css", "sub/f.less"]);
     }
 
     #[test]
@@ -363,12 +675,103 @@ mod tests {
     }
 
     #[test]
+    fn globby_options_change_pattern_matching() {
+        let dir = TempDir::new("globby-options");
+        for file in [
+            "a.css",
+            "b.scss",
+            "styles.scss",
+            "glob-plus/entry.css",
+            "UP.CSS",
+        ] {
+            dir.touch(file);
+        }
+        let resolve = |inputs: &[&str], options: &GlobOptions| -> Vec<String> {
+            let paths: Vec<PathBuf> = inputs.iter().map(PathBuf::from).collect();
+            resolve_files(&paths, &dir.0, &Gitignore::empty(), true, true, options)
+                .unwrap()
+                .iter()
+                .map(|path| {
+                    path.strip_prefix(&dir.0)
+                        .unwrap()
+                        .to_string_lossy()
+                        .cow_replace('\\', "/")
+                        .into_owned()
+                })
+                .collect()
+        };
+        assert_eq!(
+            resolve(&["*.{css,scss}"], &GlobOptions::default()),
+            ["a.css", "b.scss", "styles.scss"]
+        );
+        assert_eq!(
+            resolve(
+                &["*.{css,scss}"],
+                &GlobOptions {
+                    brace_expansion: false,
+                    ..GlobOptions::default()
+                }
+            ),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            resolve(&["*.+(s|c)ss"], &GlobOptions::default()),
+            ["a.css", "b.scss", "styles.scss"]
+        );
+        assert_eq!(
+            resolve(
+                &["*.+(s|c)ss"],
+                &GlobOptions {
+                    extglob: false,
+                    ..GlobOptions::default()
+                }
+            ),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            resolve(&["+(g)lob-plus/*.css"], &GlobOptions::default()),
+            ["glob-plus/entry.css"]
+        );
+        assert_eq!(
+            resolve(
+                &["*.css"],
+                &GlobOptions {
+                    case_sensitive_match: false,
+                    ..GlobOptions::default()
+                }
+            ),
+            ["UP.CSS", "a.css"]
+        );
+        assert_eq!(
+            resolve(
+                &["*.css"],
+                &GlobOptions {
+                    ignore: vec!["UP.CSS".into()],
+                    ..GlobOptions::default()
+                }
+            ),
+            ["a.css"]
+        );
+        assert_eq!(
+            resolve(
+                &["*.*"],
+                &GlobOptions {
+                    ignore: vec!["*.css".into()],
+                    ..GlobOptions::default()
+                }
+            ),
+            ["UP.CSS", "b.scss", "styles.scss"]
+        );
+    }
+
+    #[test]
     fn nothing_matched_is_an_error_unless_allowed() {
         let dir = TempDir::new("empty");
         let paths = [PathBuf::from("none")];
-        let strict = resolve_files(&paths, &dir.0, &Gitignore::empty(), true, false);
+        let options = GlobOptions::default();
+        let strict = resolve_files(&paths, &dir.0, &Gitignore::empty(), true, false, &options);
         assert!(matches!(strict, Err(WalkError::NoFilesMatched)));
-        let lenient = resolve_files(&paths, &dir.0, &Gitignore::empty(), true, true);
+        let lenient = resolve_files(&paths, &dir.0, &Gitignore::empty(), true, true, &options);
         assert!(lenient.unwrap().is_empty());
     }
 }

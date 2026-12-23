@@ -8,6 +8,7 @@ use std::{
     sync::{Arc, Mutex, OnceLock},
 };
 
+use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde_json::Value;
 
@@ -39,7 +40,11 @@ pub struct ResolvedConfig {
     /// Engine options, including `language` (custom units, properties, at-rules).
     pub(crate) options: LintOptions,
     pub(crate) reference_files: Vec<crate::config::ReferenceFileEntry>,
+    pub(crate) custom_syntax: Option<crate::Syntax>,
     reference_roots: OnceLock<Arc<crate::lint::ReferenceRoots>>,
+    pub(crate) ignore_files: Vec<String>,
+    base_dir: PathBuf,
+    ignore_matcher: OnceLock<Result<Gitignore, String>>,
     pub(crate) disable_scope: DisableScope,
     cache_key: String,
     rule_set: OnceLock<RuleSet>,
@@ -99,6 +104,30 @@ impl ResolvedConfig {
     pub(crate) fn cache_reference_roots(&self, roots: Arc<crate::lint::ReferenceRoots>) {
         let _ = self.reference_roots.set(roots);
     }
+
+    pub(crate) fn is_ignored(&self, path: &Path) -> bool {
+        let matcher = self.ignore_matcher.get_or_init(|| {
+            let mut builder = GitignoreBuilder::new(&self.base_dir);
+            for pattern in &self.ignore_files {
+                builder
+                    .add_line(None, pattern)
+                    .map_err(|error| error.to_string())?;
+            }
+            builder.build().map_err(|error| error.to_string())
+        });
+        match matcher {
+            Ok(ignorer) => ignored_by(ignorer, path),
+            Err(_) => false,
+        }
+    }
+}
+
+fn ignored_by(ignorer: &Gitignore, path: &Path) -> bool {
+    path.strip_prefix(ignorer.path()).is_ok_and(|relative| {
+        ignorer
+            .matched_path_or_any_parents(relative, false)
+            .is_ignore()
+    })
 }
 
 impl fmt::Debug for ConfigStore {
@@ -156,43 +185,56 @@ impl ConfigStore {
         let config = &self.config;
         // Mask 0 uses the base config directly; nonzero masks select the
         // precomputed fragment for the matching overrides.
-        let (mut rules, mut null_rules, reference_files, mut options, default_severity) =
-            if mask == 0 {
-                let mut options = config.lint.clone();
-                options.language.clone_from(&config.language_options);
-                (
-                    config.rules.clone(),
-                    config.null_rules.clone(),
-                    config.reference_files.clone(),
-                    options,
-                    config.default_severity,
-                )
-            } else {
-                let fragment = config.fragment_for(mask);
-                let mut rules = RuleSettings::new();
-                let mut null_rules = BTreeSet::new();
-                for (name, setting) in fragment.rules {
-                    match setting {
-                        Some(setting) => {
-                            rules.insert(name, setting);
-                        }
-                        None => {
-                            rules.shift_remove(&name);
-                            null_rules.insert(name);
-                        }
+        let (
+            mut rules,
+            mut null_rules,
+            reference_files,
+            ignore_files,
+            custom_syntax,
+            mut options,
+            default_severity,
+        ) = if mask == 0 {
+            let mut options = config.lint.clone();
+            options.language.clone_from(&config.language_options);
+            (
+                config.rules.clone(),
+                config.null_rules.clone(),
+                config.reference_files.clone(),
+                config.ignore_files.clone(),
+                config.custom_syntax,
+                options,
+                config.default_severity,
+            )
+        } else {
+            let fragment = config.fragment_for(mask);
+            let mut rules = RuleSettings::new();
+            let mut null_rules = BTreeSet::new();
+            for (name, setting) in fragment.rules {
+                match setting {
+                    Some(setting) => {
+                        rules.insert(name, setting);
+                    }
+                    None => {
+                        rules.shift_remove(&name);
+                        null_rules.insert(name);
                     }
                 }
-                let mut options = LintOptions::default();
-                fragment.lint.apply(&mut options);
-                options.language = fragment.language_options.unwrap_or_default();
-                (
-                    rules,
-                    null_rules,
-                    fragment.reference_files.unwrap_or_default(),
-                    options,
-                    fragment.default_severity,
-                )
-            };
+            }
+            let mut options = LintOptions::default();
+            fragment.lint.apply(&mut options);
+            options.language = fragment.language_options.unwrap_or_default();
+            (
+                rules,
+                null_rules,
+                fragment.reference_files.unwrap_or_default(),
+                fragment
+                    .ignore_files
+                    .unwrap_or_else(|| config.ignore_files.clone()),
+                fragment.custom_syntax.or(config.custom_syntax),
+                options,
+                fragment.default_severity,
+            )
+        };
         self.cli.apply(&mut options);
         apply_rule_overrides(&mut rules, &mut null_rules, &self.cli.rule_overrides);
 
@@ -241,7 +283,11 @@ impl ConfigStore {
             rules,
             options,
             reference_files,
+            custom_syntax,
             reference_roots: OnceLock::new(),
+            ignore_files,
+            base_dir: config.base_dir.clone(),
+            ignore_matcher: OnceLock::new(),
             disable_scope,
             cache_key,
             rule_set: OnceLock::new(),
@@ -732,6 +778,57 @@ mod tests {
         assert_eq!(
             paths(&store.resolve(Some(&file("a.scss"))).reference_files),
             vec![file("over.scss")]
+        );
+    }
+
+    // ---- ignoreFiles -------------------------------------------------------------------
+
+    #[test]
+    fn ignore_files_apply_from_overrides_and_their_extends() {
+        let base_store = store(
+            json!({
+                "ignoreFiles": ["base.css"],
+                "overrides": [
+                    { "files": ["*.scss"], "ignoreFiles": ["gen.scss"] }
+                ]
+            }),
+            LintPatch::default(),
+        );
+        assert!(
+            base_store
+                .resolve(Some(&file("base.css")))
+                .is_ignored(&file("base.css"))
+        );
+        assert!(
+            base_store
+                .resolve(Some(&file("gen.scss")))
+                .is_ignored(&file("gen.scss"))
+        );
+        assert!(
+            !base_store
+                .resolve(Some(&file("other.scss")))
+                .is_ignored(&file("other.scss"))
+        );
+
+        let extended = store(
+            json!({
+                "overrides": [{
+                    "files": ["*.less"],
+                    "extends": [{ "ignoreFiles": ["gen.less"] }]
+                }]
+            }),
+            LintPatch::default(),
+        );
+        let less = extended.resolve(Some(&file("gen.less")));
+        assert!(
+            less.is_ignored(&file("gen.less")),
+            "{:?}",
+            less.ignore_files
+        );
+        assert!(
+            !extended
+                .resolve(Some(&file("other.less")))
+                .is_ignored(&file("other.less"))
         );
     }
 

@@ -41,6 +41,42 @@ const isFormatterLike = (value) =>
   typeof value === 'function' ||
   (value !== null && typeof value === 'object' && typeof value.then === 'function')
 
+const globbyOptionNames = [
+  'braceExpansion',
+  'caseSensitiveMatch',
+  'dot',
+  'extglob',
+  'followSymbolicLinks',
+  'ignore',
+]
+
+function configurationError(message) {
+  const error = new Error(message)
+  error.name = 'ConfigurationError'
+  error.code = 78
+  return error
+}
+
+function validateGlobbyOptions(globbyOptions) {
+  if (globbyOptions === undefined) return
+  if (
+    globbyOptions === null ||
+    typeof globbyOptions !== 'object' ||
+    Array.isArray(globbyOptions)
+  ) {
+    throw configurationError(
+      `Invalid globbyOptions configuration: expected an object. Got "${globbyOptions}".`,
+    )
+  }
+  const unknown = Object.keys(globbyOptions).find((name) => !globbyOptionNames.includes(name))
+  if (unknown !== undefined) {
+    const supported = globbyOptionNames.map((name) => `"${name}"`).join(', ')
+    throw configurationError(
+      `Invalid globbyOptions configuration: unknown option "${unknown}". Supported options: ${supported}.`,
+    )
+  }
+}
+
 /**
  * Lints code or files through the native binding.
  *
@@ -49,6 +85,7 @@ const isFormatterLike = (value) =>
  */
 async function lint(options) {
   if (!options || typeof options !== 'object') return binding.lint(options)
+  validateGlobbyOptions(options.globbyOptions)
   const formatter = options.formatter
   const configFormatter =
     options.config && typeof options.config === 'object' && isFormatterLike(options.config.formatter)

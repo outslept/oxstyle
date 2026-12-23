@@ -37,6 +37,18 @@ const HEX_COLOR_MIN_DIGITS: usize = 3;
 /// letters, digits and whitespace.
 const URL_EXPRESSION_PUNCTUATION: &[u8] = b"$_+-,./*'\"@#?";
 
+/// Syntax name from `--custom-syntax` / `customSyntax` (built-ins only; JS modules are unsupported).
+#[must_use]
+pub fn syntax_from_name(name: &str) -> Option<crate::Syntax> {
+    match name {
+        "css" | "postcss" | "postcss-safe-parser" => Some(crate::Syntax::Css),
+        "scss" | "postcss-scss" => Some(crate::Syntax::Scss),
+        "sass" | "sugarss" | "postcss-sass" => Some(crate::Syntax::Sass),
+        "less" | "postcss-less" => Some(crate::Syntax::Less),
+        _ => None,
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Interpolation
 // ---------------------------------------------------------------------------

@@ -61,7 +61,6 @@ impl Error for ResolveError {
 #[derive(Debug)]
 pub struct LoadedConfig {
     store: ConfigStore,
-    ignores: Gitignore,
     issues: Vec<Issue>,
     path: Option<PathBuf>,
 }
@@ -92,7 +91,6 @@ impl LoadedConfig {
     pub fn standard(patch: LintPatch) -> Self {
         Self {
             store: ConfigStore::new(Config::standard(), patch),
-            ignores: Gitignore::empty(),
             issues: Vec::new(),
             path: None,
         }
@@ -176,10 +174,9 @@ impl LoadedConfig {
         issues: Vec<Issue>,
         patch: LintPatch,
     ) -> Result<Self, ResolveError> {
-        let ignores = config_ignore_matcher(&config).map_err(ResolveError::IgnoreFiles)?;
+        config_ignore_matcher(&config).map_err(ResolveError::IgnoreFiles)?;
         Ok(Self {
             store: ConfigStore::new(config, patch),
-            ignores,
             issues,
             path,
         })
@@ -200,9 +197,9 @@ impl LoadedConfig {
         self.store.config().rule_names()
     }
 
-    /// Whether the config's own `ignoreFiles` exclude `path`.
+    /// Whether the config's own `ignoreFiles` exclude `path`, including overrides.
     pub fn is_ignored(&self, path: &Path) -> bool {
-        ignored_by(&self.ignores, path)
+        self.store.resolve(Some(path)).is_ignored(path)
     }
 }
 
@@ -214,14 +211,6 @@ fn config_ignore_matcher(config: &Config) -> Result<Gitignore, String> {
             .map_err(|error| error.to_string())?;
     }
     builder.build().map_err(|error| error.to_string())
-}
-
-fn ignored_by(ignorer: &Gitignore, path: &Path) -> bool {
-    path.strip_prefix(ignorer.path()).is_ok_and(|relative| {
-        ignorer
-            .matched_path_or_any_parents(relative, false)
-            .is_ignore()
-    })
 }
 
 /// Config file selection: an explicit file wins, then the nearest config above the

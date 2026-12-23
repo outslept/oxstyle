@@ -190,6 +190,13 @@ struct Cli {
     )]
     custom_syntax: Option<String>,
 
+    #[arg(
+        long = "globby-options",
+        value_name = "JSON",
+        help = "Options in JSON format used to match input globs (braceExpansion, caseSensitiveMatch, dot, extglob, followSymbolicLinks and ignore)"
+    )]
+    globby_options: Option<String>,
+
     #[arg(long, help = "Accept stdin, even if empty")]
     stdin: bool,
 
@@ -333,6 +340,23 @@ struct Cli {
     report_unscoped_disables: bool,
 
     #[arg(
+        long,
+        value_name = "RULE",
+        num_args = 0..=1,
+        require_equals = true,
+        default_missing_value = "",
+        help = "Suppress all problems, or problems for the given rule"
+    )]
+    suppress: Vec<String>,
+
+    #[arg(
+        long,
+        value_name = "PATH",
+        help = "Path to the suppressions file or its directory (default oxstyle-suppressions.json)"
+    )]
+    suppress_location: Option<String>,
+
+    #[arg(
         short = 'o',
         long,
         help = "Also write the (uncolored) report to this file"
@@ -457,6 +481,62 @@ fn cli_patch(cli: &Cli) -> LintPatch {
     .patch();
     patch.rule_overrides.clone_from(&cli.rule_filters);
     patch
+}
+
+const GLOBBY_OPTION_NAMES: [&str; 6] = [
+    "braceExpansion",
+    "caseSensitiveMatch",
+    "dot",
+    "extglob",
+    "followSymbolicLinks",
+    "ignore",
+];
+
+fn parse_globby_options(raw: &str) -> CliResult<oxstyle::GlobOptions> {
+    let invalid = || {
+        CliError::usage(format!(
+            "Invalid option \"--globby-options\". The value \"{raw}\" is not valid JSON object."
+        ))
+    };
+    let value: serde_json::Value = serde_json::from_str(raw).map_err(|_| invalid())?;
+    let serde_json::Value::Object(map) = value else {
+        return Err(invalid());
+    };
+    if let Some(unknown) = map
+        .keys()
+        .find(|name| !GLOBBY_OPTION_NAMES.contains(&name.as_str()))
+    {
+        let supported = GLOBBY_OPTION_NAMES
+            .iter()
+            .map(|name| format!("\"{name}\""))
+            .collect::<Vec<_>>()
+            .join(", ");
+        return Err(CliError::config(format!(
+            "ConfigurationError: Invalid globbyOptions configuration: unknown option \"{unknown}\". Supported options: {supported}."
+        )));
+    }
+    let flag = |name: &str, default: bool| {
+        map.get(name)
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(default)
+    };
+    let ignore = match map.get("ignore") {
+        Some(serde_json::Value::String(pattern)) => vec![pattern.clone()],
+        Some(serde_json::Value::Array(patterns)) => patterns
+            .iter()
+            .filter_map(serde_json::Value::as_str)
+            .map(str::to_owned)
+            .collect(),
+        _ => Vec::new(),
+    };
+    Ok(oxstyle::GlobOptions {
+        brace_expansion: flag("braceExpansion", true),
+        case_sensitive_match: flag("caseSensitiveMatch", true),
+        dot: flag("dot", false),
+        extglob: flag("extglob", true),
+        follow_symbolic_links: flag("followSymbolicLinks", true),
+        ignore,
+    })
 }
 
 fn lint_settings(cli: &Cli) -> LintSettings {
@@ -805,7 +885,11 @@ fn debug_file_paths(cli: &Cli, cwd: &Path) -> CliResult<Vec<PathBuf>> {
     } else {
         cli.paths.clone()
     };
-    let matched = ignores.list_files(&inputs, cwd, true)?;
+    let globby_options = match cli.globby_options.as_deref() {
+        Some(raw) => parse_globby_options(raw)?,
+        None => oxstyle::GlobOptions::default(),
+    };
+    let matched = ignores.list_files_with_glob_options(&inputs, cwd, true, &globby_options)?;
     let config_basedir = cli.config_basedir.as_deref().map(|dir| absolute(cwd, dir));
     let mut pool = ConfigPool::with_config_basedir(
         cli.config.as_deref(),
@@ -894,6 +978,27 @@ fn lint(mut cli: Cli) -> CliResult<Exit> {
     if cli.rules {
         return print_rules(&cli);
     }
+    let globby_options = match cli.globby_options.as_deref() {
+        Some(raw) => parse_globby_options(raw)?,
+        None => oxstyle::GlobOptions::default(),
+    };
+    let suppress_all = cli.suppress.iter().any(String::is_empty);
+    let suppress_rules: Vec<String> = cli
+        .suppress
+        .iter()
+        .filter(|value| !value.is_empty())
+        .cloned()
+        .collect();
+    if suppress_all && !suppress_rules.is_empty() {
+        return Err(CliError::usage(
+            "The --suppress and --suppress=<rule> options cannot be used together.",
+        ));
+    }
+    if (suppress_all || !suppress_rules.is_empty()) && cli.paths.is_empty() {
+        return Err(CliError::usage(
+            "The --suppress and --suppress=<rule> options cannot be used with piped-in code.",
+        ));
+    }
     if let Some(name) = cli.custom_syntax.as_deref()
         && syntax_from_name(name).is_none()
     {
@@ -974,6 +1079,12 @@ fn lint(mut cli: Cli) -> CliResult<Exit> {
             default_ignores: !cli.disable_default_ignores,
             ignore_files: !ignore_cli,
         },
+        globby_options,
+        suppressions: oxstyle::SuppressionOptions {
+            all: suppress_all,
+            location: cli.suppress_location.take(),
+            rules: suppress_rules,
+        },
         cache: RunCache {
             location: cli.cache_location.take(),
             strategy: cli.cache_strategy.take(),
@@ -986,10 +1097,18 @@ fn lint(mut cli: Cli) -> CliResult<Exit> {
         files,
         fixed_code,
         config_issues,
+        suppressions_active,
         config_error_path,
         ..
     } = run_with_threads(&cli, request)?;
     report_config_issues(&config_issues, config_error_path.as_deref())?;
+    if suppressions_active {
+        writeln!(
+            io::stderr(),
+            "The suppressions feature is experimental.\nSee https://oxstyle.vercel.app/guide/cli for more information."
+        )
+        .map_err(CliError::io)?;
+    }
     let mut code_printed = false;
     if let Some(fixed) = fixed_code {
         // Fixed stdin loses the BOM when decoded for linting; restore it for the

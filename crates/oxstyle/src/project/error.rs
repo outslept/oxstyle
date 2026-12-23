@@ -57,6 +57,7 @@ pub enum UsageError {
     InvalidFixMode(String),
     /// A malformed path or glob; the message comes from the walker/glob parser.
     InvalidGlob(String),
+    SuppressionFileNotFound,
 }
 
 impl fmt::Display for UsageError {
@@ -73,6 +74,9 @@ impl fmt::Display for UsageError {
             }
             Self::InvalidFixMode(mode) => write!(f, "Invalid fix mode: {mode}"),
             Self::InvalidGlob(message) => f.write_str(message),
+            Self::SuppressionFileNotFound => f.write_str(
+                "The suppressions file does not exist. Please run the command with \"--suppress\" or \"--suppress=<rule>\" to create it.",
+            ),
         }
     }
 }
@@ -220,6 +224,7 @@ pub enum LintError {
     IgnoreMatcher(String),
     UnknownFormatter,
     Serialization(String),
+    Suppressions(String),
 }
 
 impl fmt::Display for LintError {
@@ -229,7 +234,9 @@ impl fmt::Display for LintError {
                 f.write_str("No files matching the given paths or globs were found")
             }
             Self::InvalidCacheStrategy(error) => error.fmt(f),
-            Self::IgnoreMatcher(message) | Self::Serialization(message) => f.write_str(message),
+            Self::IgnoreMatcher(message)
+            | Self::Serialization(message)
+            | Self::Suppressions(message) => f.write_str(message),
             Self::UnknownFormatter => f.write_str(INVALID_FORMATTER_OPTION_MESSAGE),
         }
     }

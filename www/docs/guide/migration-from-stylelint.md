@@ -73,7 +73,6 @@ The rule packs teams normally install as Stylelint plugins are compiled into Oxs
 
 Stylelint allows some linter options in config files. In Oxstyle, these keys are accepted with a warning and ignored when written in a config file:
 
-- `customSyntax`
 - `ignorePath`
 - `disableDefaultIgnores`
 - `globbyOptions`
@@ -89,6 +88,8 @@ npx oxstyle "src/**/*.css" --custom-syntax scss --ignore-path .stylelintignore
 ```
 
 There is no Oxstyle equivalent for `processors` or `pluginFunctions`; those keys are ignored with a warning when present in a config file. `codeFilename`, `globbyOptions` and `ignorePath` belong on the Node API or CLI instead.
+
+`customSyntax` is supported in config files with the built-in syntax names listed under [Syntaxes](/guide/syntaxes). JavaScript custom syntax modules are not executed (D2).
 
 `cacheLocation`, `cacheStrategy`, `color` and `quietDeprecationWarnings` are also accepted in config files for compatibility but only work as CLI/Node API/linter options. See the [Config file reference](/guide/config-reference#stylelint-keys) for the full list.
 

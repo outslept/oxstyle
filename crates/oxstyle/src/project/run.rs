@@ -11,8 +11,9 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use super::{
-    FileCache, Ignores, LintError, LintSettings, Linted, ProjectError, UsageError, absolute,
-    error::INVALID_FORMATTER_OPTION_MESSAGE, lint_files_cached, try_lint_source,
+    FileCache, GlobOptions, Ignores, LintError, LintSettings, Linted, ProjectError, UsageError,
+    absolute, apply_suppressions, error::INVALID_FORMATTER_OPTION_MESSAGE, lint_files_cached,
+    try_lint_source,
 };
 use crate::{
     config::{ConfigPool, LoadedConfig},
@@ -154,6 +155,14 @@ pub struct RunCache {
     pub strategy: Option<String>,
 }
 
+/// Report suppression inputs matching Stylelint's experimental suppressions options.
+#[derive(Debug, Clone, Default)]
+pub struct SuppressionOptions {
+    pub all: bool,
+    pub location: Option<String>,
+    pub rules: Vec<String>,
+}
+
 /// One complete lint run request.
 #[derive(Debug)]
 pub struct RunRequest {
@@ -165,6 +174,8 @@ pub struct RunRequest {
     pub overrides: RunOverrides,
     pub default_formatter: Formatter,
     pub ignores: RunIgnores,
+    pub globby_options: GlobOptions,
+    pub suppressions: SuppressionOptions,
     pub cache: RunCache,
     /// Abort before linting (and before fixing) when an error config issue is found
     /// and validation is enabled. The CLI uses this; the Node API reports issues per file.
@@ -207,6 +218,8 @@ pub struct RunOutput {
     pub fixed_code: Option<String>,
     /// Config issues from every config loaded for the run.
     pub config_issues: Vec<RunConfigIssue>,
+    /// Whether the suppressions feature applied to this run.
+    pub suppressions_active: bool,
     /// Set when [`RunRequest::abort_on_config_error`] stopped the run before linting.
     pub config_error_path: Option<PathBuf>,
     pub max_warnings_exceeded: Option<MaxWarningsExceeded>,
@@ -286,6 +299,8 @@ pub fn run(request: RunRequest) -> Result<RunOutput, ProjectError> {
         overrides,
         default_formatter,
         ignores: ignore_options,
+        globby_options,
+        suppressions,
         cache: cache_options,
         abort_on_config_error,
     } = request;
@@ -357,6 +372,7 @@ pub fn run(request: RunRequest) -> Result<RunOutput, ProjectError> {
     let mut fixed_code = None;
     let mut reported_issues = Vec::new();
     let mut config_error_path = None;
+    let file_input = matches!(&input, RunInput::Files(_));
 
     match input {
         RunInput::Code { text, filename } => {
@@ -411,7 +427,12 @@ pub fn run(request: RunRequest) -> Result<RunOutput, ProjectError> {
                 config_error_path =
                     first_config_error(&reported_issues, validate, abort_on_config_error);
             } else {
-                let matched = ignores.list_files(&paths, &cwd, allow_empty_input)?;
+                let matched = ignores.list_files_with_glob_options(
+                    &paths,
+                    &cwd,
+                    allow_empty_input,
+                    &globby_options,
+                )?;
                 let mut inputs = Vec::with_capacity(matched.len());
                 for path in matched {
                     let index = if inline.is_some() {
@@ -463,6 +484,11 @@ pub fn run(request: RunRequest) -> Result<RunOutput, ProjectError> {
         }
     }
 
+    let mut suppressions_active = false;
+    if file_input {
+        suppressions_active = apply_suppressions(&mut files, &cwd, &suppressions)?;
+    }
+
     let found_warnings = files
         .iter()
         .filter_map(|file| file.linted.as_ref())
@@ -481,6 +507,7 @@ pub fn run(request: RunRequest) -> Result<RunOutput, ProjectError> {
         files,
         fixed_code,
         config_issues: reported_issues,
+        suppressions_active,
         config_error_path,
         max_warnings_exceeded,
     })
@@ -496,6 +523,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::project::walk::GlobOptions;
     use crate::{lint::LintPatch, project::runner::FixMode};
 
     struct TempDir(PathBuf);
@@ -530,6 +558,8 @@ mod tests {
             overrides: RunOverrides::default(),
             default_formatter: Formatter::String,
             ignores: RunIgnores::default(),
+            globby_options: GlobOptions::default(),
+            suppressions: SuppressionOptions::default(),
             cache: RunCache::default(),
             abort_on_config_error: false,
         }
@@ -595,6 +625,47 @@ mod tests {
         let linted = file("a.css").linted.as_ref().unwrap();
         assert_eq!(linted.warnings.len(), 1);
         assert_eq!(linted.warnings[0].rule, "color-no-hex");
+    }
+
+    #[test]
+    fn config_custom_syntax_applies_from_config_and_overrides() {
+        let dir = TempDir::new("custom-syntax");
+        fs::write(dir.path().join("a.css"), "$x: 1; a {}").unwrap();
+        let output = run(request(
+            dir.path(),
+            RunInput::Files(vec![dir.path().join("a.css")]),
+            RunConfig::Inline {
+                value: json!({
+                    "customSyntax": "scss",
+                    "rules": { "block-no-empty": true }
+                }),
+                basedir: Some(dir.path().to_path_buf()),
+            },
+        ))
+        .unwrap();
+        let linted = output.files[0].linted.as_ref().unwrap();
+        assert_eq!(linted.warnings.len(), 1);
+        assert_eq!(linted.warnings[0].rule, "block-no-empty");
+
+        let output = run(request(
+            dir.path(),
+            RunInput::Files(vec![dir.path().join("a.css")]),
+            RunConfig::Inline {
+                value: json!({
+                    "customSyntax": "css",
+                    "overrides": [{
+                        "files": ["*.css"],
+                        "customSyntax": "postcss-scss"
+                    }],
+                    "rules": { "block-no-empty": true }
+                }),
+                basedir: Some(dir.path().to_path_buf()),
+            },
+        ))
+        .unwrap();
+        let linted = output.files[0].linted.as_ref().unwrap();
+        assert_eq!(linted.warnings.len(), 1);
+        assert_eq!(linted.warnings[0].rule, "block-no-empty");
     }
 
     #[test]
@@ -716,7 +787,7 @@ mod tests {
 
         let lint = |code: &str, rules: serde_json::Value, reference: serde_json::Value| {
             let value = json!({ "rules": rules, "referenceFiles": reference });
-            let output = run(request(
+            run(request(
                 dir.path(),
                 RunInput::Code {
                     text: code.into(),
@@ -727,8 +798,7 @@ mod tests {
                     basedir: Some(dir.path().to_path_buf()),
                 },
             ))
-            .unwrap();
-            output
+            .unwrap()
         };
 
         for (code, rule) in [
@@ -899,6 +969,176 @@ mod tests {
         ))
         .unwrap_err();
         assert_eq!(error.kind(), crate::ErrorKind::Config);
+    }
+
+    #[test]
+    fn override_ignore_files_and_stylelint_only_keys_are_accepted() {
+        let dir = TempDir::new("override-ignore-files");
+        fs::write(dir.path().join("a.css"), "a {}").unwrap();
+        fs::write(dir.path().join("b.css"), "b {}").unwrap();
+        let output = run(request(
+            dir.path(),
+            RunInput::Files(vec![PathBuf::from("*.css")]),
+            RunConfig::Inline {
+                value: json!({
+                    "rules": { "block-no-empty": true },
+                    "overrides": [{
+                        "files": ["b.css"],
+                        "ignoreFiles": ["b.css"],
+                        "plugins": ["stylelint-order"],
+                        "customSyntax": "scss",
+                        "processors": [],
+                        "validate": true
+                    }]
+                }),
+                basedir: Some(dir.path().to_path_buf()),
+            },
+        ))
+        .unwrap();
+        let file = |name: &str| {
+            output
+                .files
+                .iter()
+                .find(|file| file.source.ends_with(name))
+                .unwrap()
+        };
+        let a = file("a.css").linted.as_ref().unwrap();
+        assert_eq!(a.warnings.len(), 1);
+        assert!(file("b.css").linted.is_none());
+        assert!(
+            output
+                .config_issues
+                .iter()
+                .all(|entry| !entry.issue.is_error()),
+            "{:?}",
+            output.config_issues
+        );
+    }
+
+    #[test]
+    fn suppressions_apply_create_prune_and_report_errors() {
+        let dir = TempDir::new("suppressions");
+        fs::write(dir.path().join("a.css"), "a {}").unwrap();
+        fs::write(dir.path().join("b.css"), "b {}").unwrap();
+        let lint = |options: SuppressionOptions, files: Vec<PathBuf>| {
+            let mut request = request(
+                dir.path(),
+                RunInput::Files(files),
+                RunConfig::Inline {
+                    value: json!({
+                        "rules": {
+                            "block-no-empty": true,
+                            "color-no-invalid-hex": true
+                        }
+                    }),
+                    basedir: Some(dir.path().to_path_buf()),
+                },
+            );
+            request.suppressions = options;
+            run(request)
+        };
+
+        let location = dir.path().join("custom-suppressions.json");
+        let output = lint(
+            SuppressionOptions {
+                all: true,
+                location: Some(location.display().to_string()),
+                rules: Vec::new(),
+            },
+            vec![dir.path().join("a.css")],
+        )
+        .unwrap();
+        assert!(output.files[0].linted.as_ref().unwrap().warnings.is_empty());
+        let saved: Value = serde_json::from_str(&fs::read_to_string(&location).unwrap()).unwrap();
+        assert_eq!(saved["a.css"]["block-no-empty"]["count"], 1);
+
+        fs::write(dir.path().join("c.css"), "c { color: #12; }").unwrap();
+        let output = lint(
+            SuppressionOptions {
+                all: false,
+                location: Some(location.display().to_string()),
+                rules: vec!["color-no-invalid-hex".into()],
+            },
+            vec![dir.path().join("c.css")],
+        )
+        .unwrap();
+        assert!(output.files[0].linted.as_ref().unwrap().warnings.is_empty());
+
+        fs::write(dir.path().join("b.css"), "b { color: #12; }").unwrap();
+        let output = lint(
+            SuppressionOptions {
+                all: false,
+                location: Some(location.display().to_string()),
+                rules: vec!["block-no-empty".into()],
+            },
+            vec![dir.path().join("b.css")],
+        )
+        .unwrap();
+        let rules: Vec<_> = output.files[0]
+            .linted
+            .as_ref()
+            .unwrap()
+            .warnings
+            .iter()
+            .map(|warning| warning.rule)
+            .collect();
+        assert_eq!(rules, ["color-no-invalid-hex"]);
+        let saved: Value = serde_json::from_str(&fs::read_to_string(&location).unwrap()).unwrap();
+        assert_eq!(saved.as_object().unwrap().len(), 2);
+
+        let default_location = dir.path().join("oxstyle-suppressions.json");
+        let output = lint(
+            SuppressionOptions {
+                all: true,
+                location: None,
+                rules: Vec::new(),
+            },
+            vec![dir.path().join("a.css")],
+        )
+        .unwrap();
+        assert!(output.files[0].linted.as_ref().unwrap().warnings.is_empty());
+        let saved: Value =
+            serde_json::from_str(&fs::read_to_string(&default_location).unwrap()).unwrap();
+        assert_eq!(saved["a.css"]["block-no-empty"]["count"], 1);
+        let output = lint(
+            SuppressionOptions::default(),
+            vec![dir.path().join("a.css")],
+        )
+        .unwrap();
+        assert!(output.files[0].linted.as_ref().unwrap().warnings.is_empty());
+        fs::remove_file(&default_location).unwrap();
+
+        let missing = dir.path().join("missing-suppressions.json");
+        let error = lint(
+            SuppressionOptions {
+                all: false,
+                location: Some(missing.display().to_string()),
+                rules: Vec::new(),
+            },
+            vec![dir.path().join("a.css")],
+        )
+        .unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("suppressions file does not exist")
+        );
+
+        fs::write(&location, "not json").unwrap();
+        let error = lint(
+            SuppressionOptions {
+                all: false,
+                location: Some(location.display().to_string()),
+                rules: Vec::new(),
+            },
+            vec![dir.path().join("a.css")],
+        )
+        .unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("Failed to parse suppressions file at")
+        );
     }
 
     #[test]

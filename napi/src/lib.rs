@@ -7,9 +7,10 @@ use napi::{
 };
 use napi_derive::napi;
 use oxstyle::{
-    ConfigPool, ErrorKind, IoError, LintError, LintFlags, LintSettings, LoadedConfig, ProjectError,
-    RunCache, RunConfig, RunIgnores, RunInput, RunOutput, RunOverrides, RunRequest, Syntax,
-    UsageError, absolute, file_kind::syntax_from_name, run, runner::FixMode,
+    ConfigPool, ErrorKind, GlobOptions, IoError, LintError, LintFlags, LintSettings, LoadedConfig,
+    ProjectError, RunCache, RunConfig, RunIgnores, RunInput, RunOutput, RunOverrides, RunRequest,
+    SuppressionOptions, Syntax, UsageError, absolute, file_kind::syntax_from_name, run,
+    runner::FixMode,
 };
 use oxstyle_report::{
     ColorChoice, Deprecation, Fixable, FixedRule, Formatter,
@@ -18,7 +19,7 @@ use oxstyle_report::{
     Warning as ReportWarning, WarningFix,
 };
 use rustc_hash::FxHashMap;
-use serde_json::{Map, Value};
+use serde_json::Value;
 use std::{
     collections::BTreeMap,
     ffi::OsString,
@@ -235,7 +236,7 @@ pub struct LinterOptions {
     ///
     /// @default false
     pub suppress_all: Option<bool>,
-    /// Path to a Stylelint report-suppression file (experimental `suppressLocation` option).
+    /// Suppressions file or its directory (default `oxstyle-suppressions.json`; experimental `suppressLocation` option).
     pub suppress_location: Option<String>,
     /// Rule names to suppress (experimental `suppressRule` option).
     pub suppress_rule: Option<Vec<String>>,
@@ -626,10 +627,6 @@ fn napi_rule_metadata(metadata: FxHashMap<String, RuleMetadata>) -> BTreeMap<Str
         .collect()
 }
 
-fn config_string(map: Option<&Map<String, Value>>, key: &str) -> Option<String> {
-    map?.get(key)?.as_str().map(str::to_owned)
-}
-
 fn run_lint(options: LinterOptions, include_report: bool) -> Result<LinterResult> {
     let process_cwd = std::env::current_dir().map_err(io_error)?;
     let cwd = match options.cwd.as_deref() {
@@ -660,22 +657,44 @@ fn run_lint(options: LinterOptions, include_report: bool) -> Result<LinterResult
         Some(Either::B(paths)) => paths.into_iter().map(PathBuf::from).collect(),
         None => Vec::new(),
     };
-    let mut ignore_patterns: Vec<String> = match options.ignore_pattern {
+    let ignore_patterns: Vec<String> = match options.ignore_pattern {
         Some(Either::A(pattern)) => vec![pattern],
         Some(Either::B(patterns)) => patterns,
         None => Vec::new(),
     };
-    if let Some(globby) = options.globby_options
-        && let Some(ignore) = globby.ignore
-    {
-        match ignore {
-            Either::A(pattern) => ignore_patterns.push(pattern),
-            Either::B(patterns) => ignore_patterns.extend(patterns),
-        }
-    }
+    let globby = options.globby_options;
+    let globby_options = GlobOptions {
+        brace_expansion: globby
+            .as_ref()
+            .and_then(|options| options.brace_expansion)
+            .unwrap_or(true),
+        case_sensitive_match: globby
+            .as_ref()
+            .and_then(|options| options.case_sensitive_match)
+            .unwrap_or(true),
+        dot: globby
+            .as_ref()
+            .and_then(|options| options.dot)
+            .unwrap_or(false),
+        extglob: globby
+            .as_ref()
+            .and_then(|options| options.extglob)
+            .unwrap_or(true),
+        follow_symbolic_links: globby
+            .as_ref()
+            .and_then(|options| options.follow_symbolic_links)
+            .unwrap_or(true),
+        ignore: globby
+            .as_ref()
+            .and_then(|options| options.ignore.as_ref())
+            .map(|ignore| match ignore {
+                Either::A(pattern) => vec![pattern.clone()],
+                Either::B(patterns) => patterns.clone(),
+            })
+            .unwrap_or_default(),
+    };
     let disable_default_ignores = options.disable_default_ignores.unwrap_or(false);
 
-    let inline_custom_syntax = config_string(config_map.as_ref(), "customSyntax");
     let patch = LintFlags {
         ignore_disables: options.ignore_disables,
         report_needless_disables: options.report_needless_disables,
@@ -685,7 +704,7 @@ fn run_lint(options: LinterOptions, include_report: bool) -> Result<LinterResult
         compute_edit_info: options.compute_edit_info,
     }
     .patch();
-    let custom_syntax = match options.custom_syntax.or(inline_custom_syntax).as_deref() {
+    let custom_syntax = match options.custom_syntax.as_deref() {
         Some(name) => Some(parse_custom_syntax(name)?),
         None => None,
     };
@@ -749,6 +768,12 @@ fn run_lint(options: LinterOptions, include_report: bool) -> Result<LinterResult
             patterns: ignore_patterns,
             default_ignores: !disable_default_ignores,
             ignore_files: true,
+        },
+        globby_options,
+        suppressions: SuppressionOptions {
+            all: options.suppress_all.unwrap_or(false),
+            location: options.suppress_location,
+            rules: options.suppress_rule.unwrap_or_default(),
         },
         cache: RunCache {
             location: options.cache_location,

@@ -86,7 +86,7 @@ Relative paths resolve against the config's directory or `--config-basedir`. Mis
 
 ### `overrides`
 
-`overrides` applies extra config to files matching `files` (a glob or list of globs). At least one non-negated glob is required. `name` is optional metadata. Rules merge over the base config, while `languageOptions` replaces the base value for matching files.
+`overrides` applies extra config to files matching `files` (a glob or list of globs). At least one non-negated glob is required. `name` is optional metadata. Rules merge over the base config, while `languageOptions`, `referenceFiles`, `customSyntax` and `ignoreFiles` replace the base value for matching files.
 
 ```json
 {
@@ -116,7 +116,7 @@ The npm package ships `configuration_schema.json` with rule option types and met
 
 The `plugins` field accepts the built-in `stylelint-order`, `stylelint-scss`, `stylelint-less` and `@stylistic/stylelint-plugin` entries (including path and `index.js` forms). Other plugin entries produce a warning and are ignored because JavaScript plugins are not executed.
 
-For custom syntaxes, use `--custom-syntax` on the CLI, the `customSyntax` Node API option or the editor `customSyntax` setting with a built-in syntax name (`css`, `postcss`, `postcss-safe-parser`, `scss`, `postcss-scss`, `sass`, `sugarss`, `postcss-sass`, `less`, `postcss-less`). JavaScript custom syntax modules are not supported. A `customSyntax` key in a config file is accepted with a warning and ignored; see [Config file reference](/guide/config-reference#stylelint-keys).
+For custom syntaxes, set `customSyntax` in the config file, pass `--custom-syntax` on the CLI, use the `customSyntax` Node API option or set the editor `customSyntax` setting with a built-in syntax name (`css`, `postcss`, `postcss-safe-parser`, `scss`, `postcss-scss`, `sass`, `sugarss`, `postcss-sass`, `less`, `postcss-less`). The CLI and Node API option take precedence over the config value. JavaScript custom syntax modules are not supported. See [Config file reference](/guide/config-reference#customsyntax).
 
 ## Rules
 
@@ -160,7 +160,7 @@ These options can be set in a config file. Many also have CLI flags, Node API op
 
 The `report*Disables` options accept `true`, `false`, `{ except, severity }` or `[enabled, options]`. With reporting enabled, `except` excludes matching rules from the report; the tuple `[false, { except }]` enables reporting only for the matching rules.
 
-Two more config fields are accepted: `referenceFiles` (string, string[], or `{ files }`; resolved relative to the config directory) and `languageOptions` (custom syntax data and directionality). `referenceFiles` is accepted for Stylelint compatibility and is not currently read by built-in rules. `languageOptions` is described in the [Config file reference](/guide/config-reference#languageoptions).
+`referenceFiles` (string, string[], object, or array of those; resolved relative to the config directory) supplies reference declarations and values to rules that resolve symbols across files, and `languageOptions` adds custom syntax data and directionality. Both are described in the [Config file reference](/guide/config-reference#languageoptions).
 
 ## Nested configs
 
