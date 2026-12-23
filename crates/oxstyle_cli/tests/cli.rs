@@ -1,7 +1,8 @@
 use std::{
     fs,
+    io::Write as _,
     path::{Path, PathBuf},
-    process::{Command, Output},
+    process::{Command, Output, Stdio},
     sync::atomic::{AtomicUsize, Ordering},
 };
 
@@ -48,6 +49,19 @@ fn run(dir: &Path, args: &[&str]) -> Output {
         .args(args)
         .output()
         .unwrap()
+}
+
+fn run_with_stdin(dir: &Path, args: &[&str], input: &[u8]) -> Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_oxstyle"))
+        .current_dir(dir)
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(input).unwrap();
+    child.wait_with_output().unwrap()
 }
 
 fn stderr_text(output: &Output) -> String {
@@ -181,8 +195,17 @@ fn debug_timings_and_threads_work_end_to_end() {
     assert_eq!(output.status.code(), Some(2));
     let text = stderr_text(&output);
     assert!(text.contains("Rule timings:"), "{text}");
-    assert!(text.contains("block-no-empty"), "{text}");
     assert!(text.contains("Time (ms)"), "{text}");
+    let row = text
+        .lines()
+        .find(|line| line.trim_start().starts_with("block-no-empty"))
+        .unwrap_or_else(|| panic!("missing timing row: {text}"));
+    let fields: Vec<&str> = row.split_whitespace().collect();
+    assert_eq!(fields.len(), 4, "{row}");
+    assert_eq!(fields[0], "block-no-empty");
+    fields[1].parse::<f64>().unwrap();
+    assert!(fields[2].ends_with('%'), "{row}");
+    assert!(fields[3].parse::<usize>().unwrap() >= 1, "{row}");
 }
 
 #[test]
@@ -247,4 +270,127 @@ fn no_ignore_kinds_filter_the_right_sources() {
 
     let output = run(dir.path(), &["--formatter", "json", "config-ignored.css"]);
     assert_eq!(output.status.code(), Some(0));
+}
+
+#[test]
+fn print_config_and_error_exit_codes_work_end_to_end() {
+    let dir = TempDir::new("print-config");
+    write(
+        dir.path(),
+        ".oxstylerc.json",
+        r#"{"rules":{"block-no-empty":true}}"#,
+    );
+    write(dir.path(), "a.css", "a {}");
+
+    let output = run(dir.path(), &["--print-config", "a.css"]);
+    assert_eq!(output.status.code(), Some(0));
+    let value: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(value["rules"]["block-no-empty"], serde_json::json!([true]));
+    assert!(output.stderr.is_empty(), "{}", stderr_text(&output));
+
+    let no_config = TempDir::new("print-config-none");
+    write(no_config.path(), "a.css", "a {}");
+    let output = run(no_config.path(), &["--print-config", "a.css"]);
+    assert_eq!(output.status.code(), Some(0));
+    let value: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(value["rules"]["block-no-empty"], serde_json::json!([true]));
+    assert!(output.stderr.is_empty(), "{}", stderr_text(&output));
+
+    let output = run(dir.path(), &["--custom-syntax", "unknown-syntax", "a.css"]);
+    assert_eq!(output.status.code(), Some(64));
+    assert!(
+        stderr_text(&output).contains("Unsupported customSyntax: unknown-syntax"),
+        "{}",
+        stderr_text(&output)
+    );
+
+    let bad = TempDir::new("bad-config");
+    write(bad.path(), ".oxstylerc.json", r#"{"rules":"#);
+    write(bad.path(), "a.css", "a {}");
+    let output = run(bad.path(), &["a.css"]);
+    assert_eq!(output.status.code(), Some(78));
+    let stderr = stderr_text(&output);
+    assert!(stderr.contains("Cannot parse"), "{stderr}");
+    assert!(stderr.contains(".oxstylerc.json"), "{stderr}");
+
+    let bad_option = TempDir::new("bad-option");
+    write(
+        bad_option.path(),
+        ".oxstylerc.json",
+        r#"{"rules":{"block-no-empty":"bogus"}}"#,
+    );
+    write(bad_option.path(), "a.css", "a {}");
+    let output = run(bad_option.path(), &["a.css"]);
+    assert_eq!(output.status.code(), Some(78));
+    let stderr = stderr_text(&output);
+    assert!(stderr.contains("config error"), "{stderr}");
+    assert!(stderr.contains("invalid configuration"), "{stderr}");
+}
+
+#[test]
+fn max_warnings_notice_and_output_file_work_end_to_end() {
+    let dir = TempDir::new("finish-branches");
+    write(
+        dir.path(),
+        ".oxstylerc.json",
+        r#"{"rules":{"block-no-empty":true}}"#,
+    );
+    write(dir.path(), "a.css", "a {}");
+
+    let output = run(
+        dir.path(),
+        &[
+            "--formatter",
+            "json",
+            "-W",
+            "block-no-empty",
+            "--max-warnings",
+            "0",
+            "a.css",
+        ],
+    );
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = stderr_text(&output);
+    assert!(stderr.contains("\"severity\":\"warning\""), "{stderr}");
+    assert!(
+        stderr.contains("Max warnings exceeded: 1 found. 0 allowed"),
+        "{stderr}"
+    );
+
+    let output = run(
+        dir.path(),
+        &[
+            "--formatter",
+            "json",
+            "--output-file",
+            "report.txt",
+            "a.css",
+        ],
+    );
+    assert_eq!(output.status.code(), Some(2));
+    let written = fs::read_to_string(dir.path().join("report.txt")).unwrap();
+    assert!(written.starts_with("[{\"source\":"), "{written}");
+    assert!(written.contains("\"rule\":\"block-no-empty\""), "{written}");
+}
+
+#[test]
+fn stdin_fix_restores_a_byte_order_mark() {
+    let dir = TempDir::new("stdin-bom");
+    write(
+        dir.path(),
+        ".oxstylerc.json",
+        r#"{"rules":{"color-hex-length":"short"}}"#,
+    );
+
+    let mut input = vec![0xEF, 0xBB, 0xBF];
+    input.extend_from_slice(b"a { color: #ffffff; }");
+    let output = run_with_stdin(dir.path(), &["--fix"], &input);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr_text(&output));
+    let mut expected = vec![0xEF, 0xBB, 0xBF];
+    expected.extend_from_slice(b"a { color: #fff; }");
+    assert_eq!(output.stdout, expected);
+
+    let output = run_with_stdin(dir.path(), &["--fix"], b"a { color: #ffffff; }");
+    assert_eq!(output.status.code(), Some(0), "{}", stderr_text(&output));
+    assert_eq!(output.stdout, b"a { color: #fff; }");
 }

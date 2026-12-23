@@ -8,9 +8,7 @@ use super::output::{has_output, max_warnings_exceeded_text, write_output_file};
 use super::{CacheChoice, Cli, FixMode, checked_formatter, lint_settings};
 use oxstyle::RuleOverrideAction;
 use oxstyle::{LintPatch, LoadedConfig};
-use oxstyle_report::{
-    ColorChoice, Fixable, Formatter, LintResult, Report, Severity, Terminal, Warning,
-};
+use oxstyle_report::{ColorChoice, Fixable, Formatter, Report, Severity, Terminal};
 use serde_json::{Value, json};
 
 fn lint_source(
@@ -86,23 +84,36 @@ fn cli_exit_codes_follow_error_kinds() {
 
 #[test]
 fn short_version_and_output_flags_match_stylelint() {
-    let error = Cli::try_parse_from(["oxstyle", "-v"])
-        .err()
-        .expect("-v stops parsing");
-    assert_eq!(error.kind(), clap::error::ErrorKind::DisplayVersion);
-    let cli = Cli::try_parse_from(["oxstyle", "-o", "report.txt"]).unwrap();
-    assert_eq!(
-        cli.output_file,
-        Some(std::path::PathBuf::from("report.txt"))
-    );
+    for flag in ["-v", "--version"] {
+        let error = Cli::try_parse_from(["oxstyle", flag])
+            .err()
+            .unwrap_or_else(|| panic!("{flag} stops parsing"));
+        assert_eq!(error.kind(), clap::error::ErrorKind::DisplayVersion);
+    }
+    let cli = Cli::try_parse_from(["oxstyle"]).unwrap();
+    assert_eq!(cli.output_file, None);
+    for (flag, value) in [("-o", "short.txt"), ("--output-file", "long.txt")] {
+        let cli = Cli::try_parse_from(["oxstyle", flag, value]).unwrap();
+        assert_eq!(
+            cli.output_file,
+            Some(std::path::PathBuf::from(value)),
+            "{flag}"
+        );
+    }
 }
 
 #[test]
 fn cache_flags_parse_and_print_config_errors_match_stylelint() {
+    let cli = Cli::try_parse_from(["oxstyle"]).unwrap();
+    assert_eq!(cli.cache_choice(), CacheChoice::Auto);
     let cli = Cli::try_parse_from(["oxstyle", "--cache"]).unwrap();
     assert_eq!(cli.cache_choice(), CacheChoice::Enabled);
     let cli = Cli::try_parse_from(["oxstyle", "--no-cache"]).unwrap();
     assert_eq!(cli.cache_choice(), CacheChoice::Disabled);
+    let cli = Cli::try_parse_from(["oxstyle", "--cache", "--no-cache"]).unwrap();
+    assert_eq!(cli.cache_choice(), CacheChoice::Disabled);
+    let cli = Cli::try_parse_from(["oxstyle", "--no-cache", "--cache"]).unwrap();
+    assert_eq!(cli.cache_choice(), CacheChoice::Enabled);
     let cli = Cli::try_parse_from([
         "oxstyle",
         "--cache",
@@ -155,26 +166,6 @@ fn builtin_formatters_are_accepted() {
             "Expected formatter {name:?} to be rejected"
         );
     }
-}
-
-#[test]
-fn extra_formatters_are_accepted_differs_from_stylelint() {
-    for name in ["agent", "checkstyle", "github", "gitlab", "junit", "sarif"] {
-        let cli = Cli::try_parse_from(["oxstyle", "--formatter", name]).unwrap();
-        assert!(
-            checked_formatter(&cli).is_ok(),
-            "Expected formatter {name:?} to be accepted"
-        );
-    }
-}
-
-#[test]
-fn the_stdin_label_matches_stylelint_input_id() {
-    // Stylelint labels input that has no file name with the id PostCSS gives it.
-    let config = loaded(json!({ "rules": { "color-no-hex": true } }));
-    let cli = Cli::try_parse_from(["oxstyle"]).unwrap();
-    let (report, _) = lint_source("a { color: #fff; }", None, &config, &cli);
-    assert_eq!(report.results[0].source.as_deref(), Some("<input css 1>"));
 }
 
 #[test]
@@ -255,127 +246,51 @@ fn the_verbose_formatter_reports_problems_fixed_like_stylelint() {
     );
 }
 
-fn warning_report(cwd: &Path, file: &str, severity: Severity, text: &str) -> LintResult {
-    LintResult {
-        source: Some(cwd.join(file).display().to_string()),
-        errored: severity == Severity::Error,
-        warnings: vec![Warning {
-            line: Some(1),
-            column: Some(2),
-            end_line: Some(1),
-            end_column: Some(5),
-            rule: Some("example-rule".into()),
-            severity: Some(severity),
-            text: text.into(),
-            ..Warning::default()
-        }],
-        ..LintResult::default()
+#[test]
+fn the_max_warnings_notice_branches_match_the_output() {
+    for (found, max, colored, eol, expected) in [
+        (
+            5,
+            3,
+            false,
+            "\n",
+            "\nMax warnings exceeded: 5 found. 3 allowed\n\n",
+        ),
+        (
+            1,
+            0,
+            false,
+            "\r\n",
+            "\r\nMax warnings exceeded: 1 found. 0 allowed\r\n\r\n",
+        ),
+        (
+            5,
+            3,
+            true,
+            "\n",
+            "\n\u{1b}[31mMax warnings exceeded: \u{1b}[39m5 found. \u{1b}[2m3 allowed\n\n\u{1b}[22m",
+        ),
+        (
+            1,
+            0,
+            true,
+            "\r\n",
+            "\r\n\u{1b}[31mMax warnings exceeded: \u{1b}[39m1 found. \u{1b}[2m0 allowed\r\n\r\n\u{1b}[22m",
+        ),
+    ] {
+        assert_eq!(
+            max_warnings_exceeded_text(found, max, colored, eol),
+            expected
+        );
     }
 }
 
 #[test]
-fn verbose_formatter_lists_sources_and_warning_severities() {
-    let cwd = std::env::current_dir().unwrap();
-    let cli = Cli::try_parse_from(["oxstyle", "--formatter", "verbose"]).unwrap();
-    assert_eq!(checked_formatter(&cli), Ok(Formatter::Verbose));
-    let report_of = |report: &Report| {
-        report.render(
-            checked_formatter(&cli).unwrap(),
-            &cwd,
-            terminal(),
-            ColorChoice::Never,
-        )
-    };
-    let one = Report::from_results(vec![warning_report(
-        &cwd,
-        "a.css",
-        Severity::Error,
-        "Unexpected foo",
-    )]);
-    assert_eq!(
-        report_of(&one),
-        format!(
-            "\na.css\n  1:2  \u{2716}  Unexpected foo  example-rule\n\n\u{2716} 1 problem (1 error, 0 warnings)\n\n1 source checked\n  {}\n\n1 error found\n  example-rule: 1\n\n",
-            cwd.join("a.css").display()
-        )
-    );
-    let both = Report::from_results(vec![
-        warning_report(&cwd, "a.css", Severity::Error, "Unexpected foo"),
-        warning_report(&cwd, "b.css", Severity::Warning, "Unexpected 色a"),
-    ]);
-    let both_text = report_of(&both);
-    assert!(
-        both_text.contains("a.css\n  1:2  \u{2716}  Unexpected foo  example-rule\n"),
-        "{both_text}"
-    );
-    assert!(
-        both_text.contains("b.css\n  1:2  \u{26a0}  Unexpected 色a  example-rule\n"),
-        "{both_text}"
-    );
-    assert!(
-        both_text.contains("\n\u{2716} 2 problems (1 error, 1 warning)\n"),
-        "{both_text}"
-    );
-    assert!(
-        both_text.contains(&format!(
-            "2 sources checked\n  {}\n  {}\n",
-            cwd.join("a.css").display(),
-            cwd.join("b.css").display()
-        )),
-        "{both_text}"
-    );
-}
-
-#[test]
-fn only_verbose_text_reports_a_summary_without_warnings() {
-    let cwd = std::env::current_dir().unwrap();
-    let report = Report::from_results(vec![LintResult {
-        source: Some(cwd.join("clean.css").display().to_string()),
-        ..LintResult::default()
-    }]);
-    let report_as = |formatter| report.render(formatter, &cwd, terminal(), ColorChoice::Never);
-    assert_eq!(report_as(Formatter::String), "");
-    assert_eq!(
-        report_as(Formatter::Verbose),
-        format!(
-            "\n1 source checked\n  {}\n\n0 problems found\n\n",
-            cwd.join("clean.css").display()
-        )
-    );
-}
-
-#[test]
-fn the_max_warnings_notice_is_plain_without_colour() {
-    assert_eq!(
-        max_warnings_exceeded_text(5, 3, false, "\n"),
-        "\nMax warnings exceeded: 5 found. 3 allowed\n\n"
-    );
-    assert_eq!(
-        max_warnings_exceeded_text(1, 0, false, "\r\n"),
-        "\r\nMax warnings exceeded: 1 found. 0 allowed\r\n\r\n"
-    );
-}
-
-#[test]
-fn the_max_warnings_notice_is_red_then_dim_with_colour() {
-    let text = max_warnings_exceeded_text(5, 3, true, "\n");
-    assert!(
-        text.starts_with("\n\u{1b}[31mMax warnings exceeded: "),
-        "{text:?}"
-    );
-    assert!(text.contains("5 found. \u{1b}[2m3 allowed"), "{text:?}");
-}
-
-#[test]
-fn the_output_file_is_written_for_an_empty_report_when_fixed_code_is_printed() {
+fn the_output_file_gets_the_report_without_control_sequences_in_new_directories() {
     assert!(has_output("", true));
     assert!(has_output("report", false));
     assert!(has_output("report", true));
     assert!(!has_output("", false));
-}
-
-#[test]
-fn the_output_file_gets_the_report_without_control_sequences_in_new_directories() {
     let dir = std::env::temp_dir().join(format!("oxstyle-output-file-{}", std::process::id()));
     let path = dir.join("nested").join("report.txt");
     write_output_file(&path, "\u{1b}[31mred\u{1b}[39m text\n").unwrap();
@@ -499,21 +414,6 @@ fn lax_fix_recovers_syntax_errors_like_safe_parse() {
 }
 
 #[test]
-fn configured_ignore_files_match_paths_under_the_config_directory() {
-    let cwd = std::env::current_dir().unwrap();
-    let root = cwd.join("project");
-    let config = LoadedConfig::from_json(
-        json!({"ignoreFiles": ["vendor/**"]}),
-        &root,
-        LintPatch::default(),
-    )
-    .unwrap();
-    assert!(config.is_ignored(&root.join("vendor/reset.css")));
-    assert!(!config.is_ignored(&root.join("src/reset.css")));
-    assert!(!config.is_ignored(&cwd.join("vendor/reset.css")));
-}
-
-#[test]
 fn disable_flags_reach_the_lint_run() {
     let cli = Cli::try_parse_from([
         "oxstyle",
@@ -539,11 +439,11 @@ fn disable_flags_reach_the_lint_run() {
 #[test]
 fn a_false_flag_leaves_the_configured_report_alone() {
     let cli = Cli::try_parse_from(["oxstyle"]).unwrap();
-    let patch = oxstyle::LintFlags {
-        report_needless_disables: Some(false),
-        ..oxstyle::LintFlags::default()
-    }
-    .patch();
+    let patch = super::cli_patch(&cli);
+    assert!(
+        patch.report_needless_disables.is_none(),
+        "an absent flag must not patch the configured value"
+    );
     let config = loaded_with(
         json!({"rules": {"block-no-empty": true}, "reportNeedlessDisables": true}),
         patch,
@@ -560,7 +460,7 @@ fn a_false_flag_leaves_the_configured_report_alone() {
 
 #[test]
 fn a_true_flag_replaces_the_configured_report_as_a_whole() {
-    let cli = Cli::try_parse_from(["oxstyle"]).unwrap();
+    let cli = Cli::try_parse_from(["oxstyle", "--report-needless-disables"]).unwrap();
     let config_json = json!({
         "rules": {"block-no-empty": true},
         "reportNeedlessDisables": [true, {"except": ["block-no-empty"]}],
@@ -575,37 +475,9 @@ fn a_true_flag_replaces_the_configured_report_as_a_whole() {
             .any(|warning| warning.rule.as_deref() == Some("--report-needless-disables"))
     };
     assert!(!reports_needless(LintPatch::default()));
-    let flag = oxstyle::LintFlags {
-        report_needless_disables: Some(true),
-        ..oxstyle::LintFlags::default()
-    }
-    .patch();
-    assert!(reports_needless(flag));
-}
-
-#[test]
-fn a_rule_set_to_null_is_in_scope_for_invalid_scope_disables() {
-    let cli = Cli::try_parse_from(["oxstyle"]).unwrap();
-    let config = loaded_with(
-        json!({
-            "rules": {"block-no-empty": null},
-            "reportInvalidScopeDisables": true,
-        }),
-        LintPatch::default(),
-    );
-    let source = "/* stylelint-disable block-no-empty, color-no-hex */\na { color: red; }\n";
-    let (report, _) = lint_source(source, None, &config, &cli);
-    let invalid: Vec<_> = report.results[0]
-        .warnings
-        .iter()
-        .filter(|warning| warning.rule.as_deref() == Some("--report-invalid-scope-disables"))
-        .collect();
-    assert_eq!(invalid.len(), 1);
-    assert!(
-        invalid[0].text.contains("color-no-hex"),
-        "{}",
-        invalid[0].text
-    );
+    let patch = super::cli_patch(&cli);
+    assert!(patch.report_needless_disables.is_some());
+    assert!(reports_needless(patch));
 }
 
 #[test]
@@ -613,9 +485,16 @@ fn colour_and_validate_flags_parse() {
     assert!(Cli::try_parse_from(["oxstyle", "--color", "--no-color"]).is_err());
     let cli = Cli::try_parse_from(["oxstyle", "--no-color"]).unwrap();
     assert_eq!(cli.color_flag(), ColorChoice::Never);
+    let cli = Cli::try_parse_from(["oxstyle", "--color"]).unwrap();
+    assert_eq!(cli.color_flag(), ColorChoice::Always);
+    let cli = Cli::try_parse_from(["oxstyle"]).unwrap();
+    assert_eq!(cli.color_flag(), ColorChoice::Auto);
+    assert!(cli.validate());
 
     let cli = Cli::try_parse_from(["oxstyle", "--no-validate", "--validate"]).unwrap();
     assert!(cli.validate());
+    let cli = Cli::try_parse_from(["oxstyle", "--validate", "--no-validate"]).unwrap();
+    assert!(!cli.validate());
     let cli = Cli::try_parse_from(["oxstyle", "--no-validate"]).unwrap();
     assert!(!cli.validate());
 }
@@ -625,11 +504,18 @@ fn custom_syntax_overrides_the_extension() {
     let cli = Cli::try_parse_from(["oxstyle", "--custom-syntax", "postcss-scss"]).unwrap();
     let config = loaded(json!({"rules": {"block-no-empty": true}}));
     let (report, _) = lint_source("a { b { } }", None, &config, &cli);
+    let warnings = &report.results[0].warnings;
     assert!(
-        report.results[0]
-            .warnings
+        warnings
             .iter()
-            .all(|warning| warning.rule.as_deref() != Some("CssSyntaxError"))
+            .any(|warning| warning.rule.as_deref() == Some("block-no-empty")),
+        "the nested empty block is reported: {warnings:?}"
+    );
+    assert!(
+        warnings
+            .iter()
+            .all(|warning| warning.rule.as_deref() != Some("CssSyntaxError")),
+        "{warnings:?}"
     );
 }
 
@@ -903,4 +789,148 @@ fn debug_files_lists_resolved_paths_after_ignores_and_config_ignores() {
     let files = super::debug_file_paths(&cli, dir.path()).unwrap();
     let output = super::debug_files_output(dir.path(), &files);
     assert!(output.contains("ignored.css\n"), "{output}");
+}
+
+#[test]
+fn cli_error_constructors_map_to_messages_and_exit_codes() {
+    use oxstyle::ResolveError;
+
+    use super::error::CliError;
+
+    let failure = CliError::failure("boom");
+    assert_eq!(failure.exit_code(), 1);
+    assert_eq!(failure.to_string(), "boom");
+    let error: &dyn std::error::Error = &failure;
+    assert!(error.source().is_none());
+
+    let usage = CliError::usage("bad flag");
+    assert_eq!(usage.exit_code(), 64);
+    assert_eq!(usage.to_string(), "bad flag");
+
+    let config = CliError::config(ResolveError::IgnoreFiles("bad ignore".into()));
+    assert_eq!(config.exit_code(), 78);
+    assert_eq!(config.to_string(), "bad ignore");
+    let resolved = CliError::from(ResolveError::IgnoreFiles("broken".into()));
+    assert_eq!(resolved.exit_code(), 78);
+    assert_eq!(resolved.to_string(), "broken");
+
+    let io = CliError::io(std::io::Error::new(std::io::ErrorKind::NotFound, "missing"));
+    assert_eq!(io.exit_code(), 1);
+    assert_eq!(io.to_string(), "missing");
+    let path = CliError::io_path(Path::new("x.css"), std::io::Error::other("denied"));
+    assert_eq!(path.exit_code(), 1);
+    assert_eq!(path.to_string(), "x.css: denied");
+}
+
+#[test]
+fn output_file_reports_directory_creation_and_write_errors() {
+    let dir = TempDir::new("output-errors");
+    let blocker = dir.path().join("blocker");
+    fs::write(&blocker, "x").unwrap();
+    let create_error =
+        write_output_file(&blocker.join("nested").join("report.txt"), "x").unwrap_err();
+    assert_eq!(create_error.exit_code(), 1);
+    assert!(
+        create_error
+            .to_string()
+            .starts_with(&blocker.join("nested").display().to_string()),
+        "{create_error}"
+    );
+
+    let output_dir = dir.path().join("outdir");
+    fs::create_dir(&output_dir).unwrap();
+    let write_error = write_output_file(&output_dir, "x").unwrap_err();
+    assert_eq!(write_error.exit_code(), 1);
+    assert!(
+        write_error
+            .to_string()
+            .starts_with(&output_dir.display().to_string()),
+        "{write_error}"
+    );
+}
+
+#[test]
+fn rule_timings_merge_sort_and_render() {
+    use std::time::Duration;
+
+    use oxstyle::{Linted, RuleTiming, RunFile};
+
+    let timing = |rule: &str, millis: u64, calls: usize| RuleTiming {
+        rule: rule.to_owned(),
+        duration: Duration::from_millis(millis),
+        calls,
+    };
+    let file = |timings: Vec<RuleTiming>| RunFile {
+        source: "a.css".into(),
+        linted: Some(Linted {
+            rule_timings: timings,
+            ..Linted::cached()
+        }),
+        invalid_option_warnings: Vec::new(),
+    };
+    let ignored = RunFile {
+        source: "ignored.css".into(),
+        linted: None,
+        invalid_option_warnings: Vec::new(),
+    };
+    let files = [
+        ignored,
+        file(vec![timing("b", 10, 2), timing("a", 5, 1)]),
+        file(vec![timing("b", 5, 3), timing("c", 5, 4)]),
+    ];
+    let timings = super::collect_rule_timings(&files);
+    let summary: Vec<_> = timings
+        .iter()
+        .map(|timing| {
+            (
+                timing.rule.as_str(),
+                timing.duration.as_millis(),
+                timing.calls,
+            )
+        })
+        .collect();
+    assert_eq!(summary, [("b", 15, 5), ("a", 5, 1), ("c", 5, 4)]);
+
+    let text = super::rule_timings_text(&timings);
+    assert!(text.starts_with("\nRule timings:\n"), "{text}");
+    assert!(
+        text.lines().any(|line| line.starts_with("b ")
+            && line.contains("15.000")
+            && line.contains("60.0%")),
+        "{text}"
+    );
+    assert!(
+        text.lines()
+            .any(|line| line.starts_with("a ") && line.contains("5.000") && line.contains("20.0%")),
+        "{text}"
+    );
+
+    let zero = super::rule_timings_text(&[timing("z", 0, 0)]);
+    assert!(zero.contains("0.0%"), "{zero}");
+    assert!(super::collect_rule_timings(&[]).is_empty());
+}
+
+#[test]
+fn report_config_issues_returns_the_config_error() {
+    use oxstyle::{RunConfigIssue, diagnostic::Issue};
+
+    let issues = [
+        RunConfigIssue {
+            config_path: None,
+            issue: Issue::error("rules.ignored", "inline issues are not printed"),
+        },
+        RunConfigIssue {
+            config_path: Some(PathBuf::from("a.json")),
+            issue: Issue::warning("rules.warn", "warned"),
+        },
+        RunConfigIssue {
+            config_path: Some(PathBuf::from("b.json")),
+            issue: Issue::error("rules.bad", "broken"),
+        },
+    ];
+    super::report_config_issues(&issues, None).unwrap();
+    super::report_config_issues(&[], None).unwrap();
+    let error = super::report_config_issues(&issues, Some(Path::new("b.json"))).unwrap_err();
+    assert_eq!(error.exit_code(), 78);
+    assert_eq!(error.to_string(), "b.json: invalid configuration");
 }

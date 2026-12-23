@@ -53,3 +53,62 @@ fn options(cli: &Cli, cwd: &Path) -> oxstyle_language_server::Options {
         config_ignores: !cli.no_ignore(IgnoreKind::Config),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn options_map_paths_and_ignore_switches() {
+        let cwd = std::env::temp_dir();
+        let cli = Cli::try_parse_from([
+            "oxstyle",
+            "--config",
+            "configs/style.json",
+            "--config-basedir",
+            "base",
+            "--ignore-path",
+            ".customignore",
+            "--ignore-pattern",
+            "vendor/**",
+            "--custom-syntax",
+            "scss",
+            "--quiet",
+            "--no-validate",
+            "--disable-default-ignores",
+            "--no-ignore=config",
+            "--report-needless-disables",
+        ])
+        .unwrap();
+        let mapped = options(&cli, &cwd);
+        assert_eq!(mapped.cwd, cwd);
+        assert_eq!(mapped.config, Some(cwd.join("configs/style.json")));
+        assert_eq!(mapped.config_basedir, Some(cwd.join("base")));
+        assert!(mapped.patch.report_needless_disables.is_some());
+        assert!(mapped.custom_syntax.is_some());
+        assert!(mapped.quiet);
+        assert!(!mapped.validate);
+        assert_eq!(mapped.ignore_path, [cwd.join(".customignore")]);
+        assert_eq!(mapped.ignore_pattern, ["vendor/**"]);
+        assert!(!mapped.default_ignores);
+        assert!(mapped.ignore_files);
+        assert!(!mapped.config_ignores);
+
+        let cli = Cli::try_parse_from([
+            "oxstyle",
+            "--ignore-path",
+            ".customignore",
+            "--ignore-pattern",
+            "vendor/**",
+            "--no-ignore=cli",
+        ])
+        .unwrap();
+        let mapped = options(&cli, &cwd);
+        assert!(mapped.ignore_path.is_empty());
+        assert!(mapped.ignore_pattern.is_empty());
+        assert!(!mapped.ignore_files);
+        assert!(mapped.config_ignores);
+        assert!(mapped.default_ignores);
+        assert!(mapped.validate);
+    }
+}
