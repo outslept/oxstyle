@@ -28,10 +28,8 @@ jobs:
           key: cargo-registry-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
           restore-keys: |
             cargo-registry-${{ runner.os }}-
-      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
-        with:
-          tool: cargo-bloat@0.12.1
-          fallback: none
+      - name: Install cargo-bloat
+        run: cargo install cargo-bloat --version 0.12.1 --locked
       - name: Measure binary bloat
         shell: bash
         run: |
