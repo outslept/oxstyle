@@ -50,11 +50,13 @@ npx oxstyle --stdin --stdin-filename styles.css --fix < styles.css > styles.fixe
 | --- | --- |
 | `--fix[=strict\|lax]` | Apply safe fixes in place, or write fixed stdin to stdout. Defaults to strict. Use `--fix=lax` for lax mode. |
 | `--compute-edit-info` | Attach fix range and replacement text to fixable JSON warnings. Ignored with `--fix`. |
-| `-f, --formatter <NAME>` | Report format: `agent`, `compact`, `github`, `gitlab`, `json`, `string`, `tap`, `unix` or `verbose`. Defaults to `string`. `--format <NAME>` is an alias. |
+| `-f, --formatter <NAME>` | Report format: `agent`, `checkstyle`, `compact`, `github`, `gitlab`, `json`, `junit`, `sarif`, `string`, `tap`, `unix` or `verbose`. Defaults to `string`. `--format <NAME>` is an alias. |
 | `--color`, `--no-color` | Force or disable colored output. |
 | `-o, --output-file <PATH>` | Also write the uncolored report to a file. Parent directories are created. |
 | `-q, --quiet` | Report only problems with `error` severity. |
 | `--max-warnings <N>` | Exit with code `2` when the total number of warnings exceeds `N`. |
+| `--deny-warnings` | Exit with code `2` when any warning-severity problem is reported. |
+| `--silent` | Suppress diagnostic output while preserving the exit code. Fixed stdout content still prints. |
 | `--allow-empty-input` | Succeed with exit code `0` when no files matched. |
 | `--quiet-deprecation-warnings` | Accepted for Stylelint CLI compatibility. |
 
@@ -69,6 +71,7 @@ Reports are written to stderr. `--fix` does not suppress the report for remainin
 | `-i, --ignore-path <PATH>` | Read ignore patterns from this file instead of `.oxstyleignore`/`.stylelintignore`. Repeatable. |
 | `--ignore-pattern <GLOB>` | Add a gitignore-style pattern. Repeatable. |
 | `--disable-default-ignores` | Do not skip `node_modules` automatically. `.git` is still skipped. |
+| `--no-ignore[=KINDS]` | Disable all ignore sources (`all`, default), command-line ignore files and patterns (`cli`), or config `ignoreFiles` (`config`). `vcs` is accepted for compatibility; Oxstyle does not read VCS ignore files. |
 | `--ignore-disables` | Ignore disable comments and report the problems they would suppress. |
 | `--report-needless-disables` | Report disable comments that suppress nothing. |
 | `--report-invalid-scope-disables` | Report disable comments for rules not listed in the config. |
@@ -91,17 +94,24 @@ See [Caching](/guide/caching).
 | Option | Description |
 | --- | --- |
 | `--debug=files` | Print the files that would be linted after glob, ignore and config `ignoreFiles` filtering, then exit with code `0`. |
+| `--debug=timings` | Append per-rule execution timings to stderr after the report. |
+| `--threads <INT>` | Number of worker threads for file linting. `0` or omitting the flag uses the default. |
+| `-A, --allow <NAME>` | Disable a rule, a category (`correctness`, `suspicious`, `style`, `restriction`) or `all`. Repeatable. |
+| `-W, --warn <NAME>` | Enable a rule, category or `all` with `warning` severity. Repeatable. |
+| `-D, --deny <NAME>` | Enable a rule, category or `all` with `error` severity. Repeatable. |
 | `--lsp` | Start the language server over stdio. Conflicts with path arguments. |
 | `-h, --help` | Print help and exit `0`. |
 | `-v, --version` | Print the version and exit `0`. |
+
+Rule filters (`-A`, `-W`, `-D`) are applied after the configuration and in command-line order, so later filters win. For example, `-A all -D block-no-empty` disables every configured rule and then enables `block-no-empty` as an error, while `-D block-no-empty -A block-no-empty` leaves it disabled. Filters override rule severity and enable unconfigured rules that accept the default `true` option; rules that require an explicit primary option should be configured in the config file.
 
 ## Exit codes
 
 | Code | Meaning |
 | ---: | --- |
-| `0` | Success: no error-severity lint problems (warning-only runs exit `0` unless `--max-warnings` is set), help/version printed, or empty input allowed. |
+| `0` | Success: no error-severity lint problems (warning-only runs exit `0` unless `--max-warnings` or `--deny-warnings` is set), help/version printed, or empty input allowed. |
 | `1` | Runtime failure: I/O error, nothing matched without `--allow-empty-input`, `--stdin` with no piped input, invalid formatter or cache strategy, or `--print-config` misuse. |
-| `2` | Error-severity lint problems were reported, or `--max-warnings` was exceeded. |
+| `2` | Error-severity lint problems were reported, `--deny-warnings` saw a warning, or `--max-warnings` was exceeded. |
 | `64` | Invalid command-line usage, such as an unknown flag, bad argument value, invalid glob or unsupported built-in custom syntax name. |
 | `78` | Configuration error: discovery, loading or validation failed. |
 
@@ -153,14 +163,46 @@ Pass `--formatter json` (or the `--format` alias) for a sorted JSON array with t
 npx oxstyle --rules --format json
 ```
 
+## `--no-ignore`
+
+`--no-ignore` disables all ignore sources. It can also select specific kinds with `=`:
+
+- `--no-ignore=cli`: disable run-wide ignore files (`.oxstyleignore`/`.stylelintignore`), `--ignore-path` and `--ignore-pattern`.
+- `--no-ignore=config`: ignore config `ignoreFiles`.
+- `--no-ignore=vcs`: accepted for compatibility; Oxstyle does not read VCS ignore files.
+- `--no-ignore=all` or bare `--no-ignore`: disable all of the above.
+
+Kinds can be comma-separated, for example `--no-ignore=cli,config`. Default `node_modules` skipping is controlled separately by `--disable-default-ignores`, and `.git` is always skipped during directory walks.
+
+```sh
+npx oxstyle "src/**/*.css" --no-ignore=config
+```
+
+## `--silent` and `--deny-warnings`
+
+`--silent` suppresses the report and max-warnings notice on stderr while preserving the exit code; fixed stdin output still goes to stdout. `--deny-warnings` makes any warning-severity problem exit with code `2` even when no error-severity problem is present.
+
 ## `--debug=files`
 
-`--debug=files` prints the resolved files that would be linted, one path per line, relative to the working directory with forward slashes, then exits `0`. It applies command-line globs and `!` excludes, `.oxstyleignore`/`.stylelintignore`, `--ignore-path`, `--ignore-pattern`, default `node_modules` skipping and config `ignoreFiles`, and exits successfully with no output when nothing matches.
+`--debug=files` prints the resolved files that would be linted, one path per line, relative to the working directory with forward slashes, then exits `0`. It applies command-line globs and `!` excludes, `.oxstyleignore`/`.stylelintignore`, `--ignore-path`, `--ignore-pattern`, default `node_modules` skipping and config `ignoreFiles` (unless disabled by `--no-ignore`), and exits successfully with no output when nothing matches.
 
 ```sh
 npx oxstyle "src/**/*.{css,scss}" --debug=files
 ```
 
+## `--debug=timings`
+
+`--debug=timings` collects execution time per rule and appends a table to stderr after the report:
+
+```text
+Rule timings:
+Rule             Time (ms)  Relative  Calls
+---------------  ---------  --------  -----
+block-no-empty      <time>   <rel>%   <n>
+```
+
+Rules are sorted by descending duration. Cached files do not contribute timing records.
+
 ## `--lsp`
 
-`--lsp` starts the language server over stdin/stdout. The config, ignore, quiet, validate and custom-syntax CLI flags are passed to the server. See [LSP config reference](/guide/lsp-config).
+`--lsp` starts the language server over stdin/stdout. The config, ignore, rule-filter, quiet, validate and custom-syntax CLI flags are passed to the server. See [LSP config reference](/guide/lsp-config).

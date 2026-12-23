@@ -1,6 +1,6 @@
 ---
 title: Output formats
-description: Choose a terminal, JSON, TAP, Unix, agent, GitHub or GitLab report format for Oxstyle results
+description: Choose a terminal, JSON, TAP, Unix, agent, GitHub, GitLab, Checkstyle, JUnit or SARIF report format for Oxstyle results
 outline: deep
 ---
 
@@ -24,6 +24,9 @@ npx oxstyle "src/**/*.css" --formatter json
 | `agent` | One compact line per problem intended for AI agents and tooling. |
 | `github` | GitHub Actions annotations with a warning and error summary. |
 | `gitlab` | GitLab Code Quality JSON report. |
+| `checkstyle` | Checkstyle XML report for CI servers and static-analysis dashboards. |
+| `junit` | JUnit XML report with one testsuite per file. |
+| `sarif` | SARIF 2.1.0 JSON report with rule metadata and source locations. |
 | `json` | A JSON array of file results using Stylelint's field names and ordering. |
 | `tap` | TAP version 14 output with one test per file. |
 | `verbose` | The `string` report plus checked-source totals and per-rule counts. **Default in the Node API** when no formatter is set. |
@@ -99,6 +102,56 @@ The github formatter emits GitHub Actions annotations followed by a warning and 
 ```
 
 The gitlab formatter emits a [GitLab Code Quality](https://docs.gitlab.com/ci/testing/code_quality/#code-quality-report-format) JSON array. Errors map to `critical`, warnings to `major`, info problems to `minor`, success to `info`, and unknown severity names to `major`. Paths are relative to the Git repository root when the working directory is inside a repository (with forward slashes), otherwise relative to the working directory. The fingerprint is derived from the position, path, rule, message and severity. An empty report is `[]`.
+
+## `checkstyle`
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<checkstyle version="4.3">
+  <file name="src/app.css">
+    <error line="1" column="13" severity="error" message="Expected &quot;#ffffff&quot; to be &quot;#fff&quot;" source="color-hex-length" />
+  </file>
+</checkstyle>
+```
+
+The checkstyle formatter emits [Checkstyle XML](https://checkstyle.org/) with one `<file>` element per file that has problems and one `<error>` element per problem. `line` and `column` are 1-based; missing positions are written as `0`. File names, messages and rule sources are XML-escaped, and paths use forward slashes relative to the working directory. Clean files are omitted, and an empty run emits an empty `<checkstyle>` document.
+
+## `junit`
+
+The junit formatter emits JUnit XML with one `<testsuite>` per file that has problems. Each problem is a `<testcase>` named after its rule: error-severity problems use `<error>` and warnings use `<failure>`, with the message and `line L, column C` in the element body. Parse errors are folded into error entries. The root `<testsuites>` element carries total `tests`, `failures` and `errors` counts.
+
+## `sarif`
+
+```json
+{
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "oxstyle",
+          "rules": [
+            { "id": "color-no-invalid-hex", "helpUri": "https://stylelint.io/user-guide/rules/color-no-invalid-hex/" }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "color-no-invalid-hex",
+          "level": "error",
+          "message": { "text": "Unexpected invalid hex color" },
+          "locations": [
+            { "physicalLocation": { "artifactLocation": { "uri": "src/app.css" }, "region": { "startLine": 1, "startColumn": 13 } } }
+          ]
+        }
+      ],
+      "columnKind": "utf16CodeUnits"
+    }
+  ]
+}
+```
+
+The sarif formatter emits [SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/sarif-spec.html) JSON. Errors map to `error`, warnings to `warning`, and other severities to `note`. Rule descriptors include the rule's category, fixability and documentation URL when available. Locations are relative to the working directory with forward slashes, and columns are UTF-16 code units. A run with no problems still emits a valid SARIF log with an empty `results` array. `checkstyle`, `junit` and `sarif` are extensions beyond Stylelint's built-in formatters.
 
 ## `json`
 
