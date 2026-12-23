@@ -48,7 +48,7 @@ const features = [
     title: 'It\'s fast!',
     body: 'Native Rust speed, with the same Stylelint config and matching diagnostics.',
     label: 'Benchmarks',
-    link: 'https://github.com/outslept/oxstyle/blob/dev/tasks/benchmark/README.md',
+    link: 'https://github.com/outslept/oxstyle/blob/main/tasks/benchmark/README.md',
   },
 
   {
@@ -195,7 +195,7 @@ onUnmounted(() => {
           <a
             v-else-if="feature.id === 'fixes'"
             class="ox-conformance"
-            href="https://github.com/outslept/oxstyle/blob/dev/tasks/conformance/snapshots/summary.snap"
+            href="https://github.com/outslept/oxstyle/blob/main/tasks/conformance/snapshots/summary.snap"
             target="_blank"
             rel="noopener noreferrer"
           >

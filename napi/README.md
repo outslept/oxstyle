@@ -89,7 +89,7 @@ npx oxstyle --help
 
 Full CLI, configuration, rule, API and compatibility documentation is at
 [oxstyle.vercel.app](https://oxstyle.vercel.app/). See
-[`CONTRIBUTING.md`](https://github.com/outslept/oxstyle/blob/dev/CONTRIBUTING.md) for development
+[`CONTRIBUTING.md`](https://github.com/outslept/oxstyle/blob/main/CONTRIBUTING.md) for development
 setup, tests and releases.
 
 ## License

@@ -37,7 +37,7 @@ Choose `oxstyle`, pick the semver bump (`patch`, `minor` or `major`) and write a
 
 ## Release flow
 
-A push to `dev` or `main` runs the Changesets action and creates or updates the `ci: release` pull request when unreleased changesets exist. That pull request runs the root `version` script:
+A push to `main` runs the Changesets action and creates or updates the `ci: release` pull request when unreleased changesets exist. That pull request runs the root `version` script:
 
 ```sh
 changeset version && node .github/scripts/sync-cargo-version.mjs

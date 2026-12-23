@@ -15,7 +15,7 @@ on:
       - ".github/workflows/benchmark.yml"
       - "!**/*.md"
   push:
-    branches: [dev, main]
+    branches: [main]
     paths:
       - "crates/**"
       - "tasks/benchmark/**"
@@ -43,7 +43,7 @@ env:
 jobs:
   instructions:
     name: Benchmark instructions
-    if: ${{ !(github.event_name == 'pull_request' && github.head_ref == 'changeset-release/dev') }}
+    if: ${{ !(github.event_name == 'pull_request' && github.head_ref == 'changeset-release/main') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
