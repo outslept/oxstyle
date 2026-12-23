@@ -1,5 +1,19 @@
 # Oxstyle
 
+## 0.2.0
+
+### Minor Changes
+
+- [`173fd69`](https://github.com/outslept/oxstyle/commit/173fd69be565d3a91946caf9a59a9139adc6811b) Thanks [@outslept](https://github.com/outslept)! - Add `agent`, `github` and `gitlab` output formats. `agent` prints compact one-line-per-problem diagnostics, `github` emits GitHub Actions annotations with a summary, and `gitlab` emits a GitLab Code Quality JSON report. They are available through `--formatter`, configuration files and the Node API.
+
+### Patch Changes
+
+- [`03adde7`](https://github.com/outslept/oxstyle/commit/03adde749593bd4dd379b9461f76f4661cec7d08) Thanks [@outslept](https://github.com/outslept)! - Break the `project::error` / `project::run` module cycle by keeping the unknown-formatter message with the domain errors.
+
+- [`6cfeb13`](https://github.com/outslept/oxstyle/commit/6cfeb13bc833cc0b0d4b1e1bd0d9ca59cf37e4ca) Thanks [@outslept](https://github.com/outslept)! - Publish the `oxstyle_report`, `oxstyle_language_server` and `oxstyle_cli` crates alongside `oxstyle` on crates.io.
+
+- [`2b33306`](https://github.com/outslept/oxstyle/commit/2b33306df06df9bf2dd0a104a36a906171f4d2ef) Thanks [@outslept](https://github.com/outslept)! - Fix `--fix=lax` to recover syntax errors like Stylelint's `postcss-safe-parser`: unclosed blocks and comments are closed, stray closing braces are moved to the end, and safe fixes are applied instead of reporting a fatal parse error.
+
 ## 0.1.0
 
 ### Minor Changes
