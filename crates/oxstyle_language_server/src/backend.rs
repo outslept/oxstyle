@@ -1856,6 +1856,8 @@ mod tests {
             ignore_path: Vec::new(),
             ignore_pattern: Vec::new(),
             default_ignores: true,
+            ignore_files: true,
+            config_ignores: true,
         }
     }
 

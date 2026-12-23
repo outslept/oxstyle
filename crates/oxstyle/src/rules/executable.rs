@@ -10,6 +10,9 @@ use crate::lint::{
 
 /// Common static-dispatch execution interface for [`RuleEnum`] and [`CssRuleRunner`].
 pub trait ExecutableRule {
+    /// Rule name used in diagnostics and timing reports.
+    fn name(&self) -> &'static str;
+
     /// Returns the bitset of AST node types this rule subscribes to, or `None` if it
     /// subscribes to all nodes (when `RUN` is set) or only `run_once`.
     fn types(&self) -> Option<AstTypesBitset>;
@@ -28,6 +31,11 @@ pub trait ExecutableRule {
 }
 
 impl ExecutableRule for RuleEnum {
+    #[inline]
+    fn name(&self) -> &'static str {
+        Self::name(self)
+    }
+
     #[inline]
     fn types(&self) -> Option<AstTypesBitset> {
         Self::types(self)
@@ -70,6 +78,11 @@ impl<R: RuleRunner> CssRuleRunner<R> {
 
 #[cfg(test)]
 impl<R: RuleRunner> ExecutableRule for CssRuleRunner<R> {
+    #[inline]
+    fn name(&self) -> &'static str {
+        <R as crate::rules::RuleMeta>::NAME
+    }
+
     #[inline]
     fn types(&self) -> Option<AstTypesBitset> {
         R::NODE_TYPES

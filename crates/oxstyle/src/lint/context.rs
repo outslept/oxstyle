@@ -3,6 +3,7 @@
 use std::{
     path::Path,
     sync::{Arc, OnceLock},
+    time::Duration,
 };
 
 use oxc_css_parser::{
@@ -19,7 +20,7 @@ use super::{
     semantic::{AstNodes, NodeFlags},
 };
 pub use crate::diagnostic::Fix;
-use crate::diagnostic::{Diagnostic, Severity, StylelintWarning};
+use crate::diagnostic::{Diagnostic, RuleTiming, Severity, StylelintWarning};
 use crate::utils::scan::{CustomPropertyStmt, for_each_declaration_and_at_property};
 
 /// One active rule's configured primary option, in effective run order.
@@ -59,6 +60,8 @@ pub struct LintContext<'a> {
     custom_property_stmts: Option<Arc<[CustomPropertyStmt<'a>]>>,
     decl_value_cache: Option<(u32, Option<Span>)>,
     diagnostics: Vec<Diagnostic>,
+    collect_timings: bool,
+    rule_timings: Vec<RuleTiming>,
 }
 
 impl<'a> LintContext<'a> {
@@ -96,6 +99,8 @@ impl<'a> LintContext<'a> {
             custom_property_stmts: None,
             decl_value_cache: None,
             diagnostics: Vec::new(),
+            collect_timings: false,
+            rule_timings: Vec::new(),
         }
     }
 
@@ -245,6 +250,43 @@ impl<'a> LintContext<'a> {
     pub fn with_quiet(mut self, quiet: bool) -> Self {
         self.quiet = quiet;
         self
+    }
+
+    /// Enables collection of per-rule execution timings for this pass.
+    #[must_use]
+    pub(crate) fn with_timings(mut self, collect: bool) -> Self {
+        self.collect_timings = collect;
+        self
+    }
+
+    /// Whether per-rule timings are collected.
+    #[inline]
+    pub(crate) fn collects_timings(&self) -> bool {
+        self.collect_timings
+    }
+
+    /// Adds one rule callback duration to this pass's timings.
+    #[inline]
+    pub(crate) fn record_rule_timing(&mut self, rule: &'static str, duration: Duration) {
+        if let Some(entry) = self
+            .rule_timings
+            .iter_mut()
+            .find(|entry| entry.rule == rule)
+        {
+            entry.duration += duration;
+            entry.calls += 1;
+        } else {
+            self.rule_timings.push(RuleTiming {
+                rule: rule.to_owned(),
+                duration,
+                calls: 1,
+            });
+        }
+    }
+
+    /// Moves the collected rule timings out of the context.
+    pub(crate) fn take_rule_timings(&mut self) -> Vec<RuleTiming> {
+        std::mem::take(&mut self.rule_timings)
     }
 
     /// Attaches whether `computeEditInfo` is active for this run.
@@ -533,6 +575,8 @@ impl<'a> LintContext<'a> {
             custom_property_stmts: None,
             decl_value_cache: None,
             diagnostics: Vec::new(),
+            collect_timings: false,
+            rule_timings: Vec::new(),
         }
     }
 

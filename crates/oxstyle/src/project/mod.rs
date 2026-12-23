@@ -41,7 +41,7 @@ use rayon::prelude::*;
 use crate::{
     Syntax,
     config::LoadedConfig,
-    diagnostic::{EditInfo, StylelintWarning},
+    diagnostic::{EditInfo, RuleTiming, StylelintWarning},
     lint::{DisableReportSetting, LintPatch},
 };
 
@@ -226,6 +226,25 @@ impl Ignores {
         })
     }
 
+    /// Builds ignores from explicit patterns only, without reading the default
+    /// `.oxstyleignore`/`.stylelintignore` file.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ProjectError::Lint`] error when an ignore pattern is invalid.
+    pub fn without_ignore_files(
+        cwd: &Path,
+        patterns: &[String],
+        default_ignores: bool,
+    ) -> Result<Self, ProjectError> {
+        let matcher = ignore_matcher(cwd, &[], patterns)
+            .map_err(|message| ProjectError::Lint(LintError::IgnoreMatcher(message)))?;
+        Ok(Self {
+            matcher,
+            default_ignores,
+        })
+    }
+
     /// Expands files, directories and globs, dropping everything ignored.
     ///
     /// # Errors
@@ -265,12 +284,29 @@ impl Ignores {
 }
 
 /// How one text is linted.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 pub struct LintSettings {
     pub custom_syntax: Option<Syntax>,
     pub quiet: bool,
     pub fix: Option<FixMode>,
     pub compute_edit_info: bool,
+    /// Whether the config's `ignoreFiles` apply to files in this run.
+    pub ignore_config_files: bool,
+    /// Collect per-rule execution timings.
+    pub collect_timings: bool,
+}
+
+impl Default for LintSettings {
+    fn default() -> Self {
+        Self {
+            custom_syntax: None,
+            quiet: false,
+            fix: None,
+            compute_edit_info: false,
+            ignore_config_files: true,
+            collect_timings: false,
+        }
+    }
 }
 
 pub use crate::diagnostic::RunRule;
@@ -301,6 +337,8 @@ pub struct Linted {
     pub rules: Vec<RunRule>,
     /// True for a clean result reused from the file cache.
     pub cached: bool,
+    /// Per-rule execution timings, empty unless timings were requested.
+    pub rule_timings: Vec<RuleTiming>,
 }
 
 impl Linted {
@@ -315,6 +353,7 @@ impl Linted {
             fixed_rules: Vec::new(),
             rules: Vec::new(),
             cached: true,
+            rule_timings: Vec::new(),
         }
     }
 }
@@ -340,6 +379,7 @@ pub fn lint_source(
         quiet,
         fix,
         compute_edit_info,
+        collect_timings: settings.collect_timings,
     };
     let outcome =
         lint_file_text_with_path(source, kind, settings.custom_syntax, &resolved, run, path);
@@ -374,6 +414,7 @@ pub fn lint_source(
         warnings,
         edit_infos,
         cached: false,
+        rule_timings: outcome.rule_timings,
     }
 }
 
@@ -393,7 +434,7 @@ pub fn lint_file(
     config: &LoadedConfig,
     settings: LintSettings,
 ) -> Result<Option<Linted>, ProjectError> {
-    if config.is_ignored(path) {
+    if settings.ignore_config_files && config.is_ignored(path) {
         return Ok(None);
     }
     let source = SourceText::read(path).map_err(|error| ProjectError::io(path, error))?;
@@ -449,7 +490,7 @@ pub fn lint_files_cached(
     let mut cached_state: Vec<bool> = Vec::with_capacity(inputs.len());
     let mut lint_inputs: Vec<(PathBuf, usize)> = Vec::new();
     for (path, config_index) in inputs {
-        let ignored = configs[*config_index].is_ignored(path);
+        let ignored = settings.ignore_config_files && configs[*config_index].is_ignored(path);
         // `has_file_changed` only reads `config_key` while establishing the cache's
         // first config hash; later files reuse that hash and ignore the argument.
         let config_key = if !ignored && cache.hash_of_config.is_none() {

@@ -117,6 +117,7 @@ struct Effective {
     custom_syntax: Option<Syntax>,
     quiet: bool,
     validate: bool,
+    ignore_config_files: bool,
 }
 
 /// State of the client-provided inline `oxstyle.config` object.
@@ -259,6 +260,7 @@ impl CachedWorkspace {
             custom_syntax,
             quiet: options.quiet,
             validate: options.validate,
+            ignore_config_files: options.config_ignores,
         };
         let pool = ConfigPool::with_config_basedir(
             config.as_deref(),
@@ -267,12 +269,16 @@ impl CachedWorkspace {
             config_basedir.as_deref(),
         );
         // Ignore setup failures become notices; linting continues without ignores.
-        let ignores = match Ignores::new(
-            folder,
-            ignore_paths,
-            &options.ignore_pattern,
-            options.default_ignores,
-        ) {
+        let ignores = match if options.ignore_files {
+            Ignores::new(
+                folder,
+                ignore_paths,
+                &options.ignore_pattern,
+                options.default_ignores,
+            )
+        } else {
+            Ignores::without_ignore_files(folder, &[], options.default_ignores)
+        } {
             Ok(ignores) => Some(ignores),
             Err(error) => {
                 notices.push(Notice::from_error(&error));
@@ -420,9 +426,10 @@ pub(crate) fn lint_text(
         output.fatal = true;
         return output;
     }
+    let ignore_config_files = workspace.effective.ignore_config_files;
     if let Some(path) = path
         && let Some(ignores) = ignores
-        && ignores.ignores_input(path, config)
+        && (ignores.ignores_path_only(path) || (ignore_config_files && config.is_ignored(path)))
     {
         return output;
     }
@@ -450,6 +457,8 @@ pub(crate) fn lint_text(
             quiet,
             fix,
             compute_edit_info: fix.is_none(),
+            ignore_config_files,
+            ..LintSettings::default()
         },
     );
     if fix.is_some() {

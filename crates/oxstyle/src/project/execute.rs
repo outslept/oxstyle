@@ -1,6 +1,7 @@
 //! Rule execution: bucketed per-node-type dispatch plus the debug cross-check.
 
 use std::cell::RefCell;
+use std::time::Instant;
 
 use crate::{
     lint::{
@@ -101,6 +102,7 @@ fn run_bucketed<'a, R: ExecutableRule>(
     semantic: &CssSemantic<'a>,
     ctx: &mut LintContext<'a>,
 ) {
+    let collect_timings = ctx.collects_timings();
     RULE_BUCKETS.with_borrow_mut(|buckets| {
         for position in 0..buckets.active.len() {
             let rule_index = buckets.active[position];
@@ -117,7 +119,14 @@ fn run_bucketed<'a, R: ExecutableRule>(
                 buckets.any_type.push(rule_index);
             }
             if run_info.contains(RuleRunFunctionsImplemented::RUN_ONCE) {
-                rule.run_once(ctx);
+                if collect_timings {
+                    let start = Instant::now();
+                    rule.run_once(ctx);
+                    let elapsed = start.elapsed();
+                    ctx.record_rule_timing(rule.name(), elapsed);
+                } else {
+                    rule.run_once(ctx);
+                }
             }
         }
 
@@ -132,10 +141,24 @@ fn run_bucketed<'a, R: ExecutableRule>(
             }
             ctx.set_node_flags(node.flags());
             for &rule_index in by_type {
-                rules[rule_index].run(node, ctx);
+                if collect_timings {
+                    let start = Instant::now();
+                    rules[rule_index].run(node, ctx);
+                    let elapsed = start.elapsed();
+                    ctx.record_rule_timing(rules[rule_index].name(), elapsed);
+                } else {
+                    rules[rule_index].run(node, ctx);
+                }
             }
             for &rule_index in any_type {
-                rules[rule_index].run(node, ctx);
+                if collect_timings {
+                    let start = Instant::now();
+                    rules[rule_index].run(node, ctx);
+                    let elapsed = start.elapsed();
+                    ctx.record_rule_timing(rules[rule_index].name(), elapsed);
+                } else {
+                    rules[rule_index].run(node, ctx);
+                }
             }
         }
     });
@@ -417,6 +440,10 @@ mod tests {
     }
 
     impl ExecutableRule for RuleEnum {
+        fn name(&self) -> &'static str {
+            Self::name(self)
+        }
+
         fn types(&self) -> Option<AstTypesBitset> {
             Self::types(self)
         }

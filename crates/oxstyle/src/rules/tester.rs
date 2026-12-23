@@ -261,6 +261,7 @@ impl<'a> Tester<'a> {
                     quiet: false,
                     fix: fix.then_some(crate::project::runner::FixMode::Lax),
                     compute_edit_info: false,
+                    collect_timings: false,
                 },
             );
             let mut parse_error = None;

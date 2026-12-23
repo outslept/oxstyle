@@ -13,7 +13,8 @@ pub use config::{
     ResolvedConfig,
 };
 pub use lint::diagnostic;
-pub use lint::{DisableReportSetting, LintPatch};
+pub use lint::diagnostic::RuleTiming;
+pub use lint::{DisableReportSetting, LintPatch, RuleOverride, RuleOverrideAction};
 pub use oxc_css_parser::Syntax;
 pub use project::file_kind;
 pub use project::runner;

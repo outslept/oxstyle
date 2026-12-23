@@ -70,6 +70,8 @@ pub struct LintOptions {
     pub report_unscoped_disables: Option<DisableReportSetting>,
     pub compute_edit_info: bool,
     pub configuration_comment: Option<String>,
+    /// Collect per-rule execution timings for `--debug=timings`.
+    pub collect_timings: bool,
     /// `languageOptions`, exposed to rules through `LintContext::language`.
     pub language: LanguageOptions,
     /// Host placement when this stylesheet is a section of embedded markup.

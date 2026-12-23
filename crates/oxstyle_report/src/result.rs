@@ -359,6 +359,7 @@ fn from_run_file(file: RunFile, include_config_issues: bool) -> (LintResult, Vec
         fixed_rules,
         rules,
         cached,
+        rule_timings: _,
     } = linted;
     let invalid_option_warnings = if include_config_issues {
         file.invalid_option_warnings
@@ -465,6 +466,7 @@ mod tests {
                     url: Some("https://example.com/hex".into()),
                 }],
                 cached: false,
+                rule_timings: Vec::new(),
             }),
             invalid_option_warnings: vec!["config warning".into()],
         }

@@ -40,6 +40,10 @@ pub struct Options {
     pub ignore_pattern: Vec<String>,
     /// Whether `node_modules` is ignored by default.
     pub default_ignores: bool,
+    /// Whether run-wide ignore files and patterns apply.
+    pub ignore_files: bool,
+    /// Whether config `ignoreFiles` apply.
+    pub config_ignores: bool,
 }
 
 /// Runs the language server over stdin/stdout on a fresh Tokio runtime.

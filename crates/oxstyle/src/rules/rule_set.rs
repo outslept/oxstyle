@@ -66,6 +66,11 @@ impl ActiveRule {
 // callbacks only report warnings and never handle severity/message/alias policy.
 impl ExecutableRule for ActiveRule {
     #[inline]
+    fn name(&self) -> &'static str {
+        self.name
+    }
+
+    #[inline]
     fn types(&self) -> Option<AstTypesBitset> {
         ExecutableRule::types(&self.rule)
     }

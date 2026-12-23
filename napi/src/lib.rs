@@ -618,6 +618,7 @@ fn run_lint(options: LinterOptions) -> Result<LinterResult> {
         quiet: options.quiet.unwrap_or(false),
         fix,
         compute_edit_info: options.compute_edit_info.unwrap_or(false),
+        ..LintSettings::default()
     };
 
     let input = if let Some(source) = options.code {
@@ -666,6 +667,7 @@ fn run_lint(options: LinterOptions) -> Result<LinterResult> {
             paths: ignore_paths,
             patterns: ignore_patterns,
             default_ignores: !disable_default_ignores,
+            ignore_files: true,
         },
         cache: RunCache {
             location: options.cache_location,

@@ -12,7 +12,7 @@ use super::pass::{lint_once_with_path, lint_once_with_path_lax};
 use super::safe_parse;
 use crate::{
     config::ResolvedConfig,
-    diagnostic::{EditInfo, StylelintWarning},
+    diagnostic::{EditInfo, RuleTiming, StylelintWarning},
 };
 use memchr::{memchr, memchr_iter, memmem};
 use oxc_css_parser::Syntax;
@@ -31,6 +31,8 @@ pub struct RunOptions {
     /// `computeEditInfo` from the caller's API options. Ignored while fixing,
     /// matching Stylelint's reporter.
     pub compute_edit_info: bool,
+    /// Collect per-rule execution timings for `--debug=timings`.
+    pub collect_timings: bool,
 }
 
 #[derive(Debug)]
@@ -40,6 +42,8 @@ pub struct Outcome {
     pub fixed: Option<String>,
     /// Applied fixes per rule, in first-application order.
     pub fixed_rules: Vec<(String, usize)>,
+    /// Per-rule execution timings, empty unless timings were requested.
+    pub rule_timings: Vec<RuleTiming>,
 }
 
 /// Lints one file. Stylesheets are linted whole; vue/svelte/astro/html are
@@ -77,6 +81,7 @@ pub(crate) fn lint_file_text_with_path(
     let mut warnings = Vec::new();
     let mut fixed = run.fix.map(|_| String::with_capacity(source.len()));
     let mut fixed_rules: Vec<(String, usize)> = Vec::new();
+    let mut rule_timings: Vec<RuleTiming> = Vec::new();
     let mut cursor = 0;
     let sections = style_sections(source, kind, syntax);
     for (index, section) in sections.iter().enumerate() {
@@ -112,6 +117,7 @@ pub(crate) fn lint_file_text_with_path(
                 None => fixed_rules.push((rule, count)),
             }
         }
+        merge_timings(&mut rule_timings, &outcome.rule_timings);
         let origin = match fixed.as_mut() {
             Some(out) => {
                 out.push_str(&source[cursor..section.start]);
@@ -134,6 +140,19 @@ pub(crate) fn lint_file_text_with_path(
         warnings,
         fixed,
         fixed_rules,
+        rule_timings,
+    }
+}
+
+fn merge_timings(target: &mut Vec<RuleTiming>, extra: &[RuleTiming]) {
+    for timing in extra {
+        match target.iter_mut().find(|entry| entry.rule == timing.rule) {
+            Some(entry) => {
+                entry.duration += timing.duration;
+                entry.calls += timing.calls;
+            }
+            None => target.push(timing.clone()),
+        }
     }
 }
 
@@ -164,17 +183,20 @@ fn lint_unguarded(
     let rules = resolved.rule_set();
     let mut options_owned;
     let rule_compute_edit_info = run.compute_edit_info && run.fix.is_none();
-    let options =
-        if embedded.is_some() || resolved.options.compute_edit_info != rule_compute_edit_info {
-            options_owned = resolved.options.clone();
-            options_owned.compute_edit_info = rule_compute_edit_info;
-            if embedded.is_some() {
-                options_owned.embedded = embedded;
-            }
-            &options_owned
-        } else {
-            &resolved.options
-        };
+    let options = if embedded.is_some()
+        || resolved.options.compute_edit_info != rule_compute_edit_info
+        || resolved.options.collect_timings != run.collect_timings
+    {
+        options_owned = resolved.options.clone();
+        options_owned.compute_edit_info = rule_compute_edit_info;
+        options_owned.collect_timings = run.collect_timings;
+        if embedded.is_some() {
+            options_owned.embedded = embedded;
+        }
+        &options_owned
+    } else {
+        &resolved.options
+    };
     let scope = &resolved.disable_scope;
     let pass = if matches!(run.fix, Some(FixMode::Lax)) {
         lint_once_with_path_lax(source, syntax, rules, run.quiet, options, scope, path, true)
@@ -197,9 +219,10 @@ fn lint_unguarded(
             warnings: vec![error],
             fixed: Some(source.to_owned()),
             fixed_rules: Vec::new(),
+            rule_timings: pass.rule_timings,
         };
     }
-    let (pass, fixed, fixed_rules) = match run.fix {
+    let (mut pass, fixed, fixed_rules) = match run.fix {
         Some(mode) if pass.parse_error.is_none() => {
             let fix_run = FixRun {
                 syntax,
@@ -224,11 +247,13 @@ fn lint_unguarded(
         Some(_) => (pass, Some(source.to_owned()), Vec::new()),
         None => (pass, None, Vec::new()),
     };
+    let rule_timings = std::mem::take(&mut pass.rule_timings);
     let warnings = pass.into_warnings();
     Outcome {
         warnings,
         fixed,
         fixed_rules,
+        rule_timings,
     }
 }
 
@@ -254,6 +279,7 @@ fn guarded(source: &str, run: RunOptions, work: impl FnOnce() -> Outcome) -> Out
                 }],
                 fixed: run.fix.map(|_| source.to_owned()),
                 fixed_rules: Vec::new(),
+                rule_timings: Vec::new(),
             }
         }
     }
@@ -678,6 +704,7 @@ mod tests {
             quiet: false,
             fix: Some(FixMode::Strict),
             compute_edit_info: false,
+            collect_timings: false,
         }
     }
 

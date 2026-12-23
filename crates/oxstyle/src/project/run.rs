@@ -132,6 +132,8 @@ pub struct RunIgnores {
     pub paths: Vec<PathBuf>,
     pub patterns: Vec<String>,
     pub default_ignores: bool,
+    /// Whether to read the default ignore file (`.oxstyleignore`/`.stylelintignore`).
+    pub ignore_files: bool,
 }
 
 impl Default for RunIgnores {
@@ -140,6 +142,7 @@ impl Default for RunIgnores {
             paths: Vec::new(),
             patterns: Vec::new(),
             default_ignores: true,
+            ignore_files: true,
         }
     }
 }
@@ -335,12 +338,20 @@ pub fn run(request: RunRequest) -> Result<RunOutput, ProjectError> {
     if !use_cache {
         file_cache.destroy();
     }
-    let ignores = Ignores::new(
-        &cwd,
-        &ignore_options.paths,
-        &ignore_options.patterns,
-        ignore_options.default_ignores,
-    )?;
+    let ignores = if ignore_options.ignore_files {
+        Ignores::new(
+            &cwd,
+            &ignore_options.paths,
+            &ignore_options.patterns,
+            ignore_options.default_ignores,
+        )?
+    } else {
+        Ignores::without_ignore_files(
+            &cwd,
+            &ignore_options.patterns,
+            ignore_options.default_ignores,
+        )?
+    };
 
     let mut files = Vec::new();
     let mut fixed_code = None;
@@ -371,10 +382,13 @@ pub fn run(request: RunRequest) -> Result<RunOutput, ProjectError> {
                 reported_issues = config_issues(inline.as_ref(), &pool);
                 config_error_path =
                     first_config_error(&reported_issues, validate, abort_on_config_error);
+                let config_ignored = settings.ignore_config_files
+                    && path.as_ref().is_some_and(|path| config.is_ignored(path));
                 if config_error_path.is_none()
+                    && !config_ignored
                     && !path
                         .as_ref()
-                        .is_some_and(|path| ignores.ignores_input(path, config))
+                        .is_some_and(|path| ignores.ignores_path_only(path))
                 {
                     let invalid_option_warnings = invalid_warnings(config, validate);
                     let linted = lint_source(&text, path.as_deref(), config, settings);

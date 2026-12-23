@@ -4,6 +4,7 @@
 //! [`Diagnostic`]s that the engine turns into [`StylelintWarning`]s.
 
 use std::fmt;
+use std::time::Duration;
 
 use memchr::memchr_iter;
 use oxc_css_parser::Span;
@@ -26,6 +27,14 @@ impl Severity {
             Self::Warning => "warning",
         }
     }
+}
+
+/// Accumulated execution time for one rule across the linted files.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RuleTiming {
+    pub rule: String,
+    pub duration: Duration,
+    pub calls: usize,
 }
 
 /// `EditInfo` attached to a warning when `computeEditInfo` is enabled.

@@ -13,7 +13,7 @@ use oxc_css_parser::{
 
 use super::execute::execute_rules;
 use crate::{
-    diagnostic::{Diagnostic, Fix, StylelintWarning},
+    diagnostic::{Diagnostic, Fix, RuleTiming, StylelintWarning},
     lint::{
         DisableScope, LintOptions, context::LintContext, diagnostic::LineIndex,
         disable::DisableDirectives, semantic::CssSemantic,
@@ -39,6 +39,8 @@ pub(crate) struct LintPass {
     pub masked_parse_errors: usize,
     /// A recoverable parser error that PostCSS treats as fatal in strict mode.
     pub strict_syntax_error: Option<StylelintWarning>,
+    /// Per-rule execution timings, empty unless timings were requested.
+    pub rule_timings: Vec<RuleTiming>,
 }
 
 impl LintPass {
@@ -1733,8 +1735,10 @@ impl Run<'_> {
         .with_embedded(self.options.embedded.as_ref())
         .with_path(path)
         .with_configured_rules(std::sync::Arc::clone(self.rules.configured_rules()))
-        .with_nodes(semantic.nodes());
+        .with_nodes(semantic.nodes())
+        .with_timings(self.options.collect_timings);
         execute_rules(&self.rules.active, &semantic, &mut ctx);
+        let rule_timings = ctx.take_rule_timings();
 
         let (fixes, fixers) = if self.collect_fixes {
             (ctx.fixes(), ctx.fixer_counts())
@@ -1762,6 +1766,7 @@ impl Run<'_> {
             syntax_errors: recoverable_errors.len(),
             masked_parse_errors: 0,
             strict_syntax_error,
+            rule_timings,
         };
 
         // Rules saw offsets into the BOM-less text; fix consumers apply them to `input`.
