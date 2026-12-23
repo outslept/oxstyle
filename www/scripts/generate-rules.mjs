@@ -509,7 +509,7 @@ function extractKnownDifferences(body) {
  * heading and intro paragraph, rewrites relative links to repository URLs or
  * local rule pages, and converts GitHub alert syntax to blockquote labels.
  */
-function transformUpstreamReadme(raw, { groupId, slug, spec, knownSlugs }) {
+function transformUpstreamReadme(raw, { groupId, slug, spec, knownSlugs, stylisticSlugs }) {
   let text = raw.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
   text = text.replace(/<!--[\s\S]*?-->/g, "");
   const lines = text.split("\n");
@@ -531,7 +531,15 @@ function transformUpstreamReadme(raw, { groupId, slug, spec, knownSlugs }) {
   // Guide links and sibling rule READMEs stay in the docs site; other relative
   // paths point back to the upstream repository blob.
   body = body.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (full, label, target) => {
-    if (/^(https?:|mailto:|#)/.test(target)) return full;
+    // VitePress generates lowercase heading IDs.
+    if (target.startsWith("#")) return `[${label}](${target.toLowerCase()})`;
+
+    // stylelint.io only documents core rules.
+    const coreRule = target.match(/^https:\/\/stylelint\.io\/user-guide\/rules\/([^/#]+)$/);
+    if (coreRule && stylisticSlugs.has(coreRule[1])) {
+      return `[${label}](/rules/stylistic/${coreRule[1]})`;
+    }
+    if (/^(https?:|mailto:)/.test(target)) return full;
     const hashIndex = target.indexOf("#");
     const pathPart = hashIndex === -1 ? target : target.slice(0, hashIndex);
     const hash = hashIndex === -1 ? "" : target.slice(hashIndex);
@@ -649,6 +657,10 @@ let upstreamDocCount = 0;
 
 const missingUpstreamDocs = [];
 
+const stylisticSlugs = new Set(
+  groups.find((group) => group.id === "stylistic").rules.map((rule) => rule.slug),
+);
+
 for (const group of groups) {
   const groupDir = join(generatedRulesDir, group.id);
   mkdirSync(groupDir, { recursive: true });
@@ -671,6 +683,7 @@ for (const group of groups) {
         slug: rule.slug,
         spec: upstreamSpec,
         knownSlugs,
+        stylisticSlugs,
       });
       if (upstreamBody) upstreamDocCount++;
     }
