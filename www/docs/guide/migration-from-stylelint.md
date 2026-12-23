@@ -128,9 +128,9 @@ Compare rule findings, positions and fixes. For supported rules, behavior follow
 The `oxstyle` package exposes a Stylelint-compatible ESM API with `lint`, `resolveConfig`, `defineConfig` and `formatters` as named exports and a default export object. Import from `"oxstyle"` instead of `"stylelint"`:
 
 ```js
-import stylelint from "oxstyle";
+import oxstyle from "oxstyle";
 
-const result = await stylelint.lint({
+const result = await oxstyle.lint({
   code: "a { color: #ffffff; }",
   config: { rules: { "color-hex-length": "short" } },
   fix: true,
