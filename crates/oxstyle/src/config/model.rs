@@ -104,6 +104,7 @@ fn overlay_lint(lower: &mut LintPatch, higher: &LintPatch) {
         report_unscoped_disables,
         compute_edit_info,
         configuration_comment,
+        rule_overrides: _,
     } = higher;
     if ignore_disables.is_some() {
         lower.ignore_disables = *ignore_disables;

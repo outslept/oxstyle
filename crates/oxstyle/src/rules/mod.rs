@@ -205,12 +205,17 @@ fn custom_message(setting: &RuleSetting) -> Option<Arc<str>> {
 }
 
 /// Whether `name` is a rule this build knows.
-pub(crate) fn is_known_rule(name: &str) -> bool {
+pub fn is_known_rule(name: &str) -> bool {
     if RuleEnum::is_registered(name) {
         return true;
     }
     stylistic::resolve_rule_name(name)
         .is_some_and(|(canonical, _)| RuleEnum::is_registered(canonical))
+}
+
+/// The canonical rule name for aliases such as `@stylistic/scss/<rule>`.
+pub(crate) fn canonical_rule_name(name: &str) -> &str {
+    stylistic::resolve_rule_name(name).map_or(name, |(canonical, _)| canonical)
 }
 
 #[cfg(test)]

@@ -13,4 +13,7 @@ pub(crate) mod semantic;
 pub(crate) mod standard;
 
 pub(crate) use options::EmbeddedInfo;
-pub use options::{DisableReportSetting, DisableScope, LanguageOptions, LintOptions, LintPatch};
+pub use options::{
+    DisableReportSetting, DisableScope, LanguageOptions, LintOptions, LintPatch, RuleOverride,
+    RuleOverrideAction,
+};

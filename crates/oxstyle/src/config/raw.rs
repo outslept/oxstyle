@@ -506,6 +506,7 @@ impl Scope {
             report_descriptionless_disables: self
                 .disable_report(table, "reportDescriptionlessDisables"),
             report_unscoped_disables: self.disable_report(table, "reportUnscopedDisables"),
+            rule_overrides: Vec::new(),
         }
     }
 

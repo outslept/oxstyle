@@ -268,6 +268,25 @@ impl LanguageOptions {
     }
 }
 
+/// What a CLI rule filter does to its matching rules.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RuleOverrideAction {
+    /// Disable the rule (like a `null` rule setting).
+    Allow,
+    /// Enable the rule with `warning` severity.
+    Warn,
+    /// Enable the rule with `error` severity.
+    Deny,
+}
+
+/// One ordered CLI rule filter (`-A`, `-W` or `-D`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RuleOverride {
+    pub action: RuleOverrideAction,
+    /// `all`, a category name, or a rule name (including configured aliases).
+    pub target: String,
+}
+
 /// A partial set of lint options: `None` leaves the current value alone. Patches are
 /// applied in order and later ones win.
 #[derive(Clone, Debug, Default)]
@@ -281,6 +300,7 @@ pub struct LintPatch {
     pub report_unscoped_disables: Option<DisableReportSetting>,
     pub compute_edit_info: Option<bool>,
     pub configuration_comment: Option<String>,
+    pub rule_overrides: Vec<RuleOverride>,
 }
 
 impl LintPatch {
@@ -296,6 +316,7 @@ impl LintPatch {
             report_unscoped_disables,
             compute_edit_info,
             configuration_comment,
+            rule_overrides: _,
         } = self;
         if let Some(value) = ignore_disables {
             options.ignore_disables = *value;

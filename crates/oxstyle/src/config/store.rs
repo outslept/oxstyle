@@ -9,12 +9,16 @@ use std::{
 };
 
 use rustc_hash::{FxHashMap, FxHashSet};
+use serde_json::Value;
 
 use super::{load, model::Config, overrides::OverrideSelector};
 use crate::{
     diagnostic::RunRule,
-    lint::{DisableScope, LintOptions, LintPatch},
-    rules::{RuleSet, RuleSettings},
+    lint::{DisableScope, LintOptions, LintPatch, RuleOverride, RuleOverrideAction},
+    rules::{
+        RuleCategory, RuleEnum, RuleSet, RuleSetting, RuleSettings, all_rules, canonical_rule_name,
+        is_known_rule,
+    },
 };
 
 type Slot = Arc<OnceLock<Arc<ResolvedConfig>>>;
@@ -149,43 +153,45 @@ impl ConfigStore {
         let config = &self.config;
         // Mask 0 uses the base config directly; nonzero masks select the
         // precomputed fragment for the matching overrides.
-        let (mut rules, null_rules, reference_files, mut options, default_severity) = if mask == 0 {
-            let mut options = config.lint.clone();
-            options.language.clone_from(&config.language_options);
-            (
-                config.rules.clone(),
-                config.null_rules.clone(),
-                config.reference_files.clone(),
-                options,
-                config.default_severity,
-            )
-        } else {
-            let fragment = config.fragment_for(mask);
-            let mut rules = RuleSettings::new();
-            let mut null_rules = BTreeSet::new();
-            for (name, setting) in fragment.rules {
-                match setting {
-                    Some(setting) => {
-                        rules.insert(name, setting);
-                    }
-                    None => {
-                        rules.shift_remove(&name);
-                        null_rules.insert(name);
+        let (mut rules, mut null_rules, reference_files, mut options, default_severity) =
+            if mask == 0 {
+                let mut options = config.lint.clone();
+                options.language.clone_from(&config.language_options);
+                (
+                    config.rules.clone(),
+                    config.null_rules.clone(),
+                    config.reference_files.clone(),
+                    options,
+                    config.default_severity,
+                )
+            } else {
+                let fragment = config.fragment_for(mask);
+                let mut rules = RuleSettings::new();
+                let mut null_rules = BTreeSet::new();
+                for (name, setting) in fragment.rules {
+                    match setting {
+                        Some(setting) => {
+                            rules.insert(name, setting);
+                        }
+                        None => {
+                            rules.shift_remove(&name);
+                            null_rules.insert(name);
+                        }
                     }
                 }
-            }
-            let mut options = LintOptions::default();
-            fragment.lint.apply(&mut options);
-            options.language = fragment.language_options.unwrap_or_default();
-            (
-                rules,
-                null_rules,
-                fragment.reference_files.unwrap_or_default(),
-                options,
-                fragment.default_severity,
-            )
-        };
+                let mut options = LintOptions::default();
+                fragment.lint.apply(&mut options);
+                options.language = fragment.language_options.unwrap_or_default();
+                (
+                    rules,
+                    null_rules,
+                    fragment.reference_files.unwrap_or_default(),
+                    options,
+                    fragment.default_severity,
+                )
+            };
         self.cli.apply(&mut options);
+        apply_rule_overrides(&mut rules, &mut null_rules, &self.cli.rule_overrides);
 
         // Stylelint reads defaultSeverity from the merged config of the file; a rule and a
         // disable report without a severity of their own take it.
@@ -213,7 +219,7 @@ impl ConfigStore {
         // Include the override mask and post-merge options so files with the same
         // effective settings share one cache key.
         let cache_key = format!(
-            "{}|{}|{}|{}|{}|{}|{}|{:?}|{:?}|{:?}|{:?}|{:?}",
+            "{}|{}|{}|{}|{}|{}|{}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}",
             config.cache_key(),
             config.base_dir().display(),
             mask,
@@ -226,6 +232,7 @@ impl ConfigStore {
             options.report_invalid_scope_disables,
             options.report_descriptionless_disables,
             options.report_unscoped_disables,
+            self.cli.rule_overrides,
         );
         ResolvedConfig {
             rules,
@@ -235,6 +242,124 @@ impl ConfigStore {
             cache_key,
             rule_set: OnceLock::new(),
             run_rules: OnceLock::new(),
+        }
+    }
+}
+
+fn category_from_name(name: &str) -> Option<RuleCategory> {
+    match name {
+        "correctness" => Some(RuleCategory::Correctness),
+        "suspicious" => Some(RuleCategory::Suspicious),
+        "style" => Some(RuleCategory::Style),
+        "restriction" => Some(RuleCategory::Restriction),
+        _ => None,
+    }
+}
+
+fn rule_category(name: &str) -> Option<RuleCategory> {
+    let canonical = canonical_rule_name(name);
+    all_rules()
+        .iter()
+        .find(|rule| rule.name == canonical)
+        .map(|rule| rule.category)
+}
+
+fn target_matches(target: &str, name: &str) -> bool {
+    if target == "all" {
+        return true;
+    }
+    if let Some(category) = category_from_name(target) {
+        return rule_category(name) == Some(category);
+    }
+    canonical_rule_name(name) == canonical_rule_name(target)
+}
+
+fn enabled_setting(severity: crate::diagnostic::Severity) -> RuleSetting {
+    RuleSetting {
+        primary: Some(Value::Bool(true)),
+        secondary: None,
+        severity: Some(severity),
+        meta: Default::default(),
+    }
+}
+
+fn rule_present(rules: &RuleSettings, null_rules: &BTreeSet<String>, canonical: &str) -> bool {
+    rules
+        .keys()
+        .any(|name| canonical_rule_name(name) == canonical)
+        || null_rules
+            .iter()
+            .any(|name| canonical_rule_name(name) == canonical)
+}
+
+fn apply_rule_overrides(
+    rules: &mut RuleSettings,
+    null_rules: &mut BTreeSet<String>,
+    overrides: &[RuleOverride],
+) {
+    for rule_override in overrides {
+        let target = rule_override.target.as_str();
+        match rule_override.action {
+            RuleOverrideAction::Allow => {
+                let removed: Vec<String> = rules
+                    .keys()
+                    .filter(|name| target_matches(target, name))
+                    .cloned()
+                    .collect();
+                for name in removed {
+                    rules.shift_remove(&name);
+                    null_rules.insert(name);
+                }
+            }
+            RuleOverrideAction::Warn | RuleOverrideAction::Deny => {
+                let severity = if rule_override.action == RuleOverrideAction::Deny {
+                    crate::diagnostic::Severity::Error
+                } else {
+                    crate::diagnostic::Severity::Warning
+                };
+                let mut matched = Vec::new();
+                for name in rules.keys() {
+                    if target_matches(target, name) {
+                        matched.push(name.clone());
+                    }
+                }
+                for name in matched {
+                    if let Some(setting) = rules.get_mut(&name) {
+                        setting.severity = Some(severity);
+                    }
+                }
+                let disabled: Vec<String> = null_rules
+                    .iter()
+                    .filter(|name| target_matches(target, name))
+                    .cloned()
+                    .collect();
+                for name in disabled {
+                    null_rules.remove(&name);
+                    rules.insert(name, enabled_setting(severity));
+                }
+                let category = category_from_name(target);
+                let is_all = target == "all";
+                if is_all || category.is_some() {
+                    for rule in all_rules() {
+                        let matches = if is_all {
+                            true
+                        } else {
+                            Some(rule.category) == category
+                        };
+                        if matches && !rule_present(rules, null_rules, rule.name) {
+                            rules.insert(rule.name.to_owned(), enabled_setting(severity));
+                        }
+                    }
+                } else if is_known_rule(target) {
+                    let canonical = canonical_rule_name(target);
+                    if !rule_present(rules, null_rules, canonical)
+                        && RuleEnum::from_rule_name(canonical, Some(&Value::Bool(true)), None)
+                            .is_some()
+                    {
+                        rules.insert(target.to_owned(), enabled_setting(severity));
+                    }
+                }
+            }
         }
     }
 }
