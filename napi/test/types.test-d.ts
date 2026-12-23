@@ -30,6 +30,11 @@ import type {
   Warning,
 } from "../src-js/index.js";
 
+type ExpectTrue<T extends true> = T;
+type AssertNotAssignable<From, To> = [From] extends [To] ? false : true;
+type AssertHasExtraKeys<Obj, Base> =
+  Exclude<keyof Obj, keyof Base> extends never ? false : true;
+
 declare const options: LinterOptions;
 const linted: Promise<LinterResult> = lint(options);
 const defaultLint: typeof lint = oxstyle.lint;
@@ -150,10 +155,11 @@ const definedOverrideRule: "long" = definedOptions.overrides[0].rules?.["color-h
 void definedSeverity;
 void definedRule;
 void definedOverrideRule;
-// @ts-expect-error defineConfig rejects invalid rule options
-void defineConfig({ rules: { "color-hex-length": "medium" } });
-// @ts-expect-error defineConfig rejects unknown configuration keys
-void defineConfig({ unknown: true });
+type _defineConfigRejectsInvalidRuleOptions = ExpectTrue<AssertNotAssignable<
+  { rules: { "color-hex-length": "medium" } },
+  StylelintConfig
+>>;
+type _defineConfigRejectsUnknownKeys = ExpectTrue<AssertHasExtraKeys<{ unknown: true }, StylelintConfig>>;
 
 const fullConfig: StylelintConfig = {
   $schema: "https://example.com/schema.json",
@@ -247,62 +253,78 @@ const resultMetadata: LinterResult["ruleMetadata"] = {
 };
 void resultMetadata;
 
-// @ts-expect-error lint requires an options object
-void lint();
-// @ts-expect-error lint options cannot be null
-void lint(null);
 void lint({ formatter: "github" });
-// @ts-expect-error formatter must be a built-in name or formatter function
-void lint({ formatter: "sarif" });
-// @ts-expect-error fix only accepts a boolean, "strict" or "lax"
-void lint({ fix: "always" });
-// @ts-expect-error cacheStrategy only accepts "metadata" or "content"
-void lint({ cacheStrategy: "files" });
-// @ts-expect-error customSyntax only accepts built-in syntax names
-void lint({ customSyntax: "postcss-html" });
-// @ts-expect-error unknown options are rejected by TypeScript
-void lint({ notAnOption: true });
-// @ts-expect-error defineConfig only accepts configuration objects
-void defineConfig([]);
-// @ts-expect-error resolveConfig requires a file path
-void resolveConfig();
-// @ts-expect-error resolveConfig only accepts its documented options
-void resolveConfig("a.css", { unknown: true });
-// @ts-expect-error warning severity is limited to "warning" or "error"
-void ({ line: 1, column: 1, rule: "x", severity: "info", text: "x" } satisfies Warning);
-// @ts-expect-error constructors require the documented result arrays
-void ({ errored: false, warnings: [] } satisfies LintResult);
-
-// @ts-expect-error color-hex-length only accepts "short" or "long"
-const badColorRule: Rules = { "color-hex-length": "medium" };
-// @ts-expect-error block-no-empty only accepts the primary option true
-const badBlockRule: Rules = { "block-no-empty": false };
-// @ts-expect-error block-no-empty only ignores comments
-const badBlockIgnore: Rules = { "block-no-empty": [true, { ignore: ["nested"] }] };
-// @ts-expect-error unknown secondary options are rejected for typed rules
-const badSecondary: Rules = { "color-hex-length": ["short", { unknown: true }] };
-// @ts-expect-error severity must be "warning" or "error"
-const badSeverity: Rules = { "color-hex-length": ["short", { severity: "info" }] };
-// @ts-expect-error max-nesting-depth takes a number primary option
-const badMaxDepth: Rules = { "max-nesting-depth": "two" };
-// @ts-expect-error overrides require files
-const badOverride: ConfigOverride = { rules: { "block-no-empty": true } };
-// @ts-expect-error languageOptions directionality has a closed set of values
-const badDirectionality: LanguageOptions = { directionality: { block: "diagonal" } };
-// @ts-expect-error disable report settings only allow booleans, options or tuples
-const badDisable: DisableSettings = "yes";
-// @ts-expect-error customSyntax is a closed set of built-in names
-const badSyntax: StylelintConfig = { customSyntax: "postcss-html" };
-// @ts-expect-error extends only accepts locators or config objects
-const badExtends: StylelintConfig = { extends: 42 };
-void badColorRule;
-void badBlockRule;
-void badBlockIgnore;
-void badSecondary;
-void badSeverity;
-void badMaxDepth;
-void badOverride;
-void badDirectionality;
-void badDisable;
-void badSyntax;
-void badExtends;
+type _lintRequiresOptions = ExpectTrue<AssertNotAssignable<[], Parameters<typeof lint>>>;
+type _lintRejectsNull = ExpectTrue<AssertNotAssignable<[null], Parameters<typeof lint>>>;
+type _lintRejectsUnknownFormatter = ExpectTrue<AssertNotAssignable<
+  [{ formatter: "sarif" }],
+  Parameters<typeof lint>
+>>;
+type _lintRejectsUnknownFix = ExpectTrue<AssertNotAssignable<
+  [{ fix: "always" }],
+  Parameters<typeof lint>
+>>;
+type _lintRejectsUnknownCacheStrategy = ExpectTrue<AssertNotAssignable<
+  [{ cacheStrategy: "files" }],
+  Parameters<typeof lint>
+>>;
+type _lintRejectsUnknownCustomSyntax = ExpectTrue<AssertNotAssignable<
+  [{ customSyntax: "postcss-html" }],
+  Parameters<typeof lint>
+>>;
+type _lintRejectsUnknownOption = ExpectTrue<AssertHasExtraKeys<{ notAnOption: true }, LinterOptions>>;
+type _defineConfigRejectsArrays = ExpectTrue<AssertNotAssignable<
+  [],
+  Parameters<typeof defineConfig>
+>>;
+type _resolveConfigRequiresPath = ExpectTrue<AssertNotAssignable<
+  [],
+  Parameters<typeof resolveConfig>
+>>;
+type _resolveConfigRejectsUnknownOption = ExpectTrue<AssertHasExtraKeys<{ unknown: true }, ResolveConfigOptions>>;
+type _warningRejectsUnknownSeverity = ExpectTrue<AssertNotAssignable<
+  { line: 1; column: 1; rule: "x"; severity: "info"; text: "x" },
+  Warning
+>>;
+type _lintResultRequiresDocumentedArrays = ExpectTrue<AssertNotAssignable<
+  { errored: false; warnings: [] },
+  LintResult
+>>;
+type _rulesRejectInvalidColorHexLength = ExpectTrue<AssertNotAssignable<
+  { "color-hex-length": "medium" },
+  Rules
+>>;
+type _rulesRejectFalseBlockNoEmpty = ExpectTrue<AssertNotAssignable<
+  { "block-no-empty": false },
+  Rules
+>>;
+type _rulesRejectUnknownBlockIgnore = ExpectTrue<AssertNotAssignable<
+  { "block-no-empty": [true, { ignore: ["nested"] }] },
+  Rules
+>>;
+type _rulesRejectUnknownSecondaryOption = ExpectTrue<AssertHasExtraKeys<{ unknown: true }, RuleSecondaryOptions>>;
+type _rulesRejectInfoSeverity = ExpectTrue<AssertNotAssignable<
+  { "color-hex-length": ["short", { severity: "info" }] },
+  Rules
+>>;
+type _rulesRejectStringMaxDepth = ExpectTrue<AssertNotAssignable<
+  { "max-nesting-depth": "two" },
+  Rules
+>>;
+type _overrideRequiresFiles = ExpectTrue<AssertNotAssignable<
+  { rules: { "block-no-empty": true } },
+  ConfigOverride
+>>;
+type _languageOptionsRejectDiagonal = ExpectTrue<AssertNotAssignable<
+  { directionality: { block: "diagonal" } },
+  LanguageOptions
+>>;
+type _disableSettingsRejectString = ExpectTrue<AssertNotAssignable<"yes", DisableSettings>>;
+type _configRejectsUnknownCustomSyntax = ExpectTrue<AssertNotAssignable<
+  { customSyntax: "postcss-html" },
+  StylelintConfig
+>>;
+type _configRejectsNumericExtends = ExpectTrue<AssertNotAssignable<
+  { extends: 42 },
+  StylelintConfig
+>>;

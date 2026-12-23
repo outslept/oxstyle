@@ -66,12 +66,7 @@ export function prepForSnapshot({ results, cwd, report, ...rest }) {
 
 	return {
 		cwd: path.relative(process.cwd(), cwd),
-		// The _postcssResult object is not part of our API and is huge
-		results: results.map((result) => {
-			delete result._postcssResult;
-
-			return { ...result, source: dummySource };
-		}),
+		results: results.map((result) => ({ ...result, source: dummySource })),
 		report,
 		...rest,
 	};

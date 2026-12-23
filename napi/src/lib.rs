@@ -2,7 +2,8 @@ use cow_utils::CowUtils;
 
 use napi::{
     Env, Error, Result, Status, Task,
-    bindgen_prelude::{AsyncTask, Either},
+    bindgen_prelude::{AsyncTask, Either, Object, ToNapiValue},
+    sys,
 };
 use napi_derive::napi;
 use oxstyle::{
@@ -19,6 +20,7 @@ use oxstyle_report::{
 use rustc_hash::FxHashMap;
 use serde_json::{Map, Value};
 use std::{
+    collections::BTreeMap,
     ffi::OsString,
     path::{Path, PathBuf},
 };
@@ -252,7 +254,7 @@ pub struct EditInfo {
 }
 
 /// One Stylelint-compatible lint warning.
-#[napi(object, object_from_js = false)]
+#[napi(object, object_to_js = false, object_from_js = false)]
 pub struct Warning {
     /// One-based line number of the inclusive start of the warning.
     pub line: u32,
@@ -337,7 +339,7 @@ pub struct CssSyntaxError {
 }
 
 /// Result for one linted file, mirroring Stylelint's `LintResult`.
-#[napi(object, object_from_js = false)]
+#[napi(object, object_to_js = false, object_from_js = false)]
 pub struct LintResult {
     /// Path or virtual display name of the linted file, when known.
     ///
@@ -350,7 +352,8 @@ pub struct LintResult {
     /// Parse errors reported for this file.
     ///
     /// Parse failures are currently reported in `warnings` with rule `"CssSyntaxError"`
-    /// (D10), so this array is normally empty.
+    /// (D10), so this array is always empty.
+    #[napi(ts_type = "[]")]
     pub parse_errors: Vec<CssSyntaxError>,
     /// Whether this result has an error-severity problem, parse error or invalid option.
     pub errored: bool,
@@ -418,27 +421,103 @@ pub struct RuleMeta {
 /// console.log(result.code); // "a { color: #FFF; }"
 /// console.log(result.errored); // false
 /// ```
-#[napi(object, object_from_js = false)]
+#[napi(object, object_to_js = false, object_from_js = false)]
 pub struct LinterResult {
     /// Absolute working directory used for the run.
     pub cwd: String,
-    /// Per-file lint results in input order.
-    pub results: Vec<LintResult>,
     /// Whether any file result is errored.
     pub errored: bool,
+    /// Per-file lint results in input order.
+    pub results: Vec<LintResult>,
     /// Rendered output of the selected formatter.
     pub report: String,
-    /// Fixed source for in-memory `code` input, when fixing was requested.
-    pub code: Option<String>,
-    /// Details of the exceeded `maxWarnings` limit, when set and exceeded.
-    pub max_warnings_exceeded: Option<MaxWarningsExceeded>,
     /// Entries reported by the `report*Disables` options.
     pub reported_disables: Vec<DisableReportEntry>,
-    /// The `color` option value when it was set.
-    pub color: Option<bool>,
     /// Metadata for every active rule, keyed by rule name.
     #[napi(ts_type = "Record<string, RuleMeta>")]
-    pub rule_metadata: FxHashMap<String, RuleMeta>,
+    pub rule_metadata: BTreeMap<String, RuleMeta>,
+    /// Details of the exceeded `maxWarnings` limit, when set and exceeded.
+    pub max_warnings_exceeded: Option<MaxWarningsExceeded>,
+    /// The `color` option value when it was set.
+    pub color: Option<bool>,
+    /// Fixed source for in-memory `code` input, when fixing was requested.
+    pub code: Option<String>,
+}
+
+#[allow(unsafe_code)]
+impl ToNapiValue for Warning {
+    unsafe fn to_napi_value(env: sys::napi_env, val: Self) -> Result<sys::napi_value> {
+        let napi_env = Env::from(env);
+        let mut object = Object::new(&napi_env)?;
+        object.set("line", val.line)?;
+        object.set("column", val.column)?;
+        if let Some(value) = val.end_line {
+            object.set("endLine", value)?;
+        }
+        if let Some(value) = val.end_column {
+            object.set("endColumn", value)?;
+        }
+        if let Some(value) = val.fix {
+            object.set("fix", value)?;
+        }
+        object.set("rule", val.rule)?;
+        object.set("severity", val.severity)?;
+        object.set("text", val.text)?;
+        if let Some(value) = val.url {
+            object.set("url", value)?;
+        }
+        if let Some(value) = val.stylelint_type {
+            object.set("stylelintType", value)?;
+        }
+        unsafe { <&Object<'_> as ToNapiValue>::to_napi_value(env, &object) }
+    }
+}
+
+#[allow(unsafe_code)]
+impl ToNapiValue for LintResult {
+    unsafe fn to_napi_value(env: sys::napi_env, val: Self) -> Result<sys::napi_value> {
+        let napi_env = Env::from(env);
+        let mut object = Object::new(&napi_env)?;
+        if let Some(value) = val.source {
+            object.set("source", value)?;
+        }
+        object.set("deprecations", val.deprecations)?;
+        object.set("invalidOptionWarnings", val.invalid_option_warnings)?;
+        object.set("parseErrors", val.parse_errors)?;
+        object.set("errored", val.errored)?;
+        object.set("warnings", val.warnings)?;
+        if let Some(value) = val.ignored {
+            object.set("ignored", value)?;
+        }
+        if let Some(value) = val.autofixed {
+            object.set("autofixed", value)?;
+        }
+        unsafe { <&Object<'_> as ToNapiValue>::to_napi_value(env, &object) }
+    }
+}
+
+#[allow(unsafe_code)]
+impl ToNapiValue for LinterResult {
+    unsafe fn to_napi_value(env: sys::napi_env, val: Self) -> Result<sys::napi_value> {
+        let napi_env = Env::from(env);
+        let mut object = Object::new(&napi_env)?;
+        object.set("cwd", val.cwd)?;
+        object.set("errored", val.errored)?;
+        object.set("results", val.results)?;
+        object.set("report", val.report)?;
+        object.set("reportedDisables", val.reported_disables)?;
+        object.set("ruleMetadata", val.rule_metadata)?;
+        if let Some(value) = val.max_warnings_exceeded {
+            object.set("maxWarningsExceeded", value)?;
+        }
+        if let Some(value) = val.color {
+            object.set("color", value)?;
+        }
+        if let Some(value) = val.code {
+            object.set("code", value)?;
+        }
+        unsafe { <&Object<'_> as ToNapiValue>::to_napi_value(env, &object) }
+    }
 }
 
 fn napi_error(error: ProjectError) -> Error {
@@ -515,12 +594,14 @@ fn napi_result(result: ReportLintResult) -> LintResult {
         .into_iter()
         .map(|warning| InvalidOptionWarning { text: warning.text })
         .collect();
+    debug_assert!(
+        result.parse_errors.is_empty(),
+        "parse failures are reported as warnings"
+    );
     LintResult {
         source: result.source,
         deprecations,
         invalid_option_warnings,
-        // Parse errors are carried as warnings by the engine, as before; the
-        // Stylelint-shaped parseErrors list stays empty.
         parse_errors: Vec::new(),
         errored: result.errored,
         warnings,
@@ -529,7 +610,7 @@ fn napi_result(result: ReportLintResult) -> LintResult {
     }
 }
 
-fn napi_rule_metadata(metadata: FxHashMap<String, RuleMetadata>) -> FxHashMap<String, RuleMeta> {
+fn napi_rule_metadata(metadata: FxHashMap<String, RuleMetadata>) -> BTreeMap<String, RuleMeta> {
     metadata
         .into_iter()
         .map(|(name, meta)| {
@@ -549,7 +630,7 @@ fn config_string(map: Option<&Map<String, Value>>, key: &str) -> Option<String> 
     map?.get(key)?.as_str().map(str::to_owned)
 }
 
-fn run_lint(options: LinterOptions) -> Result<LinterResult> {
+fn run_lint(options: LinterOptions, include_report: bool) -> Result<LinterResult> {
     let process_cwd = std::env::current_dir().map_err(io_error)?;
     let cwd = match options.cwd.as_deref() {
         Some(dir) => absolute(&process_cwd, Path::new(dir)),
@@ -691,12 +772,16 @@ fn run_lint(options: LinterOptions) -> Result<LinterResult> {
     });
     // `errored` ignores `maxWarningsExceeded`.
     let errored = report.errored();
-    let report_text = report.render(
-        formatter,
-        &cwd,
-        Terminal::detect(),
-        color.map_or(ColorChoice::Auto, ColorChoice::from),
-    );
+    let report_text = if include_report {
+        report.render(
+            formatter,
+            &cwd,
+            Terminal::detect(),
+            color.map_or(ColorChoice::Auto, ColorChoice::from),
+        )
+    } else {
+        String::new()
+    };
     let results = report.results.into_iter().map(napi_result).collect();
     let rule_metadata = napi_rule_metadata(report.rule_metadata);
 
@@ -715,6 +800,7 @@ fn run_lint(options: LinterOptions) -> Result<LinterResult> {
 
 pub struct LintTask {
     options: Option<LinterOptions>,
+    include_report: bool,
 }
 
 impl Task for LintTask {
@@ -722,7 +808,7 @@ impl Task for LintTask {
     type JsValue = LinterResult;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        run_lint(self.options.take().unwrap_or_default())
+        run_lint(self.options.take().unwrap_or_default(), self.include_report)
     }
 
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
@@ -1050,5 +1136,19 @@ pub fn format_lint_report(
     ts_return_type = "Promise<LinterResult>"
 )]
 pub fn lint(options: Option<LinterOptions>) -> AsyncTask<LintTask> {
-    AsyncTask::new(LintTask { options })
+    AsyncTask::new(LintTask {
+        options,
+        include_report: true,
+    })
+}
+
+/// Runs a lint without rendering the selected formatter report, backing the
+/// custom-formatter branch in the Node wrapper.
+#[must_use]
+#[napi(js_name = "__lintWithoutReport", skip_typescript, catch_unwind)]
+pub fn lint_without_report(options: Option<LinterOptions>) -> AsyncTask<LintTask> {
+    AsyncTask::new(LintTask {
+        options,
+        include_report: false,
+    })
 }
