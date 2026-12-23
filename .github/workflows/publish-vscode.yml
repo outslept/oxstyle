@@ -143,78 +143,81 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  publish-vscode-marketplace:
-    name: Publish to VS Code Marketplace
-    needs: package
-    if: ${{ inputs.publish }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    environment: vscode-marketplace
-    permissions:
-      contents: read # checks out the publishing tooling
-      id-token: write # VS Code Marketplace trusted publishing
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version: '24.24.0'
-          cache: pnpm
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          pattern: vscode-vsix-*
-          path: vsix
-          merge-multiple: true
-      - name: Install publishing tools
-        run: pnpm install --frozen-lockfile --ignore-scripts
-      - name: Publish VSIX packages
-        working-directory: editors/vscode
-        shell: bash
-        env:
-          VERSION: ${{ inputs.version }}
-        run: |
-          set -euo pipefail
-          flags=()
-          if [[ "$VERSION" == *-* ]]; then flags+=(--pre-release); fi
-          for file in "$GITHUB_WORKSPACE"/vsix/*.vsix; do
-            echo "Publishing $(basename "$file") to VS Code Marketplace"
-            pnpm exec vsce publish --oidc --packagePath "$file" --skip-duplicate "${flags[@]}"
-          done
-
-  publish-open-vsx:
-    name: Publish to Open VSX
-    needs: package
-    if: ${{ inputs.publish }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    environment: open-vsx
-    permissions:
-      contents: read # checks out the publishing tooling
-      id-token: write # Open VSX trusted publishing
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version: '24.24.0'
-          cache: pnpm
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          pattern: vscode-vsix-*
-          path: vsix
-          merge-multiple: true
-      - name: Install publishing tools
-        run: pnpm install --frozen-lockfile --ignore-scripts
-      - name: Publish VSIX packages
-        working-directory: editors/vscode
-        shell: bash
-        run: |
-          set -euo pipefail
-          for file in "$GITHUB_WORKSPACE"/vsix/*.vsix; do
-            echo "Publishing $(basename "$file") to Open VSX"
-            pnpm exec ovsx publish --trusted-publishing --packagePath "$file" --skip-duplicate
-          done
+# Marketplace publication is disabled until these jobs are re-enabled.
+# The package job above still builds and uploads the platform VSIX artifacts.
+#
+#   publish-vscode-marketplace:
+#     name: Publish to VS Code Marketplace
+#     needs: package
+#     if: ${{ inputs.publish }}
+#     runs-on: ubuntu-24.04
+#     timeout-minutes: 15
+#     environment: vscode-marketplace
+#     permissions:
+#       contents: read # checks out the publishing tooling
+#       id-token: write # VS Code Marketplace trusted publishing
+#     steps:
+#       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+#         with:
+#           persist-credentials: false
+#       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+#       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+#         with:
+#           node-version: '24.24.0'
+#           cache: pnpm
+#       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+#         with:
+#           pattern: vscode-vsix-*
+#           path: vsix
+#           merge-multiple: true
+#       - name: Install publishing tools
+#         run: pnpm install --frozen-lockfile --ignore-scripts
+#       - name: Publish VSIX packages
+#         working-directory: editors/vscode
+#         shell: bash
+#         env:
+#           VERSION: ${{ inputs.version }}
+#         run: |
+#           set -euo pipefail
+#           flags=()
+#           if [[ "$VERSION" == *-* ]]; then flags+=(--pre-release); fi
+#           for file in "$GITHUB_WORKSPACE"/vsix/*.vsix; do
+#             echo "Publishing $(basename "$file") to VS Code Marketplace"
+#             pnpm exec vsce publish --oidc --packagePath "$file" --skip-duplicate "${flags[@]}"
+#           done
+#
+#   publish-open-vsx:
+#     name: Publish to Open VSX
+#     needs: package
+#     if: ${{ inputs.publish }}
+#     runs-on: ubuntu-24.04
+#     timeout-minutes: 15
+#     environment: open-vsx
+#     permissions:
+#       contents: read # checks out the publishing tooling
+#       id-token: write # Open VSX trusted publishing
+#     steps:
+#       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+#         with:
+#           persist-credentials: false
+#       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+#       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+#         with:
+#           node-version: '24.24.0'
+#           cache: pnpm
+#       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+#         with:
+#           pattern: vscode-vsix-*
+#           path: vsix
+#           merge-multiple: true
+#       - name: Install publishing tools
+#         run: pnpm install --frozen-lockfile --ignore-scripts
+#       - name: Publish VSIX packages
+#         working-directory: editors/vscode
+#         shell: bash
+#         run: |
+#           set -euo pipefail
+#           for file in "$GITHUB_WORKSPACE"/vsix/*.vsix; do
+#             echo "Publishing $(basename "$file") to Open VSX"
+#             pnpm exec ovsx publish --trusted-publishing --packagePath "$file" --skip-duplicate
+#           done

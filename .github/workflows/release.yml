@@ -462,13 +462,43 @@ jobs:
           fi
 
   vscode:
-    name: VS Code extension
+    name: Package VS Code extension
     needs: [check, github-release]
     if: needs.check.outputs.publish == 'true' && github.repository == 'outslept/oxstyle'
     permissions:
       contents: read # downloads release assets in the extension workflow
-      id-token: write # grants VS Code Marketplace and Open VSX trusted publishing
+      # id-token: write # uncomment with the publisher jobs in publish-vscode.yml
     uses: ./.github/workflows/publish-vscode.yml # zizmor: ignore[self-repository] actionlint does not yet accept the $/... form
     with:
       version: ${{ needs.check.outputs.version }}
       publish: true
+
+  vscode-release-assets:
+    name: Upload VS Code extension to release
+    needs: [check, vscode]
+    if: needs.check.outputs.publish == 'true' && github.repository == 'outslept/oxstyle'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # uploads VSIX packages to the GitHub release
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: vscode-vsix-*
+          path: vsix
+          merge-multiple: true
+      - name: Attach VSIX packages to GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(vsix/*.vsix)
+          if [[ ${#files[@]} -eq 0 ]]; then
+            echo "no VSIX packages were downloaded" >&2
+            exit 1
+          fi
+          gh release upload "v${VERSION}" --repo "$REPOSITORY" --clobber "${files[@]}"
