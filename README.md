@@ -76,7 +76,7 @@ paths and no piped input, Oxstyle prints help and exits 0.
 | `--config-basedir <DIR>` | Base directory for relative paths in the config |
 | `--fix[=strict\|lax]` | Apply fixes in place, or write fixed stdin to stdout; defaults to `strict` |
 | `--compute-edit-info` | Attach edit info to warnings in JSON output (ignored with `--fix`) |
-| `-f, --formatter <NAME>` | Report format: `agent`, `compact`, `github`, `gitlab`, `json`, `string`, `tap`, `unix` or `verbose` |
+| `-f, --formatter <NAME>` | Report format: `agent`, `compact`, `github`, `gitlab`, `json`, `string`, `tap`, `unix` or `verbose` (`--format` is an alias) |
 | `--color`, `--no-color` | Force or disable colored output |
 | `-q, --quiet` | Report only problems with `error` severity |
 | `--validate`, `--no-validate` | Fail or continue on config validation errors |
@@ -85,6 +85,9 @@ paths and no piped input, Oxstyle prints help and exits 0.
 | `--allow-empty-input` | Succeed when no files matched |
 | `--cache`, `--no-cache`, `--cache-location <PATH>`, `--cache-strategy <STRATEGY>` | Use or remove the lint cache; strategy is `metadata` or `content` |
 | `--print-config` | Print the effective config for one non-glob file path |
+| `--init` | Create a starter `.oxstylerc.json` with the recommended preset |
+| `--rules` | List built-in rules with category, fixability, recommended status and docs URL; use `--format json` for JSON |
+| `--debug=files` | Print the files that would be linted after glob, ignore and config `ignoreFiles` filtering |
 | `-i, --ignore-path <PATH>`, `--ignore-pattern <GLOB>`, `--disable-default-ignores` | Ignore file, extra patterns and automatic `node_modules` skipping |
 | `--max-warnings <N>` | Exit with code 2 when the warning count exceeds `N` |
 | `--ignore-disables` and `--report-needless-disables`, `--report-invalid-scope-disables`, `--report-descriptionless-disables`, `--report-unscoped-disables` | Ignore disable comments or report suspicious ones |

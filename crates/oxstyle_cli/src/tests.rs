@@ -1,6 +1,7 @@
 use std::{
     fs,
     path::{Path, PathBuf},
+    sync::atomic::{AtomicUsize, Ordering},
 };
 
 use super::output::{has_output, max_warnings_exceeded_text, write_output_file};
@@ -619,4 +620,184 @@ fn custom_syntax_overrides_the_extension() {
             .iter()
             .all(|warning| warning.rule.as_deref() != Some("CssSyntaxError"))
     );
+}
+
+struct TempDir(PathBuf);
+
+static TEMP_COUNTER: AtomicUsize = AtomicUsize::new(0);
+
+impl TempDir {
+    fn new(name: &str) -> Self {
+        let id = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let path =
+            std::env::temp_dir().join(format!("oxstyle-cli-{}-{name}-{id}", std::process::id()));
+        let _ = fs::remove_dir_all(&path);
+        fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+
+    fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn init_creates_starter_config_and_preserves_existing_configs() {
+    let dir = TempDir::new("init");
+    assert_eq!(super::init_config(dir.path()).unwrap(), super::Exit::Ok);
+    let path = dir.path().join(".oxstylerc.json");
+    let text = fs::read_to_string(&path).unwrap();
+    let value: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(
+        value["$schema"],
+        "./node_modules/oxstyle/configuration_schema.json"
+    );
+    assert_eq!(value["extends"], json!(["oxstyle:recommended"]));
+    assert_eq!(value["rules"], json!({}));
+
+    let error = super::init_config(dir.path()).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "Oxstyle config file already exists.\nRemove it and re-run."
+    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), text);
+
+    for name in oxstyle::CONFIG_FILE_NAMES {
+        let dir = TempDir::new("init-existing");
+        let existing = dir.path().join(name);
+        if *name == "oxstyle.config.ts" {
+            fs::create_dir(&existing).unwrap();
+        } else {
+            fs::write(&existing, "custom").unwrap();
+        }
+        let error = super::create_init_config(dir.path()).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists, "{name}");
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1, "{name}");
+        if existing.is_file() {
+            assert_eq!(fs::read_to_string(&existing).unwrap(), "custom");
+        }
+    }
+}
+
+#[test]
+fn init_handles_missing_directories_and_parent_configs() {
+    let dir = TempDir::new("init-missing");
+    let missing = dir.path().join("missing");
+    let error = super::init_config(&missing).unwrap_err();
+    assert_eq!(error.to_string(), "Failed to create configuration file");
+    assert!(!missing.exists());
+
+    let parent = TempDir::new("init-child");
+    fs::write(parent.path().join(".oxstylerc.json"), r#"{"rules":{}}"#).unwrap();
+    let child = parent.path().join("child");
+    fs::create_dir(&child).unwrap();
+    assert_eq!(super::init_config(&child).unwrap(), super::Exit::Ok);
+    assert!(child.join(".oxstylerc.json").is_file());
+}
+
+#[test]
+fn rules_lists_metadata_as_json_and_markdown() {
+    let cli = Cli::try_parse_from(["oxstyle", "--rules", "--format", "json"]).unwrap();
+    assert!(cli.rules);
+    assert_eq!(cli.formatter.as_deref(), Some("json"));
+    let text = super::rules_text(&cli).unwrap();
+    let parsed: Value = serde_json::from_str(&text).unwrap();
+    let rules = parsed.as_array().unwrap();
+    assert_eq!(rules.len(), oxstyle::rules::all_rules().len());
+    assert!(rules.len() > 300);
+    let names: Vec<&str> = rules
+        .iter()
+        .map(|rule| rule["name"].as_str().unwrap())
+        .collect();
+    assert!(names.windows(2).all(|pair| pair[0] < pair[1]));
+    let rule = rules
+        .iter()
+        .find(|rule| rule["name"] == "color-no-invalid-hex")
+        .unwrap();
+    assert_eq!(rule["category"], "correctness");
+    assert_eq!(rule["fix"], "none");
+    assert_eq!(rule["recommended"], true);
+    assert_eq!(
+        rule["docs_url"],
+        "https://stylelint.io/user-guide/rules/color-no-invalid-hex/"
+    );
+    let fixable = rules
+        .iter()
+        .find(|rule| rule["name"] == "color-hex-length")
+        .unwrap();
+    assert_eq!(fixable["category"], "style");
+    assert_eq!(fixable["fix"], "fixable");
+
+    let cli = Cli::try_parse_from(["oxstyle", "--rules"]).unwrap();
+    let table = super::rules_text(&cli).unwrap();
+    assert!(table.contains("## Correctness ("), "{table}");
+    assert!(
+        table.contains(
+            "| color-no-invalid-hex | none | yes | https://stylelint.io/user-guide/rules/color-no-invalid-hex/ |"
+        ),
+        "{table}"
+    );
+    let recommended = oxstyle::rules::all_rules()
+        .iter()
+        .filter(|rule| rule.recommended)
+        .count();
+    assert!(
+        table.ends_with(&format!(
+            "Recommended: {recommended}\nTotal: {}\n",
+            oxstyle::rules::all_rules().len()
+        )),
+        "{table}"
+    );
+
+    let cli = Cli::try_parse_from(["oxstyle", "--rules", "--formatter", "nope"]).unwrap();
+    assert_eq!(
+        super::rules_text(&cli).unwrap_err().to_string(),
+        Formatter::invalid_option_message()
+    );
+}
+
+#[test]
+fn debug_files_lists_resolved_paths_after_ignores_and_config_ignores() {
+    let dir = TempDir::new("debug-files");
+    for file in [
+        "a.css",
+        "ignored.css",
+        "config-ignored.css",
+        "sub/e.scss",
+        "node_modules/c.css",
+        "readme.txt",
+    ] {
+        let path = dir.path().join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, "").unwrap();
+    }
+    fs::write(dir.path().join(".oxstyleignore"), "ignored.css\n").unwrap();
+    fs::write(
+        dir.path().join(".oxstylerc.json"),
+        r#"{"ignoreFiles":["config-ignored.css"]}"#,
+    )
+    .unwrap();
+
+    let cli = Cli::try_parse_from(["oxstyle", "--debug=files", "."]).unwrap();
+    let files = super::debug_file_paths(&cli, dir.path()).unwrap();
+    assert_eq!(
+        super::debug_files_output(dir.path(), &files),
+        "a.css\nsub/e.scss\n"
+    );
+
+    let cli = Cli::try_parse_from(["oxstyle", "--debug=files", "--disable-default-ignores", "."])
+        .unwrap();
+    let files = super::debug_file_paths(&cli, dir.path()).unwrap();
+    let output = super::debug_files_output(dir.path(), &files);
+    assert!(output.contains("node_modules/c.css\n"), "{output}");
+
+    let cli = Cli::try_parse_from(["oxstyle", "--debug=files", "*.nope"]).unwrap();
+    let files = super::debug_file_paths(&cli, dir.path()).unwrap();
+    assert!(files.is_empty());
 }

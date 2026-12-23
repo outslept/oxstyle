@@ -33,6 +33,8 @@ oxstyle --lsp
 | `--validate` | Report rule validation errors as config errors and fail the run (default). |
 | `--no-validate` | Print config validation issues and continue instead of failing. Config loading and parse errors still fail. |
 | `--print-config` | Print the effective configuration for one non-glob file path to stdout without reporting validation issues. |
+| `--init` | Create a starter `.oxstylerc.json` in the working directory and exit. |
+| `--rules` | List all built-in rules with category, fixability, recommended status and documentation URL, then exit. |
 
 When stdin is piped and no paths are passed, Oxstyle reads stdin automatically; passing paths lints those paths instead. With no piped input and no paths, Oxstyle prints help and exits `0`, and `--stdin` fails with `No piped input for --stdin`. Use `--stdin-filename` to set the virtual path used for syntax detection, configuration lookup and overrides.
 
@@ -48,7 +50,7 @@ npx oxstyle --stdin --stdin-filename styles.css --fix < styles.css > styles.fixe
 | --- | --- |
 | `--fix[=strict\|lax]` | Apply safe fixes in place, or write fixed stdin to stdout. Defaults to strict. Use `--fix=lax` for lax mode. |
 | `--compute-edit-info` | Attach fix range and replacement text to fixable JSON warnings. Ignored with `--fix`. |
-| `-f, --formatter <NAME>` | Report format: `agent`, `compact`, `github`, `gitlab`, `json`, `string`, `tap`, `unix` or `verbose`. Defaults to `string`. |
+| `-f, --formatter <NAME>` | Report format: `agent`, `compact`, `github`, `gitlab`, `json`, `string`, `tap`, `unix` or `verbose`. Defaults to `string`. `--format <NAME>` is an alias. |
 | `--color`, `--no-color` | Force or disable colored output. |
 | `-o, --output-file <PATH>` | Also write the uncolored report to a file. Parent directories are created. |
 | `-q, --quiet` | Report only problems with `error` severity. |
@@ -88,6 +90,7 @@ See [Caching](/guide/caching).
 
 | Option | Description |
 | --- | --- |
+| `--debug=files` | Print the files that would be linted after glob, ignore and config `ignoreFiles` filtering, then exit with code `0`. |
 | `--lsp` | Start the language server over stdio. Conflicts with path arguments. |
 | `-h, --help` | Print help and exit `0`. |
 | `-v, --version` | Print the version and exit `0`. |
@@ -121,6 +124,42 @@ npx oxstyle --print-config src/styles.scss
 ```
 
 It requires exactly one path and rejects glob characters. Output goes to stdout. The command prints the resolved configuration but does not report validation issues; lint a file to validate the configuration.
+
+## `--init`
+
+`--init` writes a starter `.oxstylerc.json` in the working directory with the recommended preset enabled:
+
+```json
+{
+  "$schema": "./node_modules/oxstyle/configuration_schema.json",
+  "extends": ["oxstyle:recommended"],
+  "rules": {}
+}
+```
+
+It prints `Configuration file created` and exits `0`. If any discovered config name already exists in the working directory (`.oxstylerc.json`, `.oxstylerc.jsonc`, `oxstyle.config.ts` or `oxstyle.config.mts`, including a directory or symlink), it leaves it untouched and exits `1`. Configs in parent directories do not block creating a config in the current directory.
+
+## `--rules`
+
+`--rules` lists every built-in rule with its category, fixability, recommended status and documentation URL, then exits `0`. By default it prints a Markdown table grouped by category (correctness, suspicious, style and restriction):
+
+```sh
+npx oxstyle --rules
+```
+
+Pass `--formatter json` (or the `--format` alias) for a sorted JSON array with the fields `name`, `category`, `fix` (`none`, `fixable` or `conditional`), `recommended`, `description` and `docs_url`:
+
+```sh
+npx oxstyle --rules --format json
+```
+
+## `--debug=files`
+
+`--debug=files` prints the resolved files that would be linted, one path per line, relative to the working directory with forward slashes, then exits `0`. It applies command-line globs and `!` excludes, `.oxstyleignore`/`.stylelintignore`, `--ignore-path`, `--ignore-pattern`, default `node_modules` skipping and config `ignoreFiles`, and exits successfully with no output when nothing matches.
+
+```sh
+npx oxstyle "src/**/*.{css,scss}" --debug=files
+```
 
 ## `--lsp`
 

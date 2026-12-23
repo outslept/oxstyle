@@ -20,15 +20,10 @@ use crate::{diagnostic::Issue, rules::RuleSettings};
 
 const PACKAGE_JSON: &str = "package.json";
 
-/// Search places in priority order, mirroring oxlint: JSON/JSONC oxstylerc files and
-/// TypeScript oxstyle config modules. Stylelint config names and `package.json` fields
-/// are intentionally not discovered.
-const SEARCH_PLACES: &[&str] = &[
-    ".oxstylerc.json",
-    ".oxstylerc.jsonc",
-    "oxstyle.config.ts",
-    "oxstyle.config.mts",
-];
+// Search places in priority order, mirroring oxlint: JSON/JSONC oxstylerc files and
+// TypeScript oxstyle config modules. Stylelint config names and `package.json` fields
+// are intentionally not discovered.
+use super::CONFIG_FILE_NAMES as SEARCH_PLACES;
 
 #[derive(Clone, Copy)]
 enum Format {

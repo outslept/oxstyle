@@ -9,7 +9,8 @@ pub mod rules;
 mod utils;
 
 pub use config::{
-    Config, ConfigError, ConfigPool, ConfigStore, LoadedConfig, ResolveError, ResolvedConfig,
+    CONFIG_FILE_NAMES, Config, ConfigError, ConfigPool, ConfigStore, LoadedConfig, ResolveError,
+    ResolvedConfig,
 };
 pub use lint::diagnostic;
 pub use lint::{DisableReportSetting, LintPatch};

@@ -21,7 +21,7 @@ The nearest config wins. Empty and `null` JSON files are skipped, while an inval
 
 Stylelint config names such as `.stylelintrc*`, `stylelint.config.*` and the `stylelint` field in `package.json` are not discovered. Unsupported formats such as YAML are not discovered either; passing one with `--config` exits with code `78`.
 
-When no config is found, Oxstyle applies a built-in recommended preset (`stylelint-config-recommended-scss` for SCSS/Sass and `stylelint-config-recommended-less` for Less). A discovered or explicit config replaces that default completely; use `extends` to build on it.
+When no config is found, Oxstyle applies a built-in recommended preset (`stylelint-config-recommended-scss` for SCSS/Sass and `stylelint-config-recommended-less` for Less). A discovered or explicit config replaces that default completely; use `extends` to build on it. Run `oxstyle --init` to create a starter `.oxstylerc.json` that extends `oxstyle:recommended`.
 
 ## File formats
 

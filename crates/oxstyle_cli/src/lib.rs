@@ -11,6 +11,8 @@ mod output;
 
 use std::{
     ffi::OsString,
+    fmt::Write as _,
+    fs,
     io::{self, IsTerminal, Read as _, Write as _},
     path::{Path, PathBuf},
 };
@@ -18,9 +20,12 @@ use std::{
 use clap::{CommandFactory, Parser, ValueEnum};
 
 use oxstyle::{
-    ConfigPool, LintFlags, LintPatch, LintSettings, ProjectError, RunCache, RunConfig,
-    RunConfigIssue, RunIgnores, RunInput, RunOutput, RunOverrides, RunRequest, SourceText,
-    UsageError, absolute, file_kind::syntax_from_name, runner::FixMode,
+    CONFIG_FILE_NAMES, ConfigPool, Ignores, LintFlags, LintPatch, LintSettings, ProjectError,
+    RunCache, RunConfig, RunConfigIssue, RunIgnores, RunInput, RunOutput, RunOverrides, RunRequest,
+    SourceText, UsageError, absolute,
+    file_kind::syntax_from_name,
+    rules::{RuleCategory, all_rules},
+    runner::FixMode,
 };
 use oxstyle_report::{ColorChoice, Formatter, Report, Terminal, color_enabled};
 
@@ -77,6 +82,13 @@ impl From<FixArg> for FixMode {
     }
 }
 
+/// Value of `--debug=<OPTIONS>`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+enum DebugOption {
+    /// Print the files that will be linted, then exit.
+    Files,
+}
+
 #[derive(Parser)]
 #[command(
     name = "oxstyle",
@@ -121,6 +133,7 @@ struct Cli {
     #[arg(
         short,
         long,
+        visible_alias = "format",
         help = "Report format (written to stderr): agent, compact, github, gitlab, json, string, tap, unix or verbose"
     )]
     formatter: Option<String>,
@@ -203,6 +216,23 @@ struct Cli {
 
     #[arg(long, help = "Print the configuration for the given input path")]
     print_config: bool,
+
+    #[arg(
+        long,
+        help = "Create a starter .oxstylerc.json configuration file and exit"
+    )]
+    init: bool,
+
+    #[arg(long, help = "List all built-in rules and exit")]
+    rules: bool,
+
+    #[arg(
+        long,
+        value_name = "OPTIONS",
+        value_delimiter = ',',
+        help = "Debug output option: files prints the files that will be linted, then exits"
+    )]
+    debug: Vec<DebugOption>,
 
     #[arg(
         short = 'i',
@@ -404,6 +434,209 @@ fn checked_formatter(cli: &Cli) -> Result<Formatter, &'static str> {
     Formatter::from_name(cli.formatter_name()).ok_or_else(Formatter::invalid_option_message)
 }
 
+const INIT_CONFIG_NAME: &str = ".oxstylerc.json";
+
+/// Creates a starter config that keeps the recommended preset enabled. Refuses to
+/// replace any existing config file or directory, including a dangling symlink.
+fn init_config(cwd: &Path) -> CliResult<Exit> {
+    match create_init_config(cwd) {
+        Ok(()) => {
+            write_stdout("Configuration file created\n")?;
+            Ok(Exit::Ok)
+        }
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Err(CliError::failure(
+            "Oxstyle config file already exists.\nRemove it and re-run.",
+        )),
+        Err(_) => Err(CliError::failure("Failed to create configuration file")),
+    }
+}
+
+fn create_init_config(cwd: &Path) -> io::Result<()> {
+    for name in CONFIG_FILE_NAMES {
+        match fs::symlink_metadata(cwd.join(name)) {
+            Ok(_) => {
+                return Err(io::Error::new(
+                    io::ErrorKind::AlreadyExists,
+                    "configuration file already exists",
+                ));
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+    }
+    let config = serde_json::json!({
+        "$schema": "./node_modules/oxstyle/configuration_schema.json",
+        "extends": ["oxstyle:recommended"],
+        "rules": {},
+    });
+    let mut text = serde_json::to_string_pretty(&config).map_err(io::Error::other)?;
+    text.push('\n');
+    let mut file = fs::File::create_new(cwd.join(INIT_CONFIG_NAME))?;
+    file.write_all(text.as_bytes())?;
+    Ok(())
+}
+
+fn print_rules(cli: &Cli) -> CliResult<Exit> {
+    let text = rules_text(cli)?;
+    write_stdout(&text)?;
+    Ok(Exit::Ok)
+}
+
+fn rules_text(cli: &Cli) -> CliResult<String> {
+    let formatter = match cli.formatter.as_deref() {
+        Some(name) => Formatter::from_name(name)
+            .ok_or_else(|| CliError::failure(Formatter::invalid_option_message()))?,
+        None => Formatter::String,
+    };
+    if formatter == Formatter::Json {
+        rules_json()
+    } else {
+        Ok(rules_table())
+    }
+}
+
+fn rule_docs_url(name: &str) -> String {
+    oxstyle_report::RuleMetadata::new(name, oxstyle_report::Fixable::No)
+        .url
+        .unwrap_or_default()
+}
+
+fn rules_json() -> CliResult<String> {
+    let mut rules = all_rules().to_vec();
+    rules.sort_unstable_by_key(|rule| rule.name);
+    let values: Vec<_> = rules
+        .into_iter()
+        .map(|rule| {
+            let mut object = serde_json::Map::new();
+            object.insert("name".into(), serde_json::Value::String(rule.name.into()));
+            object.insert(
+                "category".into(),
+                serde_json::Value::String(rule.category.as_str().into()),
+            );
+            object.insert(
+                "fix".into(),
+                serde_json::Value::String(rule.fix.as_str().into()),
+            );
+            object.insert(
+                "recommended".into(),
+                serde_json::Value::Bool(rule.recommended),
+            );
+            object.insert(
+                "description".into(),
+                serde_json::Value::String(rule.description.into()),
+            );
+            object.insert(
+                "docs_url".into(),
+                serde_json::Value::String(rule_docs_url(rule.name)),
+            );
+            serde_json::Value::Object(object)
+        })
+        .collect();
+    serde_json::to_string_pretty(&values).map_err(CliError::failure)
+}
+
+fn rules_table() -> String {
+    let rules = all_rules();
+    let mut out = String::new();
+    for (category, title, description) in [
+        (
+            RuleCategory::Correctness,
+            "Correctness",
+            "Rules that catch invalid, unknown, or broken CSS.",
+        ),
+        (
+            RuleCategory::Suspicious,
+            "Suspicious",
+            "Rules that catch likely mistakes, overrides, or duplicates.",
+        ),
+        (
+            RuleCategory::Style,
+            "Style",
+            "Rules that enforce stylistic conventions and notations.",
+        ),
+        (
+            RuleCategory::Restriction,
+            "Restriction",
+            "Rules that restrict specific CSS features.",
+        ),
+    ] {
+        let mut rows: Vec<_> = rules
+            .iter()
+            .filter(|rule| rule.category == category)
+            .collect();
+        rows.sort_unstable_by_key(|rule| rule.name);
+        let _ = writeln!(out, "## {title} ({})\n", rows.len());
+        let _ = writeln!(out, "{description}\n");
+        let _ = writeln!(out, "| Rule name | Fix | Recommended | Docs |");
+        let _ = writeln!(out, "| --- | --- | --- | --- |");
+        for rule in rows {
+            let recommended = if rule.recommended { "yes" } else { "no" };
+            let _ = writeln!(
+                out,
+                "| {} | {} | {recommended} | {} |",
+                rule.name,
+                rule.fix.as_str(),
+                rule_docs_url(rule.name)
+            );
+        }
+        out.push('\n');
+    }
+    let recommended = rules.iter().filter(|rule| rule.recommended).count();
+    let _ = writeln!(out, "Recommended: {recommended}");
+    let _ = writeln!(out, "Total: {}", rules.len());
+    out
+}
+
+fn debug_file_paths(cli: &Cli, cwd: &Path) -> CliResult<Vec<PathBuf>> {
+    let ignores = Ignores::new(
+        cwd,
+        &cli.ignore_path,
+        &cli.ignore_pattern,
+        !cli.disable_default_ignores,
+    )?;
+    let inputs: Vec<PathBuf> = if cli.paths.is_empty() {
+        vec![PathBuf::from(".")]
+    } else {
+        cli.paths.clone()
+    };
+    let matched = ignores.list_files(&inputs, cwd, true)?;
+    let config_basedir = cli.config_basedir.as_deref().map(|dir| absolute(cwd, dir));
+    let mut pool = ConfigPool::with_config_basedir(
+        cli.config.as_deref(),
+        cwd,
+        cli_patch(cli),
+        config_basedir.as_deref(),
+    );
+    let mut files = Vec::with_capacity(matched.len());
+    for path in matched {
+        let directory = path.parent().unwrap_or(cwd);
+        if let Some(index) = pool.maybe_config_index(directory, &path)?
+            && pool.configs()[index].is_ignored(&path)
+        {
+            continue;
+        }
+        files.push(path);
+    }
+    Ok(files)
+}
+
+fn debug_files_output(cwd: &Path, files: &[PathBuf]) -> String {
+    let mut out = String::new();
+    for path in files {
+        let relative = path.strip_prefix(cwd).unwrap_or(path);
+        out.push_str(&relative.to_string_lossy().replace('\\', "/"));
+        out.push('\n');
+    }
+    out
+}
+
+fn debug_files(cli: &Cli) -> CliResult<Exit> {
+    let cwd = std::env::current_dir().map_err(CliError::io)?;
+    let files = debug_file_paths(cli, &cwd)?;
+    write_stdout(&debug_files_output(&cwd, &files))?;
+    Ok(Exit::Ok)
+}
+
 // `--print-config` accepts exactly one non-glob path and writes the resolved
 // JSON config for it (or `null` when no config applies).
 fn print_config(cli: &Cli) -> CliResult<Exit> {
@@ -438,8 +671,15 @@ fn print_config(cli: &Cli) -> CliResult<Exit> {
 }
 
 fn lint(mut cli: Cli) -> CliResult<Exit> {
+    if cli.init {
+        let cwd = std::env::current_dir().map_err(CliError::io)?;
+        return init_config(&cwd);
+    }
     if cli.print_config {
         return print_config(&cli);
+    }
+    if cli.rules {
+        return print_rules(&cli);
     }
     if let Some(name) = cli.custom_syntax.as_deref()
         && syntax_from_name(name).is_none()
@@ -450,6 +690,9 @@ fn lint(mut cli: Cli) -> CliResult<Exit> {
     }
     if cli.lsp {
         return run_lsp(&cli);
+    }
+    if cli.debug.contains(&DebugOption::Files) {
+        return debug_files(&cli);
     }
     if cli.paths.is_empty() && io::stdin().is_terminal() {
         if cli.stdin {

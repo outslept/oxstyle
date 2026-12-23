@@ -20,7 +20,7 @@ pub(crate) use executable::ExecutableRule;
 // `RuleMeta`, `RuleCategory` and `RuleFixMeta` are referenced by the rule macros.
 pub(crate) use rule::RuleEnum;
 pub use rule::{
-    CssRule, RuleCategory, RuleFixMeta, RuleMeta, RuleRunFunctionsImplemented, RuleRunner,
+    CssRule, RuleCategory, RuleFixMeta, RuleInfo, RuleMeta, RuleRunFunctionsImplemented, RuleRunner,
 };
 pub(crate) use rule_set::RuleSet;
 use setting::RuleCustomMessage;
@@ -36,6 +36,12 @@ pub(crate) mod scss;
 pub(crate) mod standard;
 pub(crate) mod stylistic;
 pub(crate) use standard::*;
+
+/// Static metadata for every built-in rule, in declaration order.
+#[must_use]
+pub fn all_rules() -> &'static [RuleInfo] {
+    RuleEnum::all_rules()
+}
 
 /// Builds the active rules for a configuration in Stylelint's run order.
 ///
@@ -216,5 +222,24 @@ mod tests {
         assert!(is_known_rule("block-no-empty"));
         assert!(is_known_rule("comment-no-empty"));
         assert!(!is_known_rule("block-no-emptyy"));
+    }
+
+    #[test]
+    fn all_rules_lists_unique_builtin_metadata() {
+        let rules = all_rules();
+        assert!(rules.len() > 300, "unexpected rule count: {}", rules.len());
+        let mut names: Vec<_> = rules.iter().map(|rule| rule.name).collect();
+        let total = names.len();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), total, "duplicate rule names");
+
+        let rule = rules
+            .iter()
+            .find(|rule| rule.name == "color-no-invalid-hex")
+            .expect("color-no-invalid-hex is registered");
+        assert_eq!(rule.category, RuleCategory::Correctness);
+        assert_eq!(rule.fix, RuleFixMeta::None);
+        assert!(rule.recommended);
     }
 }

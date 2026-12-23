@@ -18,6 +18,19 @@ pub enum RuleCategory {
     Restriction,
 }
 
+impl RuleCategory {
+    /// Lowercase category name used in JSON output.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Correctness => "correctness",
+            Self::Suspicious => "suspicious",
+            Self::Style => "style",
+            Self::Restriction => "restriction",
+        }
+    }
+}
+
 /// Auto-fixing capability of a lint rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuleFixMeta {
@@ -27,6 +40,33 @@ pub enum RuleFixMeta {
     Fixable,
     /// Rule provides auto-fixes under certain conditions or options.
     Conditional,
+}
+
+impl RuleFixMeta {
+    /// Lowercase fixability name used in JSON output.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Fixable => "fixable",
+            Self::Conditional => "conditional",
+        }
+    }
+}
+
+/// Static metadata for one built-in rule, used by tooling such as `--rules`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RuleInfo {
+    /// Kebab-case key used in a configuration's `rules` object.
+    pub name: &'static str,
+    /// Kind of problem the rule reports.
+    pub category: RuleCategory,
+    /// Whether the rule can emit fixes.
+    pub fix: RuleFixMeta,
+    /// Whether the rule is enabled by the recommended preset.
+    pub recommended: bool,
+    /// Optional one-line summary, empty when the rule has none.
+    pub description: &'static str,
 }
 
 /// Static metadata and documentation associated with a lint rule.
@@ -403,6 +443,23 @@ macro_rules! declare_rule_enum {
                         }
                     )*
                 }
+            }
+
+            #[must_use]
+            #[allow(dead_code)]
+            pub fn all_rules() -> &'static [$crate::rules::RuleInfo] {
+                const RULES: &[$crate::rules::RuleInfo] = &[
+                    $(
+                        $crate::rules::RuleInfo {
+                            name: <$rule_ty as $crate::rules::RuleMeta>::NAME,
+                            category: <$rule_ty as $crate::rules::RuleMeta>::CATEGORY,
+                            fix: <$rule_ty as $crate::rules::RuleMeta>::FIX,
+                            recommended: <$rule_ty as $crate::rules::RuleMeta>::IS_RECOMMENDED,
+                            description: <$rule_ty as $crate::rules::RuleMeta>::SHORT_DESCRIPTION,
+                        },
+                    )*
+                ];
+                RULES
             }
 
             /// Returns `true` if `name` belongs to a built-in rule.

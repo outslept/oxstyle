@@ -13,3 +13,11 @@ mod store;
 pub use model::{Config, ConfigError};
 pub use resolver::{ConfigPool, LoadedConfig, ResolveError};
 pub use store::{ConfigStore, ResolvedConfig};
+
+/// Config file names searched in each directory, in priority order.
+pub const CONFIG_FILE_NAMES: &[&str] = &[
+    ".oxstylerc.json",
+    ".oxstylerc.jsonc",
+    "oxstyle.config.ts",
+    "oxstyle.config.mts",
+];
