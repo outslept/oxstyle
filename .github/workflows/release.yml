@@ -484,7 +484,7 @@ jobs:
     if: needs.check.outputs.publish == 'true' && github.repository == 'outslept/oxstyle'
     permissions:
       contents: read # downloads release assets in the extension workflow
-      # id-token: write # uncomment with the publisher jobs in publish-vscode.yml
+      id-token: write # grants VS Code Marketplace and Open VSX trusted publishing
     uses: ./.github/workflows/publish-vscode.yml # zizmor: ignore[self-repository] actionlint does not yet accept the $/... form
     with:
       version: ${{ needs.check.outputs.version }}

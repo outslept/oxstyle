@@ -361,19 +361,19 @@ published in dependency order: `oxstyle`, then `oxstyle_report`, then
 
 After the GitHub release is created, `release.yml` calls the reusable
 `.github/workflows/publish-vscode.yml` workflow. It packages platform-specific VSIX files from
-the release CLI archives, and `release.yml` attaches them to the GitHub release.
+the release CLI archives and publishes them in two independent jobs:
 
-Marketplace publication is currently commented out in `publish-vscode.yml`: the
-`publish-vscode-marketplace` and `publish-open-vsx` jobs are disabled, so release runs push the
-VSIX files only to the GitHub release and do not publish them to extension marketplaces. To
-re-enable publishing, uncomment those two jobs (and the `id-token: write` permission in
-`release.yml`), then configure a publisher named `oxstyle` in both registries and register this
-repository/workflow as a trusted publisher. The jobs use GitHub OIDC trusted publishing
-(`vsce publish --oidc` and `ovsx publish --trusted-publishing`); no PAT secrets are required. The
-workflow can also be run manually from the Actions tab for an existing `v<version>` GitHub
-release with `publish: false` to build VSIX artifacts, or with `publish: true` to retry
-publishing once the jobs are enabled. Republishing skips targets that already contain the
-version.
+- **VS Code Marketplace** uses the `vscode-marketplace` environment and GitHub OIDC trusted
+  publishing (`vsce publish --oidc`).
+- **Open VSX** uses the `open-vsx` environment and GitHub OIDC trusted publishing
+  (`ovsx publish --trusted-publishing`).
+
+Configure a publisher named `oxstyle` in both registries and register this repository/workflow as
+a trusted publisher for the extension before publishing VS Code extension releases. The jobs
+request `id-token: write`; no PAT secrets are required. The workflow can also be run manually from
+the Actions tab for an existing `v<version>` GitHub release with `publish: false` to build VSIX
+artifacts without publishing, or with `publish: true` to retry publishing. Republishing skips
+targets that already contain the version.
 
 Creating the release pull request requires the repository setting "Allow GitHub Actions to
 create and approve pull requests" to be enabled.

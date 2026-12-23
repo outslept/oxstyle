@@ -144,8 +144,8 @@ pnpm exec vsce package --no-dependencies --target linux-x64 \
 
 Supported VS Code targets are `linux-x64`, `linux-arm64`, `alpine-x64`, `alpine-arm64`,
 `darwin-x64`, `darwin-arm64`, `win32-x64` and `win32-arm64`. The release pipeline packages
-these targets through `.github/workflows/publish-vscode.yml` and attaches the VSIX files to
-the GitHub release; marketplace publication is currently disabled.
+these targets and publishes them to the VS Code Marketplace and Open VSX through
+`.github/workflows/publish-vscode.yml`.
 
 The extension currently uses the same native language server as `oxstyle --lsp`. JavaScript or
 TypeScript configuration files, JavaScript plugins and custom syntax modules are part of the
