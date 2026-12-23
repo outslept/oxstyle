@@ -27,6 +27,10 @@ displa = "displa"
 emptyy = "emptyy"
 fle = "fle"
 fo = "fo"
+# Malformed SCSS function name used as a test fixture.
+functio = "functio"
+# Unknown Sass function name used as a test fixture.
+hsa = "hsa"
 imprtant = "imprtant"
 ine = "ine"
 inlin = "inlin"
