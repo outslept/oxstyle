@@ -1,11 +1,3 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://oxstyle.vercel.app/logo-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="https://oxstyle.vercel.app/logo-light.svg">
-    <img src="https://oxstyle.vercel.app/logo-light.svg" alt="Oxstyle" width="360">
-  </picture>
-</p>
-
 # Oxstyle for Visual Studio Code
 
 CSS, SCSS, Sass and Less linting for VS Code, powered by the native Oxstyle language server. See [Editor setup](https://oxstyle.vercel.app/guide/editors) for shared settings and other integrations.
