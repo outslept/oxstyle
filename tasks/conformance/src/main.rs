@@ -1,29 +1,3 @@
-//! Stylelint conformance runner and snapshot ratchet for `oxstyle`.
-//!
-//! Evaluates upstream rule test suites (Stylelint standard, `stylelint-order`,
-//! `stylelint-scss`, `stylelint-less`, `stylelint-stylistic`) against `oxstyle` across all supported
-//! syntaxes (`css`, `scss`, `sass`, `less`), isolating panics per test case and
-//! writing deterministic snapshot files under `tasks/conformance/snapshots/`.
-//!
-//! Upstream repositories are pinned by URL and commit SHA, cloned shallowly
-//! into git-ignored `tasks/conformance/repos/`, and their JavaScript rule tests
-//! are extracted at runtime with `scripts/extract-tests.mjs` (Node, no `node_modules`).
-//! No generated fixture corpus is committed.
-//!
-//! - `summary.snap` - global metrics, per-syntax breakdown, failure kind
-//!   distribution, and per-rule conformance table.
-//! - `failures.snap` - one-line-per-case ledger of every failing or panicking
-//!   test case with canonical coordinates for `git diff`.
-//!
-//! ```text
-//! cargo run --release -p oxstyle-conformance                    # full run, write snapshots
-//! cargo run --release -p oxstyle-conformance -- --check         # CI mode: verify snapshots match
-//! cargo run --release -p oxstyle-conformance -- color -v        # filter rules & print failures
-//! cargo run --release -p oxstyle-conformance -- --suite stylelint-scss  # only selected suite(s)
-//! cargo run --release -p oxstyle-conformance -- --clone         # clone/update pinned repos only
-//! cargo run --release -p oxstyle-conformance -- --clean         # remove cloned upstream repos
-//! ```
-
 #![expect(
     clippy::print_stdout,
     clippy::print_stderr,
@@ -86,15 +60,12 @@ struct Cli {
     clean: bool,
 }
 
-/// Runs the selected extracted rules, prints the report, and either verifies or
-/// writes snapshots. Returns failure on snapshot mismatch or any case panic.
 fn execute_suite(
     cli: &Cli,
     extracted: &BTreeMap<String, Vec<TestGroup>>,
     metadata: &ExtractionMetadata,
     full_run: bool,
 ) -> ExitCode {
-    // Partial runs print failures by default; full runs only do when requested.
     let verbose = cli.verbose || !full_run || std::env::var_os("VERBOSE").is_some();
 
     let mut total = Tally::default();
@@ -112,16 +83,13 @@ fn execute_suite(
             run_group(group, group_idx, &mut report);
         }
 
-        // Invariant 1: Per-rule balance
         report.tally.assert_balanced(&report.rule_name);
-        // Invariant 2: Per-rule syntax sum matches rule tally
         assert_eq!(
             report.tally,
             report.by_syntax.total(),
             "syntax breakdown mismatch for rule {}",
             report.rule_name
         );
-        // Invariant 3: Failure records match failed + panic count
         assert_eq!(
             report.failures.len(),
             report.tally.failed + report.tally.panic,
@@ -137,7 +105,6 @@ fn execute_suite(
         rule_reports.push(report);
     }
 
-    // Invariant 4: Global balances
     total.assert_balanced("global total");
     assert_eq!(
         total,
@@ -157,7 +124,6 @@ fn execute_suite(
         &global_failures,
         metadata,
     );
-    // Partial runs leave `failures.snap` untouched; check mode always verifies it.
     let failures_text =
         (full_run || cli.check).then(|| render_failures_snapshot(&rule_reports, &total));
 
@@ -250,8 +216,6 @@ fn execute_suite(
 
 fn main() -> ExitCode {
     let mut cli = Cli::parse();
-    // Support the legacy `RULE` environment variable when no positional filter
-    // is supplied.
     if cli.filters.is_empty()
         && let Ok(env_rule) = std::env::var("RULE")
         && !env_rule.is_empty()
@@ -294,8 +258,6 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
 
-    // Extraction imports every suite regardless of `--suite`, so a normal run
-    // ensures all checkouts exist; `--clone` updates only the selected ones.
     let clone_targets: Vec<&Suite> = if cli.clone {
         selected.clone()
     } else {
@@ -336,8 +298,6 @@ fn main() -> ExitCode {
     let metadata = corpus.metadata;
     let mut extracted = corpus.rules;
 
-    // Rule keys use suite prefixes (`order__`, `scss__`, ...); standard rules
-    // have no prefix, so exclude the other suites explicitly.
     if selected.len() != SUITES.len() {
         extracted.retain(|rule_name, _| {
             selected.iter().any(|suite| {
@@ -355,13 +315,9 @@ fn main() -> ExitCode {
     }
 
     let full_run = cli.filters.is_empty() && selected.len() == SUITES.len();
-    // Per-case panics are captured and reported by `evaluate`; silence the
-    // default hook so they do not flood stderr before the summary.
     let prev_hook = panic::take_hook();
     panic::set_hook(Box::new(|_| {}));
 
-    // A dedicated worker with a large stack keeps deeply nested fixtures from
-    // overflowing the platform's default thread stack.
     let worker = std::thread::Builder::new()
         .name("oxstyle-conformance".to_string())
         .stack_size(WORKER_STACK_SIZE)

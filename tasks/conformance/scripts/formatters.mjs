@@ -1,16 +1,3 @@
-// Records `snapshots/formatters.snap`: what the real formatters of Stylelint print for
-// fixed inputs. The tests of `crates/oxstyle_report/src/format.rs` compare the Rust formatters
-// with it.
-//
-//   node tasks/conformance/scripts/formatters.mjs
-//
-// Reads the pinned clone in `tasks/conformance/repos/stylelint` and writes
-// `tasks/conformance/snapshots/formatters.snap`.
-//
-// It needs no dependencies and no `npm ci`: the formatters import only `node:` modules and
-// relative files. Every variant runs in its own process with a minimal environment, so the
-// result does not depend on the shell it was generated in. A platform other than the host's
-// is simulated by overriding `process.platform`; `node:path` keeps the behaviour of the host.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -73,8 +60,6 @@ const long =
 const hex = (n) => `Unexpected invalid hex color "#${n}" (color-no-invalid-hex)`;
 const empty = 'Unexpected empty block (block-no-empty)';
 
-// Inputs cover each formatter branch: sorting, long lines, Unicode widths,
-// metadata flags, missing fields, duplicate diagnostics and every severity.
 const cases = [
   { name: 'empty', results: [], ruleMetadata: {} },
   {
@@ -314,8 +299,6 @@ if (worker) {
       try {
         expected = await format(results, returnValue);
       } catch (error) {
-        // Record throws as data so snapshot diffs show formatter behavior
-        // instead of aborting snapshot generation.
         thrown = String(error && error.message);
       }
 
@@ -327,8 +310,6 @@ if (worker) {
 } else {
   const base = {};
 
-  // Keep only Windows system variables needed for path resolution; each variant
-  // starts from an otherwise clean environment.
   for (const key of ['SystemRoot', 'windir']) {
     if (process.env[key] !== undefined) {base[key] = process.env[key];}
   }

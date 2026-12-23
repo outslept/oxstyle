@@ -1,8 +1,3 @@
-//! Shared inputs and Criterion harness re-exports for the `benches/` targets.
-//!
-//! Like the oxc benchmarks, real-world inputs are pinned by URL and cached in
-//! `target/benchmark-inputs` on first use, so repeated runs are offline.
-
 use std::{
     fs,
     io::Read as _,
@@ -22,9 +17,6 @@ pub struct BenchmarkFile {
     pub syntax: Syntax,
 }
 
-// Pinned upstream inputs. Each URL is hashed into the cache filename, so
-// bumping a URL version creates a fresh cache entry instead of reusing stale
-// content.
 const INPUTS: &[(&str, &str, Syntax)] = &[
     (
         "normalize.css",
@@ -89,22 +81,26 @@ pub fn config_for(syntax: Syntax) -> LoadedConfig {
     .expect("standard preset config is valid")
 }
 
-// Keep downloaded inputs under the workspace `target/` directory: shared across
-// bench targets and ignored by git.
 fn data_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/benchmark-inputs")
 }
 
-// FNV-1a: stable across Rust and platform versions, with no URL characters to
-// escape in cache filenames.
-fn url_hash(url: &str) -> u64 {
-    url.bytes().fold(0xcbf2_9ce4_8422_2325u64, |hash, byte| {
-        (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+const FNV_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
+const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
+
+fn fnv1a_64(text: &str) -> u64 {
+    text.bytes().fold(FNV_OFFSET_BASIS, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(FNV_PRIME)
     })
 }
 
-// Key cache files by URL hash so inputs with the same basename do not share
-// content. Rename legacy name-only caches on first access.
+fn migrate_legacy_cache(name: &str, keyed: &Path) {
+    let legacy = data_dir().join(name);
+    if !keyed.exists() && legacy.exists() {
+        let _ = fs::rename(&legacy, keyed);
+    }
+}
+
 fn cache_path(name: &str, url: &str) -> PathBuf {
     let parsed = Path::new(name);
     let stem = parsed
@@ -115,15 +111,11 @@ fn cache_path(name: &str, url: &str) -> PathBuf {
         .extension()
         .and_then(|value| value.to_str())
         .map_or_else(String::new, |value| format!(".{value}"));
-    let keyed = data_dir().join(format!("{stem}-{:016x}{extension}", url_hash(url)));
-    let legacy = data_dir().join(name);
-    if !keyed.exists() && legacy.exists() {
-        let _ = fs::rename(&legacy, &keyed);
-    }
+    let keyed = data_dir().join(format!("{stem}-{:016x}{extension}", fnv1a_64(url)));
+    migrate_legacy_cache(name, &keyed);
     keyed
 }
 
-// Read from the cache first; only a cache miss touches the network.
 fn load(name: &str, url: &str) -> String {
     let path = cache_path(name, url);
     if let Ok(source) = fs::read_to_string(&path) {

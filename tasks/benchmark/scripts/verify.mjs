@@ -1,6 +1,3 @@
-// Compare oxstyle and Stylelint diagnostics on initialized benchmark projects
-// and print file, rule and diagnostic-parity totals.
-
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -38,7 +35,6 @@ function parseJsonArray(result, label, projectId) {
       const parsed = JSON.parse(stream.slice(index));
       if (Array.isArray(parsed)) return parsed;
     } catch {
-      // Try the other stream or fail below.
     }
   }
   throw new Error(`${projectId}: could not parse ${label} JSON output`);
@@ -52,7 +48,6 @@ function parseJsonObject(result, label, projectId) {
       const parsed = JSON.parse(stream.slice(index));
       if (parsed && typeof parsed === 'object') return parsed;
     } catch {
-      // Try the other stream or fail below.
     }
   }
   throw new Error(`${projectId}: could not parse ${label} JSON output`);
@@ -69,15 +64,11 @@ function checkStatus(result, label, projectId) {
   }
 }
 
-// Normalize separators and Windows case so identical files produce identical
-// keys across engines.
 function normalizeFile(source, repo) {
   const relative = path.relative(repo, path.resolve(source)).replaceAll('\\', '/');
   return process.platform === 'win32' ? relative.toLowerCase() : relative;
 }
 
-// Count diagnostics as a multiset keyed by file, rule and position so duplicate
-// warnings match one-to-one across engines.
 function diagnosticCounts(results, repo) {
   const counts = new Map();
   for (const result of results) {
@@ -175,8 +166,6 @@ Options:
     const oxstyleDiagnostics = sumCounts(oxstyleCounts);
     const stylelintDiagnostics = sumCounts(stylelintCounts);
     const matchedDiagnostics = overlapCounts(oxstyleCounts, stylelintCounts);
-    // Parity is the share of the union of both engines' diagnostics that the
-    // two report identically.
     const union = oxstyleDiagnostics + stylelintDiagnostics - matchedDiagnostics;
     const diagnosticParity = union === 0 ? 100 : (matchedDiagnostics / union) * 100;
 

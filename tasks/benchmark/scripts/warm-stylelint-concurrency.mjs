@@ -1,13 +1,8 @@
-// Child process for `warm.mjs`: measure Stylelint's file-based API with a
-// configured worker concurrency and print one summary line.
-//
-// Arguments: <config> <warmup> <iterations> <extension> <customSyntax|-> <concurrency> <root>...
-
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { PACKAGE_ROOT } from './lib.mjs';
+import { PACKAGE_ROOT, countLines } from './lib.mjs';
 
 const configFile = path.resolve(process.argv[2]);
 const warmup = Number(process.argv[3] ?? 5);
@@ -17,26 +12,6 @@ const customSyntaxName = process.argv[6] && process.argv[6] !== '-' ? process.ar
 const rawConcurrency = process.argv[7] ?? '4';
 const concurrency = rawConcurrency === 'auto' ? 'auto' : Number(rawConcurrency);
 const roots = process.argv.slice(8).map((root) => path.resolve(root));
-
-// Match the Rust example: a trailing newline does not add an extra line.
-function lineCount(text) {
-  if (text.length === 0) return 0;
-  const lines = text.split(/\r\n|\r|\n/);
-  if (lines.at(-1) === '') lines.pop();
-  return lines.length;
-}
-
-// Sort samples and return median, nearest-rank p95, min and max.
-function stats(values) {
-  const times = [...values].sort((a, b) => a - b);
-  const len = times.length;
-  const median =
-    len % 2 === 0
-      ? (times[len / 2 - 1] + times[len / 2]) / 2
-      : times[Math.floor(len / 2)];
-  const p95Rank = Math.min(len, Math.max(1, Math.ceil(len * 0.95)));
-  return [median, times[p95Rank - 1], times[0], times[len - 1]];
-}
 
 function collectFiles(root, out) {
   for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
@@ -62,7 +37,7 @@ const files = [];
 for (const root of roots) collectFiles(root, files);
 const uniqueFiles = [...new Set(files)].sort();
 const sources = uniqueFiles.map((file) => ({ file, text: fs.readFileSync(file, 'utf8') }));
-const lines = sources.reduce((sum, { text }) => sum + lineCount(text), 0);
+const lines = sources.reduce((sum, { text }) => sum + countLines(text), 0);
 const bytes = sources.reduce((sum, { text }) => sum + Buffer.byteLength(text), 0);
 const inputFiles = uniqueFiles.map((file) => file.replaceAll('\\', '/'));
 
@@ -76,10 +51,6 @@ const baseOptions = {
   color: false,
 };
 if (customSyntaxName) baseOptions.customSyntax = customSyntaxName;
-
-console.log(
-  `files=${sources.length} lines=${lines} bytes=${bytes} threads=${concurrency} warmup=${warmup} iterations=${iterations}`,
-);
 
 async function runPass() {
   const start = performance.now();
@@ -96,7 +67,15 @@ for (let i = 0; i < iterations; i++) {
   times.push(duration);
   warnings = count;
 }
-const [median, p95, min, max] = stats(times);
 console.log(
-  `stylelint api in-process: median=${median.toFixed(3)}ms p95=${p95.toFixed(3)}ms min=${min.toFixed(3)}ms max=${max.toFixed(3)}ms warnings=${warnings}`,
+  JSON.stringify({
+    files: sources.length,
+    lines,
+    bytes,
+    threads: concurrency,
+    warmup,
+    iterations,
+    samples: times,
+    warnings,
+  }),
 );

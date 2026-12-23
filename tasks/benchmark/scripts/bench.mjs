@@ -1,6 +1,3 @@
-// Compare oxstyle and Stylelint CLI runtimes with hyperfine on initialized
-// benchmark projects, including a single-threaded oxstyle run.
-
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -154,7 +151,6 @@ Environment:
     }
     run('hyperfine', hyperfineArgs);
 
-    // Measure single-core cost separately from rayon's default thread pool.
     const singleThreadFile = path.join(resultsDir, `${project.id}-oxstyle-1-thread.json`);
     run('hyperfine', [
       '--warmup',

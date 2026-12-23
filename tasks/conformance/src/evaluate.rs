@@ -1,9 +1,3 @@
-//! Evaluates extracted conformance groups against `oxstyle` and records
-//! structured case outcomes.
-//!
-//! Panics are caught per group or per case so one crash cannot abort the run;
-//! they are reported through [`FailureKind::Panic`].
-
 use std::any::Any;
 use std::panic::{self, AssertUnwindSafe};
 use std::path::Path;
@@ -25,19 +19,12 @@ use crate::model::{
     sanitize_code_preview,
 };
 
-/// Result of running one accept or reject case.
 enum CaseOutcome {
-    /// Passed with no parse error.
     StrictPass,
-    /// Passed in lenient mode: a reject case produced a parse error and no
-    /// unexpected warnings.
     PassWithParseError,
-    /// Failed with a category and human-readable detail.
     Failed(FailureKind, String),
 }
 
-// Map Stylelint's `customSyntax` package names to oxstyle's built-in syntaxes;
-// unknown syntaxes share the `other` bucket.
 fn resolve_syntax(custom_syntax: Option<&str>) -> SyntaxSlot {
     match custom_syntax {
         None => SyntaxSlot::Supported(Syntax::Css),
@@ -55,7 +42,6 @@ fn resolve_syntax(custom_syntax: Option<&str>) -> SyntaxSlot {
     }
 }
 
-/// Returns true when a config value contains the extracted JS-function marker.
 fn contains_js_function(val: &Value) -> bool {
     match val {
         Value::String(s) => s == JS_FN_MARKER,
@@ -65,8 +51,6 @@ fn contains_js_function(val: &Value) -> bool {
     }
 }
 
-// Flatten panic payloads into the same single-line preview used for failure
-// records, so a panic cannot break snapshot formatting.
 fn panic_payload_message(payload: &(dyn Any + Send)) -> String {
     let raw = if let Some(&s) = payload.downcast_ref::<&'static str>() {
         s
@@ -78,10 +62,6 @@ fn panic_payload_message(payload: &(dyn Any + Send)) -> String {
     sanitize_code_preview(raw)
 }
 
-/// Compares an actual warning message with a fixture expectation.
-///
-/// Expected messages may be literal text (with or without Stylelint's
-/// ` (rule-name)` suffix) or a regex string emitted by the extractor.
 fn message_matches(actual: &str, expected: &str, rule_name: &str) -> bool {
     if actual == expected {
         return true;
@@ -93,7 +73,6 @@ fn message_matches(actual: &str, expected: &str, rule_name: &str) -> bool {
     {
         return true;
     }
-    // Regex expectations arrive as `/pattern/flags` strings; honor the `i` flag.
     if expected.starts_with('/')
         && let Some(last_slash) = expected.rfind('/')
         && last_slash > 0
@@ -114,7 +93,6 @@ fn message_matches(actual: &str, expected: &str, rule_name: &str) -> bool {
     false
 }
 
-/// Lints one fixture with the group's syntax and settings.
 fn lint_with(
     code: &str,
     slot: SyntaxSlot,
@@ -126,7 +104,6 @@ fn lint_with(
     let (custom_syntax, path) = match slot {
         SyntaxSlot::Supported(syntax) => (Some(syntax), path),
         SyntaxSlot::Html => {
-            // Embedded markup is selected by file kind, not a CSS syntax.
             let html_path = Path::new("__conformance__.html");
             let path = path
                 .filter(|candidate| matches!(FileKind::from_path(candidate), Some(FileKind::Html)))
@@ -171,6 +148,12 @@ fn lint_with(
     )
 }
 
+fn restore_original_when_not_autofixed(linted: &mut oxstyle::Linted, original: &str, fix: bool) {
+    if !linted.autofixed {
+        linted.fixed = fix.then(|| original.to_owned());
+    }
+}
+
 fn lint_with_raw_defaults(
     original: &str,
     rewritten: String,
@@ -190,12 +173,7 @@ fn lint_with_raw_defaults(
             ..LintSettings::default()
         },
     );
-    // The current custom-parser fixtures are accept-only: unchanged whitespace
-    // is an adapter detail, not a fix the host should receive.
-    if !linted.autofixed {
-        linted.fixed = fix.then(|| original.to_owned());
-        linted.autofixed = false;
-    }
+    restore_original_when_not_autofixed(&mut linted, original, fix);
     linted
 }
 
@@ -699,7 +677,6 @@ fn parse_error_warning(
         .find(|warning| warning.rule == "CssSyntaxError")
 }
 
-// Remove every synthetic parse error from a reject case and return the first.
 fn take_parse_error(
     warnings: &mut Vec<oxstyle::diagnostic::StylelintWarning>,
 ) -> Option<oxstyle::diagnostic::StylelintWarning> {
@@ -711,8 +688,6 @@ fn take_parse_error(
     Some(parse_error)
 }
 
-/// An accept case must lint with zero warnings and, when the group enables
-/// fixes, remain unchanged and parseable after fixing.
 fn evaluate_accept_case(
     tc: &AcceptCase,
     group: &TestGroup,
@@ -756,11 +731,6 @@ fn evaluate_accept_case(
     CaseOutcome::StrictPass
 }
 
-/// Checks warning count, rule, message, span and edit info in order, then
-/// verifies autofix output when the group enables fixes.
-///
-/// A reject case may carry only a parse error; that counts as a lenient pass
-/// (`PassWithParseError`) rather than a strict pass.
 fn evaluate_reject_case(
     tc: &RejectCase,
     group: &TestGroup,
@@ -772,8 +742,6 @@ fn evaluate_reject_case(
     let linted_edit_infos = std::mem::take(&mut linted.edit_infos);
     let mut warnings = std::mem::take(&mut linted.warnings);
     let parse_error = take_parse_error(&mut warnings);
-    // A reject case with only a parse error is allowed; if it produced other
-    // warnings, the parse error is ignored for the warning comparison below.
     if warnings.is_empty()
         && let Some(parse_err) = &parse_error
     {
@@ -808,8 +776,6 @@ fn evaluate_reject_case(
     };
     for (w_idx, (actual, expected)) in warnings.iter().zip(&tc.warnings).enumerate() {
         let expected_rule = expected.rule.as_deref();
-        // A fixture without an explicit rule expects either the group's rule or
-        // one listed in `extraRules`.
         let is_extra_rule = group
             .extra_rules
             .as_ref()
@@ -840,7 +806,6 @@ fn evaluate_reject_case(
                 );
             }
         }
-        // Unspecified span fields are wildcards; specified fields must match exactly.
         let line_ok = expected.line.is_none_or(|l| actual.line == l);
         let col_ok = expected.column.is_none_or(|c| actual.column == c);
         let end_line_ok = expected.end_line.is_none_or(|el| actual.end_line == el);
@@ -884,8 +849,6 @@ fn evaluate_reject_case(
 
     if group.fix {
         let fixed_linted = lint_with(&tc.code, slot, config, true, false, path);
-        // Missing `fixed` means "no code change expected"; `unfixable` forbids
-        // any mutation at all.
         if tc.unfixable {
             if let Some(fixed) = &fixed_linted.fixed
                 && fixed != &tc.code
@@ -910,8 +873,6 @@ fn evaluate_reject_case(
                     ),
                 );
             }
-            // Parse errors from malformed fixtures are tracked separately; do
-            // not fail them again if the fixed code still has a parse error.
             if parse_error.is_none() {
                 let after = lint_with(fixed, slot, config, false, false, path);
                 if let Some(err) = parse_error_warning(&after.warnings) {
@@ -931,8 +892,6 @@ fn evaluate_reject_case(
     }
 }
 
-/// Records a failure that applies to the whole group against every non-skipped
-/// case; skipped cases only increment the skip counter.
 fn record_group_level_failure(
     group: &TestGroup,
     group_idx: usize,
@@ -959,14 +918,10 @@ fn record_group_level_failure(
     }
 }
 
-/// Evaluates one extracted test group: resolves its syntax, builds and checks
-/// its config, then runs accept and reject cases with per-case panic isolation.
 pub(crate) fn run_group(group: &TestGroup, group_idx: usize, report: &mut RuleReport) {
     let group_cases = group.accept.len() + group.reject.len();
     let slot = resolve_syntax(group.custom_syntax.as_deref());
 
-    // Count extracted cases before syntax filtering so accounting includes
-    // every skipped case.
     report.tally.extracted += group_cases;
     report.by_syntax.slot_mut(slot).extracted += group_cases;
 
@@ -988,8 +943,6 @@ pub(crate) fn run_group(group: &TestGroup, group_idx: usize, report: &mut RuleRe
         return;
     }
 
-    // JavaScript function configs cannot be represented in JSON; fail the group
-    // before building config.
     if contains_js_function(&group.config) {
         let reason = format!("JS function in config={}", group.config);
         record_group_level_failure(
@@ -1003,8 +956,6 @@ pub(crate) fn run_group(group: &TestGroup, group_idx: usize, report: &mut RuleRe
         return;
     }
 
-    // Build the same flat config shape a project would use: target rule plus
-    // extra rules and language options.
     let mut rules_object = serde_json::Map::new();
     rules_object.insert(group.rule_name.clone(), group.config.clone());
     if let Some(Value::Object(extra_rules)) = &group.extra_rules {
@@ -1020,8 +971,6 @@ pub(crate) fn run_group(group: &TestGroup, group_idx: usize, report: &mut RuleRe
     let config_json = Value::Object(config_object);
 
     let base_dir = workspace_root();
-    // Config construction can panic on malformed fixtures; treat that like any
-    // other group-level failure.
     let rules_result = panic::catch_unwind(AssertUnwindSafe(|| {
         LoadedConfig::from_json(config_json, &base_dir, LintPatch::default())
     }));
@@ -1048,8 +997,6 @@ pub(crate) fn run_group(group: &TestGroup, group_idx: usize, report: &mut RuleRe
             return;
         }
         Ok(Ok(config)) => {
-            // Config warnings are allowed; errors mean oxstyle could not
-            // represent this upstream config.
             if let Some(issue) = config.issues().iter().find(|issue| issue.is_error()) {
                 let reason = format!("unsupported config={}: {issue}", group.config);
                 record_group_level_failure(
@@ -1066,7 +1013,6 @@ pub(crate) fn run_group(group: &TestGroup, group_idx: usize, report: &mut RuleRe
         }
     };
 
-    // A disabled rule is valid even though it is absent from active rule names.
     let is_disabled_config = group.config.is_null() || group.config == Value::Bool(false);
     let target_rule_active = active_rules
         .rule_names()
@@ -1087,7 +1033,6 @@ pub(crate) fn run_group(group: &TestGroup, group_idx: usize, report: &mut RuleRe
         return;
     }
 
-    // Catch panics per case so one crash cannot abort the rest of the group.
     for (case_idx, tc) in group.accept.iter().enumerate() {
         if tc.skip {
             report.record_skip_flag(slot);

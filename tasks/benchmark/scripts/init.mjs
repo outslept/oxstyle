@@ -1,6 +1,3 @@
-// Fetch pinned benchmark projects and optionally install dependencies and
-// build the release oxstyle binary.
-
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -38,7 +35,6 @@ function gitHead(dir) {
 function fetchPinned(project, dir) {
   const fetchArgs = ['-C', dir, 'fetch', '--depth=1', '--quiet'];
   const sparse = Array.isArray(project.sparse) && project.sparse.length > 0;
-  // Sparse projects request blobs on demand and check out only their configured paths.
   if (sparse) fetchArgs.push('--filter=blob:none');
   fetchArgs.push('origin', project.ref);
   run('git', fetchArgs);
@@ -53,7 +49,6 @@ function fetchPinned(project, dir) {
   }
 
   run('git', ['-C', dir, 'checkout', '--force', '-q', 'FETCH_HEAD']);
-  // Verify the checked out commit so benchmarks cannot drift off the pinned SHA.
   const head = gitHead(dir);
   if (head !== project.ref) {
     throw new Error(`${project.id}: checked out ${head}, expected ${project.ref}`);

@@ -1,6 +1,3 @@
-// Compare in-process warm linting of the Rust files API example and Stylelint's
-// JS API on initialized benchmark projects.
-
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -15,6 +12,7 @@ import {
   resolveStylelintBin,
   stylelintPackageDir,
   selectProjects,
+  summarizeLatencies,
   toNativePath,
 } from './lib.mjs';
 
@@ -61,30 +59,16 @@ function runCapture(command, args, env) {
   return result.stdout.trim();
 }
 
-// Rust example and warm-stylelint scripts print the same key=value lines.
-function parseOutput(output, project, engine) {
-  const header = output.match(
-    /files=(\d+) lines=(\d+) bytes=(\d+) threads=(\d+) warmup=(\d+) iterations=(\d+)/,
-  );
-  const result = output.match(
-    /median=([\d.]+)ms p95=([\d.]+)ms min=([\d.]+)ms max=([\d.]+)ms warnings=(\d+)/,
-  );
-  if (!header || !result) {
-    throw new Error(`could not parse ${engine} output for ${project.id}:\n${output}`);
+function parseSummary(output, project, engine) {
+  const line = output.trim().split(/\r?\n/).at(-1);
+  try {
+    const { samples, ...metrics } = JSON.parse(line);
+    return { project: project.id, engine, ...metrics, ...summarizeLatencies(samples) };
+  } catch (error) {
+    throw new Error(
+      `could not parse ${engine} output for ${project.id}: ${error.message}\n${output}`,
+    );
   }
-  return {
-    project: project.id,
-    engine,
-    files: Number(header[1]),
-    lines: Number(header[2]),
-    bytes: Number(header[3]),
-    threads: Number(header[4]),
-    median: Number(result[1]),
-    p95: Number(result[2]),
-    min: Number(result[3]),
-    max: Number(result[4]),
-    warnings: Number(result[5]),
-  };
 }
 
 function exampleBinary() {
@@ -195,14 +179,13 @@ Options:
     const oneThreadEnv = { ...process.env, RAYON_NUM_THREADS: '1' };
     const oneThreadOutput = runCapture(rustBin, baseArgs, oneThreadEnv);
     console.log(oneThreadOutput);
-    rows.push(parseOutput(oneThreadOutput, project, 'oxstyle api'));
+    rows.push(parseSummary(oneThreadOutput, project, 'oxstyle api'));
 
-    // Unset the override so this row measures rayon's default thread pool.
     const defaultEnv = { ...process.env };
     delete defaultEnv.RAYON_NUM_THREADS;
     const defaultOutput = runCapture(rustBin, baseArgs, defaultEnv);
     console.log(defaultOutput);
-    rows.push(parseOutput(defaultOutput, project, 'oxstyle api (default threads)'));
+    rows.push(parseSummary(defaultOutput, project, 'oxstyle api (default threads)'));
 
     const stylelintEnv = { ...process.env, STYLELINT_PACKAGE_DIR: stylelintPackage };
     const syntax = project.stylelintCustomSyntax ?? '-';
@@ -220,7 +203,7 @@ Options:
       stylelintEnv,
     );
     console.log(stylelintOutput);
-    rows.push(parseOutput(stylelintOutput, project, 'stylelint api'));
+    rows.push(parseSummary(stylelintOutput, project, 'stylelint api'));
 
     if (options.concurrency !== 'off') {
       const concurrencyOutput = runCapture(
@@ -239,7 +222,7 @@ Options:
       );
       console.log(concurrencyOutput);
       rows.push(
-        parseOutput(
+        parseSummary(
           concurrencyOutput,
           project,
           `stylelint api (concurrency ${options.concurrency})`,
