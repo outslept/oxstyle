@@ -94,13 +94,6 @@ fn fnv1a_64(text: &str) -> u64 {
     })
 }
 
-fn migrate_legacy_cache(name: &str, keyed: &Path) {
-    let legacy = data_dir().join(name);
-    if !keyed.exists() && legacy.exists() {
-        let _ = fs::rename(&legacy, keyed);
-    }
-}
-
 fn cache_path(name: &str, url: &str) -> PathBuf {
     let parsed = Path::new(name);
     let stem = parsed
@@ -111,9 +104,7 @@ fn cache_path(name: &str, url: &str) -> PathBuf {
         .extension()
         .and_then(|value| value.to_str())
         .map_or_else(String::new, |value| format!(".{value}"));
-    let keyed = data_dir().join(format!("{stem}-{:016x}{extension}", fnv1a_64(url)));
-    migrate_legacy_cache(name, &keyed);
-    keyed
+    data_dir().join(format!("{stem}-{:016x}{extension}", fnv1a_64(url)))
 }
 
 fn load(name: &str, url: &str) -> String {

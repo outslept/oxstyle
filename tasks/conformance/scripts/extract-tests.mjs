@@ -44,15 +44,6 @@ const SUITES = {
 
 const conformanceDir = path.resolve(import.meta.dirname, '..');
 const reposDir = path.join(conformanceDir, 'repos');
-const extractionCache = process.env.OXSTYLE_EXTRACT_CACHE;
-if (extractionCache && fs.existsSync(extractionCache)) {
-  await new Promise((resolve, reject) => {
-    process.stdout.write(fs.readFileSync(extractionCache), (error) =>
-      error ? reject(error) : resolve(),
-    );
-  });
-  process.exit(0);
-}
 const stubDir = fs.mkdtempSync(path.join(os.tmpdir(), 'oxstyle-extract-'));
 
 const limitations = {

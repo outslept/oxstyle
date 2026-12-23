@@ -215,13 +215,7 @@ fn execute_suite(
 }
 
 fn main() -> ExitCode {
-    let mut cli = Cli::parse();
-    if cli.filters.is_empty()
-        && let Ok(env_rule) = std::env::var("RULE")
-        && !env_rule.is_empty()
-    {
-        cli.filters.push(env_rule);
-    }
+    let cli = Cli::parse();
 
     if cli.clean {
         let dir = repos_dir();
